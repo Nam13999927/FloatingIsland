@@ -1,0 +1,60 @@
+using FloatingIsland.Core.Config;
+
+namespace FloatingIsland.Core.Notch;
+
+public sealed class NotchStateMachine
+{
+    private readonly TimeSpan _collapseDelay;
+    private DateTimeOffset _lastExpandedActivityAt = DateTimeOffset.MinValue;
+
+    public NotchVisualState CurrentState { get; private set; } = NotchVisualState.FullPill;
+
+    public NotchStateMachine(TimeSpan? collapseDelay = null)
+    {
+        _collapseDelay = collapseDelay ?? TimeSpan.FromMilliseconds(350);
+    }
+
+    public NotchVisualState Evaluate(NotchEnvironmentSnapshot snapshot, DateTimeOffset now)
+    {
+        if (snapshot.IsExclusiveFullscreen && snapshot.HideOnExclusiveFullscreen)
+        {
+            _lastExpandedActivityAt = DateTimeOffset.MinValue;
+            CurrentState = NotchVisualState.Hidden;
+            return CurrentState;
+        }
+
+        var restingState = snapshot.DisplayMode == NotchDisplayMode.AutoSlim && snapshot.HasMaximizedWindow
+            ? NotchVisualState.UltraThinStrip
+            : NotchVisualState.FullPill;
+
+        if (snapshot.IsWindowMovingOrResizing)
+        {
+            _lastExpandedActivityAt = DateTimeOffset.MinValue;
+            CurrentState = restingState;
+            return CurrentState;
+        }
+
+        if (snapshot.IsDragOverDropZone)
+        {
+            CurrentState = NotchVisualState.DropToSend;
+            return CurrentState;
+        }
+
+        if (snapshot.IsPinnedOpen || snapshot.IsPointerInsideNotch)
+        {
+            _lastExpandedActivityAt = now;
+            CurrentState = NotchVisualState.Expanded;
+            return CurrentState;
+        }
+
+        if (CurrentState == NotchVisualState.Expanded &&
+            _lastExpandedActivityAt != DateTimeOffset.MinValue &&
+            (now - _lastExpandedActivityAt) < _collapseDelay)
+        {
+            return NotchVisualState.Expanded;
+        }
+
+        CurrentState = restingState;
+        return CurrentState;
+    }
+}

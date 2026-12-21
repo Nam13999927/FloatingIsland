@@ -1,0 +1,24 @@
+using FloatingIsland.Core.Config;
+
+namespace FloatingIsland.Core.Notch;
+
+public enum NotchVisualState
+{
+    Hidden,
+    UltraThinStrip,
+    FullPill,
+    Expanded,
+    DropToSend
+}
+
+public sealed record NotchEnvironmentSnapshot(
+    NotchDisplayMode DisplayMode,
+    bool HideOnExclusiveFullscreen,
+    bool IsExclusiveFullscreen,
+    bool HasMaximizedWindow,
+    bool IsWindowMovingOrResizing,
+    bool IsPointerInsideNotch,
+    bool IsPinnedOpen,
+    bool IsDragOverDropZone,
+    bool IsMediaPlaying,
+    bool HasActiveTransfer);
