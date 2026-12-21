@@ -1,0 +1,18 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.log
+TestResults/
+publish/
+
+# Superpowers scratch
+.superpowers/
+
+# Local secrets / dev artifacts
+*.pfx
+*.dpapi
+*.tmp
