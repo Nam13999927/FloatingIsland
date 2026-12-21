@@ -1,0 +1,213 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace FloatingIsland.Platform.Windowing;
+
+public sealed record WindowStateReading(
+    bool IsExclusiveFullscreen,
+    bool HasMaximizedWindow,
+    bool IsWindowMovingOrResizing);
+
+public sealed class WindowStateDetector : IDisposable
+{
+    private static readonly HashSet<string> IgnoredShellClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Windows.UI.Core.CoreWindow"
+    };
+
+    private IntPtr _excludedHwnd;
+    private string? _targetMonitorDeviceName;
+    private IntPtr _moveSizeHook;
+    private IntPtr _foregroundHook;
+    private NativeMethods.WinEventDelegate? _winEventDelegate;
+    private Timer? _pollTimer;
+    private volatile bool _isMovingOrResizing;
+    private WindowStateReading _lastReading = new(false, false, false);
+
+    public event Action<WindowStateReading>? StateChanged;
+
+    public void Start(IntPtr excludedHwnd, string? targetMonitorDeviceName)
+    {
+        _excludedHwnd = excludedHwnd;
+        _targetMonitorDeviceName = targetMonitorDeviceName;
+
+        _winEventDelegate = OnWinEvent;
+        _moveSizeHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_SYSTEM_MOVESIZESTART,
+            NativeMethods.EVENT_SYSTEM_MOVESIZEEND,
+            IntPtr.Zero,
+            _winEventDelegate,
+            0,
+            0,
+            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
+        _foregroundHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_SYSTEM_FOREGROUND,
+            NativeMethods.EVENT_SYSTEM_FOREGROUND,
+            IntPtr.Zero,
+            _winEventDelegate,
+            0,
+            0,
+            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
+        _pollTimer = new Timer(_ => EvaluateAndNotify(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
+    }
+
+    public void UpdateTargetMonitor(string? deviceName)
+    {
+        _targetMonitorDeviceName = deviceName;
+        EvaluateAndNotify();
+    }
+
+    public WindowStateReading PollCurrentState()
+    {
+        var monitor = MonitorInfoHelper.GetMonitorOrPrimary(_targetMonitorDeviceName);
+        bool exclusiveFullscreen = DetectExclusiveFullscreen(monitor);
+        bool hasMaximized = !exclusiveFullscreen && DetectMaximizedWindowOnMonitor(monitor);
+        return new WindowStateReading(exclusiveFullscreen, hasMaximized, _isMovingOrResizing);
+    }
+
+    private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
+    {
+        if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
+        {
+            _isMovingOrResizing = true;
+            EvaluateAndNotify();
+        }
+        else if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZEEND)
+        {
+            _isMovingOrResizing = false;
+            EvaluateAndNotify();
+        }
+        else if (eventType == NativeMethods.EVENT_SYSTEM_FOREGROUND)
+        {
+            EvaluateAndNotify();
+        }
+    }
+
+    private void EvaluateAndNotify()
+    {
+        try
+        {
+            var reading = PollCurrentState();
+            if (reading != _lastReading)
+            {
+                _lastReading = reading;
+                StateChanged?.Invoke(reading);
+            }
+        }
+        catch
+        {
+            // Never crash background detector
+        }
+    }
+
+    private bool DetectExclusiveFullscreen(MonitorBounds targetMonitor)
+    {
+        if (NativeMethods.SHQueryUserNotificationState(out int state) == 0 &&
+            state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN)
+        {
+            return true;
+        }
+
+        var fg = NativeMethods.GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == _excludedHwnd)
+            return false;
+
+        if (IsIgnoredShellWindow(fg))
+            return false;
+
+        if (!NativeMethods.GetWindowRect(fg, out var rect))
+            return false;
+
+        int style = NativeMethods.GetWindowLong(fg, NativeMethods.GWL_STYLE);
+        bool hasCaption = (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
+        if (hasCaption)
+            return false;
+
+        var b = targetMonitor.Bounds;
+        return rect.Left <= b.Left && rect.Top <= b.Top && rect.Right >= b.Right && rect.Bottom >= b.Bottom;
+    }
+
+    private bool DetectMaximizedWindowOnMonitor(MonitorBounds targetMonitor)
+    {
+        bool found = false;
+        var work = targetMonitor.WorkArea;
+        if (work.Width <= 0 || work.Height <= 0)
+            return false;
+
+        NativeMethods.EnumWindows((hwnd, _) =>
+        {
+            if (hwnd == _excludedHwnd || !NativeMethods.IsWindowVisible(hwnd) || NativeMethods.IsIconic(hwnd))
+                return true;
+
+            if (NativeMethods.DwmGetWindowAttribute(hwnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                return true;
+
+            if (IsIgnoredShellWindow(hwnd))
+                return true;
+
+            if (!NativeMethods.GetWindowRect(hwnd, out var rect))
+                return true;
+
+            // Check if window belongs predominantly to target monitor
+            int intersectW = Math.Max(0, Math.Min(rect.Right, work.Right) - Math.Max(rect.Left, work.Left));
+            int intersectH = Math.Max(0, Math.Min(rect.Bottom, work.Bottom) - Math.Max(rect.Top, work.Top));
+            if (intersectW <= 0 || intersectH <= 0)
+                return true;
+
+            var placement = new NativeMethods.WINDOWPLACEMENT { length = Marshal.SizeOf<NativeMethods.WINDOWPLACEMENT>() };
+            bool isShowMaximized = NativeMethods.GetWindowPlacement(hwnd, ref placement) &&
+                                   placement.showCmd == NativeMethods.SW_SHOWMAXIMIZED;
+
+            double widthRatio = (double)intersectW / work.Width;
+            double heightRatio = (double)intersectH / work.Height;
+
+            if (isShowMaximized && widthRatio >= 0.85 && heightRatio >= 0.85)
+            {
+                found = true;
+                return false;
+            }
+
+            if (widthRatio >= 0.94 && heightRatio >= 0.92)
+            {
+                found = true;
+                return false;
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        return found;
+    }
+
+    private static bool IsIgnoredShellWindow(IntPtr hwnd)
+    {
+        var sb = new StringBuilder(128);
+        if (NativeMethods.GetClassNameW(hwnd, sb, sb.Capacity) <= 0)
+            return false;
+        return IgnoredShellClasses.Contains(sb.ToString());
+    }
+
+    public void Dispose()
+    {
+        _pollTimer?.Dispose();
+        _pollTimer = null;
+
+        if (_moveSizeHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_moveSizeHook);
+            _moveSizeHook = IntPtr.Zero;
+        }
+        if (_foregroundHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_foregroundHook);
+            _foregroundHook = IntPtr.Zero;
+        }
+        _winEventDelegate = null;
+    }
+}

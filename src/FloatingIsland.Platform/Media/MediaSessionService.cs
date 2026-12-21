@@ -1,0 +1,164 @@
+using Windows.Media.Control;
+using Windows.Storage.Streams;
+using FloatingIsland.Platform.Windowing;
+
+namespace FloatingIsland.Platform.Media;
+
+public sealed class MediaSessionService : IDisposable
+{
+    private GlobalSystemMediaTransportControlsSessionManager? _manager;
+    private GlobalSystemMediaTransportControlsSession? _currentSession;
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+
+    public MediaTrackInfo CurrentTrack { get; private set; } = MediaTrackInfo.Empty;
+    public event Action<MediaTrackInfo>? TrackChanged;
+
+    public async Task StartAsync()
+    {
+        try
+        {
+            _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            _manager.CurrentSessionChanged += OnCurrentSessionChanged;
+            AttachSession(_manager.GetCurrentSession());
+            await RefreshAsync();
+        }
+        catch
+        {
+            CurrentTrack = MediaTrackInfo.Empty;
+        }
+    }
+
+    public async Task PlayPauseAsync()
+    {
+        var session = _currentSession;
+        if (session is not null)
+        {
+            try { await session.TryTogglePlayPauseAsync(); } catch { }
+        }
+    }
+
+    public async Task NextAsync()
+    {
+        var session = _currentSession;
+        if (session is not null)
+        {
+            try { await session.TrySkipNextAsync(); } catch { }
+        }
+    }
+
+    public async Task PreviousAsync()
+    {
+        var session = _currentSession;
+        if (session is not null)
+        {
+            try { await session.TrySkipPreviousAsync(); } catch { }
+        }
+    }
+
+    public void FocusSourceApp()
+    {
+        if (!string.IsNullOrWhiteSpace(CurrentTrack.SourceAppId))
+            WindowActivationHelper.TryBringProcessWindowToFront(CurrentTrack.SourceAppId);
+    }
+
+    private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args)
+    {
+        AttachSession(sender.GetCurrentSession());
+        _ = RefreshAsync();
+    }
+
+    private void AttachSession(GlobalSystemMediaTransportControlsSession? session)
+    {
+        if (_currentSession is not null)
+        {
+            _currentSession.MediaPropertiesChanged -= OnSessionChanged;
+            _currentSession.PlaybackInfoChanged -= OnSessionChanged;
+            _currentSession.TimelinePropertiesChanged -= OnSessionChanged;
+        }
+
+        _currentSession = session;
+        if (_currentSession is not null)
+        {
+            _currentSession.MediaPropertiesChanged += OnSessionChanged;
+            _currentSession.PlaybackInfoChanged += OnSessionChanged;
+            _currentSession.TimelinePropertiesChanged += OnSessionChanged;
+        }
+    }
+
+    private void OnSessionChanged(GlobalSystemMediaTransportControlsSession sender, object args) =>
+        _ = RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        await _refreshGate.WaitAsync();
+        try
+        {
+            var session = _currentSession;
+            if (session is null)
+            {
+                Publish(MediaTrackInfo.Empty);
+                return;
+            }
+
+            var props = await session.TryGetMediaPropertiesAsync();
+            var playback = session.GetPlaybackInfo();
+            var timeline = session.GetTimelineProperties();
+
+            byte[]? thumbBytes = null;
+            if (props?.Thumbnail is not null)
+            {
+                try
+                {
+                    using var stream = await props.Thumbnail.OpenReadAsync();
+                    using var reader = new DataReader(stream);
+                    var bytes = new byte[stream.Size];
+                    await reader.LoadAsync((uint)stream.Size);
+                    reader.ReadBytes(bytes);
+                    thumbBytes = bytes;
+                }
+                catch
+                {
+                    thumbBytes = null;
+                }
+            }
+
+            bool isPlaying = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var info = new MediaTrackInfo(
+                props?.Title ?? string.Empty,
+                props?.Artist ?? string.Empty,
+                session.SourceAppUserModelId ?? string.Empty,
+                isPlaying,
+                !string.IsNullOrWhiteSpace(props?.Title) || isPlaying,
+                thumbBytes,
+                timeline.Position,
+                timeline.EndTime);
+
+            Publish(info);
+        }
+        catch
+        {
+            Publish(MediaTrackInfo.Empty);
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
+    }
+
+    private void Publish(MediaTrackInfo info)
+    {
+        CurrentTrack = info;
+        TrackChanged?.Invoke(info);
+    }
+
+    public void Dispose()
+    {
+        AttachSession(null);
+        if (_manager is not null)
+        {
+            _manager.CurrentSessionChanged -= OnCurrentSessionChanged;
+            _manager = null;
+        }
+        _refreshGate.Dispose();
+    }
+}
