@@ -1,0 +1,180 @@
+<Window x:Class="FloatingIsland.App.Views.NotchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:FloatingIsland.App.Controls"
+        xmlns:tabs="clr-namespace:FloatingIsland.App.Views.Tabs"
+        Title="FloatingIsland"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        AllowDrop="True"
+        Width="260"
+        Height="40"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave"
+        PreviewDragEnter="Window_DragEnter"
+        PreviewDragOver="Window_DragOver"
+        PreviewDragLeave="Window_DragLeave"
+        PreviewDrop="Window_Drop">
+
+    <Grid x:Name="RootGrid" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <controls:NotchChrome x:Name="Chrome"
+                              Fill="{StaticResource NotchBgBrush}"
+                              BorderBrush="{StaticResource HairlineBrush}"
+                              CornerRadius="17"
+                              EarRadius="8"
+                              Width="236"
+                              Height="34" />
+
+        <!-- 1. Ultra-Thin Strip View (Maximized Window Auto-Slim) -->
+        <Grid x:Name="UltraThinView" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Height="7">
+            <Ellipse Width="5" Height="5" Fill="{StaticResource AccentGreenBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Opacity" Value="0.65" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding LocalSendTab.IsSending}" Value="True">
+                                <Setter Property="Fill" Value="{StaticResource AccentBlueBrush}" />
+                                <Setter Property="Opacity" Value="1" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+        </Grid>
+
+        <!-- 2. Full Collapsed Pill View (Desktop) -->
+        <Grid x:Name="FullPillView" Visibility="Visible" Margin="20,0" Height="34">
+            <!-- Clock Pill (when no media playing) -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Ellipse Width="6" Height="6" Fill="{StaticResource AccentGreenBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding NowTab.ClockTime}" Style="{StaticResource ClockTextStyle}" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <!-- Media Pill (when media playing) -->
+            <Grid VerticalAlignment="Center">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="22" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="20" Height="20" CornerRadius="5" Background="#23232C" ClipToBounds="True">
+                    <Image Source="{Binding NowTab.AlbumArt}" Stretch="UniformToFill" />
+                </Border>
+                <TextBlock Grid.Column="2" Text="{Binding NowTab.MediaTitle}" Style="{StaticResource SubtitleTextStyle}"
+                           Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                           MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <controls:SpectrumBars Grid.Column="4" Width="22" Height="14"
+                                       Levels="{Binding NowTab.SpectrumLevels}"
+                                       BarBrush="{StaticResource AccentGreenBrush}" />
+            </Grid>
+        </Grid>
+
+        <!-- 3. Expanded Panel View -->
+        <Grid x:Name="ExpandedView" Visibility="Collapsed" Width="468" Height="278" Margin="14,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="46" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Bar with Expanding Hover Pills -->
+            <Grid Grid.Row="0" Margin="14,8,14,4">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <controls:ExpandingPillButton x:Name="BtnNow" IconGeometry="{StaticResource IconMusic}" Label="Now"
+                                                  Click="TabButton_Click" Tag="Now" />
+                    <controls:ExpandingPillButton x:Name="BtnLocalSend" IconGeometry="{StaticResource IconSend}" Label="LocalSend" Margin="6,0,0,0"
+                                                  Click="TabButton_Click" Tag="LocalSend" />
+                    <controls:ExpandingPillButton x:Name="BtnClipboard" IconGeometry="{StaticResource IconClipboard}" Label="Clipboard" Margin="6,0,0,0"
+                                                  Click="TabButton_Click" Tag="Clipboard" />
+                    <controls:ExpandingPillButton x:Name="BtnNotes" IconGeometry="{StaticResource IconFileText}" Label="Notes" Margin="6,0,0,0"
+                                                  Click="TabButton_Click" Tag="Notes" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <controls:ExpandingPillButton x:Name="BtnScreenshot" IconGeometry="{StaticResource IconCamera}" Label="Chụp"
+                                                  Click="TabButton_Click" Tag="Screenshot" />
+                    <controls:ExpandingPillButton x:Name="BtnRecord" IconGeometry="{StaticResource IconVideo}" Label="Quay" Margin="6,0,0,0"
+                                                  Click="TabButton_Click" Tag="Record" />
+                    <controls:ExpandingPillButton x:Name="BtnSettings" IconGeometry="{StaticResource IconSettings}" Label="Cài đặt" Margin="6,0,0,0"
+                                                  Click="SettingsButton_Click" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Tab Content Host -->
+            <ContentControl x:Name="TabContentHost" Grid.Row="1" />
+        </Grid>
+
+        <!-- 4. Drop-to-Send Overlay View -->
+        <Grid x:Name="DropToSendView" Visibility="Collapsed" Width="410" Height="180" Margin="14,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Thả để gửi qua LocalSend hoặc ghim vào File Tray"
+                       Style="{StaticResource TitleTextStyle}" Margin="14,12,14,8" HorizontalAlignment="Center" />
+
+            <WrapPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0,12,12">
+                <!-- File Tray Drop Target -->
+                <Border Width="116" Height="96" Margin="5" Background="#1E1E26" BorderBrush="{StaticResource AccentBlueBrush}"
+                        BorderThickness="1.5" CornerRadius="14" AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Path Data="{StaticResource IconFolder}" Style="{StaticResource LucideIconPathStyle}"
+                              Width="20" Height="20" Stroke="{StaticResource AccentBlueBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="File Tray" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2" HorizontalAlignment="Center" />
+                        <TextBlock Text="Ghim tạm" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Discovered LAN Peers as Drop Targets -->
+                <ItemsControl ItemsSource="{Binding LocalSendTab.Peers}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="116" Height="96" Margin="5" Background="#1E2622" BorderBrush="{StaticResource AccentGreenBrush}"
+                                    BorderThickness="1.5" CornerRadius="14" AllowDrop="True"
+                                    Drop="DropToPeer_Drop" DragOver="DropTarget_DragOver" Tag="{Binding}">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6">
+                                    <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
+                                          Width="20" Height="20" Stroke="{StaticResource AccentGreenBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2"
+                                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="Thả để gửi" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </WrapPanel>
+        </Grid>
+    </Grid>
+</Window>
