@@ -56,9 +56,10 @@ public sealed class NotchChrome : FrameworkElement
         if (w <= 4 || h <= 2)
             return;
 
-        double ear = Math.Clamp(EarRadius, 0, Math.Min(w * 0.15, h * 0.6));
+        double ear = Math.Clamp(EarRadius, 0, Math.Min(w * 0.15, h * 0.48));
         double bodyWidth = Math.Max(4, w - ear * 2);
-        double r = Math.Clamp(CornerRadius, 1, Math.Min(bodyWidth * 0.48, h * 0.9));
+        double maxBottomRadius = Math.Max(1.0, Math.Min(bodyWidth * 0.48, h - ear));
+        double r = Math.Clamp(CornerRadius, 1.0, maxBottomRadius);
 
         var fillGeo = new StreamGeometry();
         using (var ctx = fillGeo.Open())
@@ -85,15 +86,16 @@ public sealed class NotchChrome : FrameworkElement
         // Draw hairline border along sides & bottom only (open at top screen edge)
         if (BorderBrush is not null && h >= 6)
         {
+            double sideTopY = Math.Min(Math.Max(0.5, ear), h - r);
             var strokeGeo = new StreamGeometry();
             using (var ctx = strokeGeo.Open())
             {
-                ctx.BeginFigure(new Point(ear + 0.5, Math.Max(0.5, ear)), isFilled: false, isClosed: false);
+                ctx.BeginFigure(new Point(ear + 0.5, sideTopY), isFilled: false, isClosed: false);
                 ctx.LineTo(new Point(ear + 0.5, h - r), true, false);
                 ctx.QuadraticBezierTo(new Point(ear + 0.5, h - 0.5), new Point(ear + r, h - 0.5), true, true);
                 ctx.LineTo(new Point(w - ear - r, h - 0.5), true, false);
                 ctx.QuadraticBezierTo(new Point(w - ear - 0.5, h - 0.5), new Point(w - ear - 0.5, h - r), true, true);
-                ctx.LineTo(new Point(w - ear - 0.5, Math.Max(0.5, ear)), true, false);
+                ctx.LineTo(new Point(w - ear - 0.5, sideTopY), true, false);
             }
             strokeGeo.Freeze();
             var pen = new Pen(BorderBrush, 1.0);

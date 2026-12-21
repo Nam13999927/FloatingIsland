@@ -9,6 +9,7 @@ public sealed class MediaSessionService : IDisposable
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _currentSession;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private volatile bool _disposed;
 
     public MediaTrackInfo CurrentTrack { get; private set; } = MediaTrackInfo.Empty;
     public event Action<MediaTrackInfo>? TrackChanged;
@@ -90,9 +91,17 @@ public sealed class MediaSessionService : IDisposable
 
     private async Task RefreshAsync()
     {
-        await _refreshGate.WaitAsync();
+        if (_disposed)
+            return;
+
+        bool entered = false;
         try
         {
+            await _refreshGate.WaitAsync();
+            entered = true;
+            if (_disposed)
+                return;
+
             var session = _currentSession;
             if (session is null)
             {
@@ -135,13 +144,21 @@ public sealed class MediaSessionService : IDisposable
 
             Publish(info);
         }
+        catch (ObjectDisposedException)
+        {
+            // Service disposed during refresh
+        }
         catch
         {
-            Publish(MediaTrackInfo.Empty);
+            if (!_disposed)
+                Publish(MediaTrackInfo.Empty);
         }
         finally
         {
-            _refreshGate.Release();
+            if (entered)
+            {
+                try { _refreshGate.Release(); } catch (ObjectDisposedException) { }
+            }
         }
     }
 
@@ -153,6 +170,7 @@ public sealed class MediaSessionService : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         AttachSession(null);
         if (_manager is not null)
         {

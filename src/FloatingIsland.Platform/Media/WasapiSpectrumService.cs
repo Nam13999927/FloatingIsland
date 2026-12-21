@@ -68,17 +68,36 @@ public sealed class WasapiSpectrumService : IDisposable
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
-        if (e.BytesRecorded <= 0 || _capture is null)
+        if (e.BytesRecorded <= 0)
             return;
 
-        int bytesPerSample = _capture.WaveFormat.BitsPerSample / 8;
-        if (bytesPerSample != 4)
+        int bytesPerSample;
+        int channels;
+        float[] prevBands;
+        lock (_gate)
+        {
+            if (!IsRunning || _capture is null)
+                return;
+            bytesPerSample = _capture.WaveFormat.BitsPerSample / 8;
+            channels = _capture.WaveFormat.Channels;
+            prevBands = _bands;
+        }
+
+        if (bytesPerSample != 4 || channels <= 0)
             return;
 
         int floatCount = e.BytesRecorded / 4;
         var floatSpan = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(e.Buffer.AsSpan(0, floatCount * 4));
-        _bands = ComputeBands(floatSpan, _capture.WaveFormat.Channels, BandCount, _bands);
-        SpectrumUpdated?.Invoke(_bands.ToArray());
+        var computed = ComputeBands(floatSpan, channels, BandCount, prevBands);
+
+        lock (_gate)
+        {
+            if (!IsRunning)
+                return;
+            _bands = computed;
+        }
+
+        SpectrumUpdated?.Invoke(computed.ToArray());
     }
 
     public static float[] ComputeBands(
@@ -91,28 +110,45 @@ public sealed class WasapiSpectrumService : IDisposable
         if (bandCount <= 0 || channels <= 0 || interleavedSamples.Length < channels)
             return next;
 
-        int frames = interleavedSamples.Length / channels;
-        int stride = Math.Max(1, frames / bandCount);
+        int frames = Math.Min(512, interleavedSamples.Length / channels);
+        if (frames < 4)
+            return next;
+
+        Span<double> monoWindowed = stackalloc double[frames];
+        for (int i = 0; i < frames; i++)
+        {
+            double mono = 0;
+            int baseIdx = i * channels;
+            for (int c = 0; c < channels; c++)
+                mono += interleavedSamples[baseIdx + c];
+            mono /= channels;
+
+            double hann = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * i / (frames - 1));
+            monoWindowed[i] = mono * hann;
+        }
+
+        const double minNormFreq = 0.005;
+        const double maxNormFreq = 0.20;
 
         for (int b = 0; b < bandCount; b++)
         {
-            int start = b * stride;
-            int end = b == bandCount - 1 ? frames : Math.Min(frames, start + stride);
-            double sumSq = 0;
-            int count = 0;
+            double t = bandCount == 1 ? 0.5 : (double)b / (bandCount - 1);
+            double normFreq = minNormFreq * Math.Pow(maxNormFreq / minNormFreq, t);
+            double coeff = 2.0 * Math.Cos(2.0 * Math.PI * normFreq);
 
-            for (int f = start; f < end; f++)
+            double s0 = 0;
+            double s1 = 0;
+            double s2 = 0;
+            for (int i = 0; i < frames; i++)
             {
-                float mono = 0;
-                for (int c = 0; c < channels; c++)
-                    mono += interleavedSamples[f * channels + c];
-                mono /= channels;
-                sumSq += mono * mono;
-                count++;
+                s0 = monoWindowed[i] + coeff * s1 - s2;
+                s2 = s1;
+                s1 = s0;
             }
 
-            float rms = count > 0 ? MathF.Sqrt((float)(sumSq / count)) : 0f;
-            float scaled = Math.Clamp(rms * 3.2f, 0f, 1f);
+            double power = Math.Max(0.0, s1 * s1 + s2 * s2 - s1 * s2 * coeff);
+            double mag = Math.Sqrt(power) * (4.0 / frames);
+            float scaled = Math.Clamp((float)(mag * 1.8), 0f, 1f);
             float prev = b < previousBands.Length ? previousBands[b] : 0f;
             float smoothed = scaled >= prev
                 ? prev * 0.35f + scaled * 0.65f

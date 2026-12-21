@@ -16,10 +16,11 @@
         Height="40"
         MouseEnter="Window_MouseEnter"
         MouseLeave="Window_MouseLeave"
-        PreviewDragEnter="Window_DragEnter"
-        PreviewDragOver="Window_DragOver"
-        PreviewDragLeave="Window_DragLeave"
-        PreviewDrop="Window_Drop">
+        Deactivated="Window_Deactivated"
+        DragEnter="Window_DragEnter"
+        DragOver="Window_DragOver"
+        DragLeave="Window_DragLeave"
+        Drop="Window_Drop">
 
     <Grid x:Name="RootGrid" HorizontalAlignment="Center" VerticalAlignment="Top">
         <controls:NotchChrome x:Name="Chrome"

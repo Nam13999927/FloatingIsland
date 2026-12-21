@@ -51,6 +51,19 @@ public sealed class UniqueFilePathResolverTests : IDisposable
             UniqueFilePathResolver.ResolveSafeFilePath(_rootDir, maliciousPath));
     }
 
+    [Theory]
+    [InlineData("CON", "_CON")]
+    [InlineData("nul.txt", "_nul.txt")]
+    [InlineData("COM1.log", "_COM1.log")]
+    [InlineData("sub/LPT9", "_LPT9")]
+    public void ResolveSafeFilePath_PrefixesWindowsReservedDeviceNames(string reservedInput, string expectedFileName)
+    {
+        var resolved = UniqueFilePathResolver.ResolveSafeFilePath(_rootDir, reservedInput);
+
+        Assert.StartsWith(Path.GetFullPath(_rootDir), resolved, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(expectedFileName, Path.GetFileName(resolved));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_rootDir))

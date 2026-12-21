@@ -15,6 +15,7 @@ public partial class App : Application
     private Mutex? _singleInstanceMutex;
     private SettingsStore? _settingsStore;
     private AppSettings? _settings;
+    private LocalSendCertificateInfo? _certInfo;
     private LocalSendServer? _localSendServer;
     private LocalSendDiscoveryService? _discoveryService;
     private LocalSendClient? _localSendClient;
@@ -41,13 +42,13 @@ public partial class App : Application
         _settings = _settingsStore.Load();
 
         var certPath = Path.Combine(SettingsStore.GetDefaultAppDataDir(), "localsend-cert.dpapi");
-        var certInfo = new LocalSendCertificateProvider(certPath, new DpapiSecretStore()).GetOrCreateCertificate();
-        var peerRegistry = new PeerRegistry(certInfo.Sha256Fingerprint);
+        _certInfo = new LocalSendCertificateProvider(certPath, new DpapiSecretStore()).GetOrCreateCertificate();
+        var peerRegistry = new PeerRegistry(_certInfo.Sha256Fingerprint);
         var fileTrayStore = new FileTrayStore();
 
-        _localSendServer = new LocalSendServer(_settings, certInfo, peerRegistry);
+        _localSendServer = new LocalSendServer(_settings, _certInfo, peerRegistry);
         _discoveryService = new LocalSendDiscoveryService(peerRegistry, _localSendServer.BuildSelfInfo);
-        _localSendClient = new LocalSendClient(_localSendServer.BuildSelfInfo());
+        _localSendClient = new LocalSendClient(_localSendServer.BuildSelfInfo);
 
         _mediaService = new MediaSessionService();
         _spectrumService = new WasapiSpectrumService();
@@ -61,10 +62,10 @@ public partial class App : Application
         _notchWindow = new NotchWindow(_settings, notchVm);
         _incomingPopupWindow = new IncomingPopupWindow(popupVm);
 
-        _notchWindow.LayoutPositionUpdated += (centerX, bottom) =>
+        _notchWindow.LayoutPositionUpdated += (centerXPx, bottomPx, dpiScale) =>
         {
             if (_incomingPopupWindow.Visibility == Visibility.Visible)
-                _incomingPopupWindow.PositionBelowNotch(centerX, bottom);
+                _incomingPopupWindow.PositionBelowNotchPixels(centerXPx, bottomPx, dpiScale);
         };
 
         void OpenSettings()
@@ -95,9 +96,8 @@ public partial class App : Application
             return await Dispatcher.InvokeAsync(() =>
             {
                 var task = popupVm.PromptAsync(req);
-                double centerX = _notchWindow.Left + _notchWindow.Width / 2.0;
-                double bottom = _notchWindow.Top + _notchWindow.CurrentNotchHeight;
-                _incomingPopupWindow.ShowPopup(centerX, bottom);
+                var (centerXPx, bottomPx, dpiScale) = _notchWindow.GetNotchAnchorPixels();
+                _incomingPopupWindow.ShowPopup(centerXPx, bottomPx, dpiScale);
                 return task;
             }).Task.Unwrap();
         };
@@ -134,23 +134,35 @@ public partial class App : Application
         await _discoveryService.StartAsync();
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
+        if (_settingsStore is not null && _settings is not null)
+        {
+            try { _settingsStore.Save(_settings); } catch { }
+        }
+
         _trayIconService?.Dispose();
         _windowStateDetector?.Dispose();
         _spectrumService?.Dispose();
         _mediaService?.Dispose();
         _localSendClient?.Dispose();
 
-        if (_discoveryService is not null)
-            await _discoveryService.DisposeAsync();
+        try
+        {
+            Task.Run(async () =>
+            {
+                if (_discoveryService is not null)
+                    await _discoveryService.DisposeAsync();
+                if (_localSendServer is not null)
+                    await _localSendServer.DisposeAsync();
+            }).Wait(TimeSpan.FromSeconds(2));
+        }
+        catch
+        {
+            // Bounded shutdown timeout
+        }
 
-        if (_localSendServer is not null)
-            await _localSendServer.DisposeAsync();
-
-        if (_settingsStore is not null && _settings is not null)
-            _settingsStore.Save(_settings);
-
+        _certInfo?.Certificate.Dispose();
         _singleInstanceMutex?.Dispose();
         base.OnExit(e);
     }

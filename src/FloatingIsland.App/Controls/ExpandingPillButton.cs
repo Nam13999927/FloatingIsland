@@ -21,6 +21,19 @@ public sealed class ExpandingPillButton : Button
     public static readonly DependencyProperty ExpandedWidthProperty =
         DependencyProperty.Register(nameof(ExpandedWidth), typeof(double), typeof(ExpandingPillButton), new PropertyMetadata(96.0));
 
+    private static readonly SolidColorBrush ActiveBgBrush = CreateFrozenBrush(Color.FromRgb(0x23, 0x23, 0x2B));
+    private static readonly SolidColorBrush IdleBgBrush = CreateFrozenBrush(Color.FromRgb(0x17, 0x17, 0x1C));
+    private static readonly SolidColorBrush HairlineBorderBrush = CreateFrozenBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush PrimaryTextBrush = CreateFrozenBrush(Color.FromRgb(0xF4, 0xF4, 0xF7));
+    private static readonly SolidColorBrush MutedTextBrush = CreateFrozenBrush(Color.FromRgb(0x98, 0x98, 0xA6));
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private Border? _rootBorder;
     private TextBlock? _labelBlock;
     private Path? _iconPath;
@@ -130,16 +143,10 @@ public sealed class ExpandingPillButton : Button
         if (_rootBorder is null || _iconPath is null || _labelBlock is null)
             return;
 
-        var activeBg = new SolidColorBrush(Color.FromRgb(0x23, 0x23, 0x2B));
-        var idleBg = new SolidColorBrush(Color.FromRgb(0x17, 0x17, 0x1C));
-        var border = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
-        var primary = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF7));
-        var muted = new SolidColorBrush(Color.FromRgb(0x98, 0x98, 0xA6));
-
-        _rootBorder.Background = IsActive ? activeBg : idleBg;
-        _rootBorder.BorderBrush = border;
-        _iconPath.Stroke = IsActive ? primary : muted;
-        _labelBlock.Foreground = primary;
+        _rootBorder.Background = IsActive ? ActiveBgBrush : IdleBgBrush;
+        _rootBorder.BorderBrush = HairlineBorderBrush;
+        _iconPath.Stroke = IsActive ? PrimaryTextBrush : MutedTextBrush;
+        _labelBlock.Foreground = PrimaryTextBrush;
     }
 
     private void AnimateWidth(bool expand)
@@ -153,10 +160,6 @@ public sealed class ExpandingPillButton : Button
             _labelBlock.Visibility = Visibility.Visible;
             targetW = Math.Max(ExpandedWidth, 34 + Label.Length * 6.5);
         }
-        else
-        {
-            _labelBlock.Visibility = Visibility.Collapsed;
-        }
 
         var anim = new DoubleAnimation(targetW, TimeSpan.FromMilliseconds(190))
         {
@@ -165,6 +168,14 @@ public sealed class ExpandingPillButton : Button
         BeginAnimation(WidthProperty, anim);
 
         var opAnim = new DoubleAnimation(expand ? 1.0 : 0.0, TimeSpan.FromMilliseconds(150));
+        if (!expand)
+        {
+            opAnim.Completed += (_, _) =>
+            {
+                if (!IsMouseOver && _labelBlock is not null)
+                    _labelBlock.Visibility = Visibility.Collapsed;
+            };
+        }
         _labelBlock.BeginAnimation(OpacityProperty, opAnim);
     }
 }

@@ -140,6 +140,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="#202027" CornerRadius="8" Padding="6,4" Margin="0,0,0,4"
+                                            PreviewMouseLeftButtonDown="TrayItem_PreviewMouseLeftButtonDown"
                                             MouseMove="TrayItem_MouseMove" Cursor="Hand"
                                             ToolTip="Kéo ra ngoài để thả vào app khác">
                                         <Grid>

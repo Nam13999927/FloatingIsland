@@ -20,6 +20,8 @@ public sealed class LocalSendServer : IAsyncDisposable
 {
     private const int BufferSize = 64 * 1024;
     private const int MaxTextBytes = 10 * 1024 * 1024;
+    private const long ProgressThrottleMs = 50;
+    private static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromMinutes(10);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -35,6 +37,8 @@ public sealed class LocalSendServer : IAsyncDisposable
         public required long TotalBytes { get; init; }
         public required bool IsTextOnly { get; init; }
         public long BytesReceived;
+        public long LastProgressTickMs;
+        public long LastActivityTickMs = Environment.TickCount64;
         public readonly ConcurrentBag<string> SavedPaths = new();
         public readonly ConcurrentBag<string> ActivePartFiles = new();
         public readonly ConcurrentDictionary<string, bool> CompletedFiles = new();
@@ -45,7 +49,9 @@ public sealed class LocalSendServer : IAsyncDisposable
     private readonly LocalSendCertificateInfo _certInfo;
     private readonly PeerRegistry _peerRegistry;
     private readonly ConcurrentDictionary<string, IncomingSession> _sessions = new();
+    private readonly object _fileMoveGate = new();
     private WebApplication? _app;
+    private Timer? _sessionPruneTimer;
 
     public LocalSendServerStatus Status { get; private set; } = LocalSendServerStatus.Stopped;
     public string? StatusMessage { get; private set; }
@@ -104,6 +110,7 @@ public sealed class LocalSendServer : IAsyncDisposable
 
             Status = LocalSendServerStatus.Running;
             StatusMessage = $"Đang lắng nghe trên cổng {ActualPort} (HTTPS)";
+            _sessionPruneTimer = new Timer(_ => PruneExpiredSessions(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(2));
         }
         catch (Exception ex) when (IsAddressInUse(ex))
         {
@@ -121,10 +128,14 @@ public sealed class LocalSendServer : IAsyncDisposable
 
     public async Task StopAsync()
     {
+        _sessionPruneTimer?.Dispose();
+        _sessionPruneTimer = null;
+
         foreach (var session in _sessions.Values)
         {
             session.Cts.Cancel();
             CleanupPartFiles(session);
+            session.Cts.Dispose();
         }
         _sessions.Clear();
 
@@ -159,7 +170,7 @@ public sealed class LocalSendServer : IAsyncDisposable
             if (info is null)
                 return Results.BadRequest();
 
-            var remoteIp = ctx.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
+            var remoteIp = FormatRemoteIp(ctx.Connection.RemoteIpAddress);
             var peer = new LocalSendPeer(
                 remoteIp,
                 info.Port,
@@ -182,11 +193,14 @@ public sealed class LocalSendServer : IAsyncDisposable
             if (req is null || req.Files.Count == 0)
                 return Results.BadRequest();
 
+            PruneExpiredSessions();
+
             var sessionId = Guid.NewGuid().ToString("N");
             var fileList = req.Files.Values.ToList();
             long totalSize = fileList.Sum(f => Math.Max(0, f.Size));
             bool isTextOnly = fileList.Count == 1 &&
-                              string.Equals(fileList[0].FileType, "text/plain", StringComparison.OrdinalIgnoreCase);
+                              string.Equals(fileList[0].FileType, "text/plain", StringComparison.OrdinalIgnoreCase) &&
+                              fileList[0].Preview is not null;
             string? textPreview = isTextOnly ? fileList[0].Preview : null;
 
             bool trusted = _settings.AutoAcceptTrustedFingerprints &&
@@ -318,7 +332,8 @@ public sealed class LocalSendServer : IAsyncDisposable
                     TransferStatus.Completed,
                     ReceivedText: text));
 
-                _sessions.TryRemove(sessionId, out _);
+                if (_sessions.TryRemove(sessionId, out var completedTextSession))
+                    completedTextSession.Cts.Dispose();
                 return Results.Ok();
             }
 
@@ -347,25 +362,35 @@ public sealed class LocalSendServer : IAsyncDisposable
                     while ((read = await ctx.Request.Body.ReadAsync(buffer, linkedCts.Token)) > 0)
                     {
                         await fs.WriteAsync(buffer.AsMemory(0, read), linkedCts.Token);
+                        var nowTick = Environment.TickCount64;
+                        Interlocked.Exchange(ref session.LastActivityTickMs, nowTick);
                         var received = Interlocked.Add(ref session.BytesReceived, read);
-                        double pct = session.TotalBytes > 0 ? Math.Min(100.0, received * 100.0 / session.TotalBytes) : 100.0;
 
-                        TransferProgressChanged?.Invoke(new TransferProgress(
-                            sessionId,
-                            TransferDirection.Incoming,
-                            session.Sender.Alias,
-                            meta.FileName,
-                            session.Files.Count,
-                            received,
-                            session.TotalBytes,
-                            pct,
-                            TransferStatus.Transferring));
+                        var lastProgressTick = Interlocked.Read(ref session.LastProgressTickMs);
+                        if (nowTick - lastProgressTick >= ProgressThrottleMs &&
+                            Interlocked.CompareExchange(ref session.LastProgressTickMs, nowTick, lastProgressTick) == lastProgressTick)
+                        {
+                            double pct = session.TotalBytes > 0 ? Math.Min(100.0, received * 100.0 / session.TotalBytes) : 100.0;
+                            TransferProgressChanged?.Invoke(new TransferProgress(
+                                sessionId,
+                                TransferDirection.Incoming,
+                                session.Sender.Alias,
+                                meta.FileName,
+                                session.Files.Count,
+                                received,
+                                session.TotalBytes,
+                                pct,
+                                TransferStatus.Transferring));
+                        }
                     }
                 }
 
-                // Re-resolve uniqueness right before atomic move in case of parallel uploads
-                finalPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.LocalSendDownloadDir, meta.FileName);
-                File.Move(partPath, finalPath, overwrite: false);
+                // Re-resolve uniqueness and move atomically under lock in case of parallel uploads
+                lock (_fileMoveGate)
+                {
+                    finalPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.LocalSendDownloadDir, meta.FileName);
+                    File.Move(partPath, finalPath, overwrite: false);
+                }
                 session.SavedPaths.Add(finalPath);
                 session.CompletedFiles[fileId] = true;
 
@@ -382,7 +407,8 @@ public sealed class LocalSendServer : IAsyncDisposable
                         100.0,
                         TransferStatus.Completed,
                         SavedFilePaths: session.SavedPaths.ToArray()));
-                    _sessions.TryRemove(sessionId, out _);
+                    if (_sessions.TryRemove(sessionId, out var completedSession))
+                        completedSession.Cts.Dispose();
                 }
 
                 return Results.Ok();
@@ -427,9 +453,33 @@ public sealed class LocalSendServer : IAsyncDisposable
                     session.TotalBytes,
                     0,
                     TransferStatus.Cancelled));
+                session.Cts.Dispose();
             }
             return Results.Ok();
         });
+    }
+
+    private void PruneExpiredSessions()
+    {
+        var nowTick = Environment.TickCount64;
+        var timeoutMs = (long)SessionIdleTimeout.TotalMilliseconds;
+        foreach (var kvp in _sessions)
+        {
+            if (nowTick - Interlocked.Read(ref kvp.Value.LastActivityTickMs) > timeoutMs &&
+                _sessions.TryRemove(kvp.Key, out var expired))
+            {
+                try { expired.Cts.Cancel(); } catch { }
+                CleanupPartFiles(expired);
+                expired.Cts.Dispose();
+            }
+        }
+    }
+
+    private static string FormatRemoteIp(IPAddress? addr)
+    {
+        if (addr is null)
+            return "127.0.0.1";
+        return addr.IsIPv4MappedToIPv6 ? addr.MapToIPv4().ToString() : addr.ToString();
     }
 
     private static void CleanupPartFiles(IncomingSession session)

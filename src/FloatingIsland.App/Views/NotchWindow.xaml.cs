@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -8,6 +9,7 @@ using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Notch;
 using FloatingIsland.Platform.Windowing;
+using Microsoft.Win32;
 
 namespace FloatingIsland.App.Views;
 
@@ -26,9 +28,12 @@ public partial class NotchWindow : Window
     private readonly ComingSoonTabView _recordPreview;
 
     private NotchVisualState _lastAppliedState = NotchVisualState.FullPill;
+    private MonitorBounds _cachedMonitor;
+    private IntPtr _hwnd;
 
+    public bool IsInternalDragActive { get; set; }
     public double CurrentNotchHeight => Chrome.Height;
-    public event Action<double, double>? LayoutPositionUpdated;
+    public event Action<int, int, double>? LayoutPositionUpdated;
 
     public NotchWindow(AppSettings settings, NotchViewModel viewModel)
     {
@@ -40,10 +45,15 @@ public partial class NotchWindow : Window
 
         _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
         _localSendTabView = new LocalSendTabView { DataContext = _viewModel.LocalSendTab };
+        _localSendTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
         _clipboardPreview = new ComingSoonTabView("Lịch sử Clipboard (Chặng 2)", "Lưu văn bản, ảnh thumbnail và đường dẫn tệp cục bộ với 1-click gửi sang iPhone.");
         _notesPreview = new ComingSoonTabView("Ghi chú nhanh (Chặng 2)", "Scratchpad cục bộ lưu tự động và gửi nhanh sang iPhone qua LocalSend.");
         _screenshotPreview = new ComingSoonTabView("Chụp màn hình vùng chọn (Chặng 3)", "Kéo chọn vùng màn hình, chú thích nhanh, copy hoặc gửi thẳng LocalSend.");
         _recordPreview = new ComingSoonTabView("Quay màn hình .mp4 (Chặng 3)", "Quay màn hình tăng tốc phần cứng Windows.Graphics.Capture + âm thanh hệ thống.");
+
+        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
         _animator.Register("Width", 236, v =>
@@ -56,7 +66,8 @@ public partial class NotchWindow : Window
         {
             Chrome.Height = Math.Max(6, v);
             Height = Math.Max(10, v + 8);
-            LayoutPositionUpdated?.Invoke(Left + Width / 2.0, Top + Chrome.Height);
+            var (cx, bottom, scale) = GetNotchAnchorPixels();
+            LayoutPositionUpdated?.Invoke(cx, bottom, scale);
         });
         _animator.Register("Corner", 17, v => Chrome.CornerRadius = v);
         _animator.Register("Ear", 8, v => Chrome.EarRadius = v);
@@ -72,19 +83,45 @@ public partial class NotchWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        var hwnd = new WindowInteropHelper(this).Handle;
-        WindowActivationHelper.SetNoActivateToolWindow(hwnd);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        WindowActivationHelper.SetToolWindowOnly(_hwnd);
         RepositionCenteredOnMonitor();
     }
 
-    public IntPtr GetWindowHandle() => new WindowInteropHelper(this).Handle;
+    public IntPtr GetWindowHandle() => _hwnd != IntPtr.Zero ? _hwnd : new WindowInteropHelper(this).Handle;
+
+    public (int CenterXPx, int BottomPx, double DpiScale) GetNotchAnchorPixels()
+    {
+        double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
+        int widthPx = (int)Math.Round(Width * scale);
+        int xPx = _cachedMonitor.Bounds.Left + (_cachedMonitor.Bounds.Width - widthPx) / 2;
+        int yPx = _cachedMonitor.Bounds.Top;
+        int bottomPx = yPx + (int)Math.Round(Chrome.Height * scale);
+        return (xPx + widthPx / 2, bottomPx, scale);
+    }
 
     public void RefreshSettings()
     {
+        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
         _viewModel.NowTab.UpdateClock();
         ApplyVisualState(_viewModel.EvaluateState(), snap: false);
         RepositionCenteredOnMonitor();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+            RepositionCenteredOnMonitor();
+        });
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(NotchViewModel.ActiveTab))
+            UpdateActiveTabContent();
     }
 
     public void ApplyWindowStateReading(WindowStateReading reading)
@@ -174,15 +211,20 @@ public partial class NotchWindow : Window
 
     private void RepositionCenteredOnMonitor()
     {
-        var monitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
-        double scale = monitor.DpiScale > 0 ? monitor.DpiScale : 1.0;
+        double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
+        int widthPx = (int)Math.Round(Width * scale);
+        int xPx = _cachedMonitor.Bounds.Left + (_cachedMonitor.Bounds.Width - widthPx) / 2;
+        int yPx = _cachedMonitor.Bounds.Top;
 
-        double leftDip = monitor.Bounds.Left / scale;
-        double topDip = monitor.Bounds.Top / scale;
-        double widthDip = monitor.Bounds.Width / scale;
-
-        Left = leftDip + (widthDip - Width) / 2.0;
-        Top = topDip;
+        if (_hwnd != IntPtr.Zero)
+        {
+            WindowActivationHelper.SetWindowPositionPixels(_hwnd, xPx, yPx);
+        }
+        else
+        {
+            Left = xPx / scale;
+            Top = yPx / scale;
+        }
     }
 
     private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -194,14 +236,28 @@ public partial class NotchWindow : Window
     private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
         _viewModel.IsPointerInsideNotch = false;
+        if (!IsKeyboardFocusWithin)
+            _viewModel.IsPinnedOpen = false;
+        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+    }
+
+    private void Window_Deactivated(object? sender, EventArgs e)
+    {
         _viewModel.IsPinnedOpen = false;
+        _viewModel.IsPointerInsideNotch = false;
         ApplyVisualState(_viewModel.EvaluateState(), snap: false);
     }
 
     private void Window_DragEnter(object sender, DragEventArgs e)
     {
-        if (_viewModel.IsWindowMovingOrResizing)
+        if (_viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
             return;
+
+        if (_viewModel.VisualState == NotchVisualState.Expanded &&
+            _viewModel.ActiveTab == NotchTabKind.LocalSend)
+        {
+            return;
+        }
 
         if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText))
         {
@@ -212,7 +268,7 @@ public partial class NotchWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        if (_viewModel.IsWindowMovingOrResizing)
+        if (_viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -226,8 +282,12 @@ public partial class NotchWindow : Window
 
     private void Window_DragLeave(object sender, DragEventArgs e)
     {
-        _viewModel.IsDragOverDropZone = false;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        var pt = e.GetPosition(this);
+        if (pt.X <= 1 || pt.Y <= 1 || pt.X >= ActualWidth - 1 || pt.Y >= ActualHeight - 1)
+        {
+            _viewModel.IsDragOverDropZone = false;
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        }
     }
 
     private void Window_Drop(object sender, DragEventArgs e)
@@ -316,6 +376,8 @@ public partial class NotchWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _tickTimer.Stop();
         _animator.Dispose();
         base.OnClosed(e);

@@ -19,6 +19,8 @@ public sealed class WindowStateDetector : IDisposable
         "Windows.UI.Core.CoreWindow"
     };
 
+    private readonly object _stateGate = new();
+    private volatile bool _disposed;
     private IntPtr _excludedHwnd;
     private string? _targetMonitorDeviceName;
     private IntPtr _moveSizeHook;
@@ -91,14 +93,22 @@ public sealed class WindowStateDetector : IDisposable
 
     private void EvaluateAndNotify()
     {
+        if (_disposed)
+            return;
+
         try
         {
             var reading = PollCurrentState();
-            if (reading != _lastReading)
+            bool changed;
+            lock (_stateGate)
             {
-                _lastReading = reading;
-                StateChanged?.Invoke(reading);
+                changed = reading != _lastReading;
+                if (changed)
+                    _lastReading = reading;
             }
+
+            if (changed && !_disposed)
+                StateChanged?.Invoke(reading);
         }
         catch
         {
@@ -118,7 +128,7 @@ public sealed class WindowStateDetector : IDisposable
         if (fg == IntPtr.Zero || fg == _excludedHwnd)
             return false;
 
-        if (IsIgnoredShellWindow(fg))
+        if (IsIgnoredShellWindow(fg) || IsOverlayOrToolWindow(fg))
             return false;
 
         if (!NativeMethods.GetWindowRect(fg, out var rect))
@@ -148,7 +158,7 @@ public sealed class WindowStateDetector : IDisposable
             if (NativeMethods.DwmGetWindowAttribute(hwnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
                 return true;
 
-            if (IsIgnoredShellWindow(hwnd))
+            if (IsIgnoredShellWindow(hwnd) || IsOverlayOrToolWindow(hwnd))
                 return true;
 
             if (!NativeMethods.GetWindowRect(hwnd, out var rect))
@@ -193,8 +203,19 @@ public sealed class WindowStateDetector : IDisposable
         return IgnoredShellClasses.Contains(sb.ToString());
     }
 
+    private static bool IsOverlayOrToolWindow(IntPtr hwnd)
+    {
+        int exStyle = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+        if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0)
+            return true;
+
+        int clickThroughMask = NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
+        return (exStyle & clickThroughMask) == clickThroughMask;
+    }
+
     public void Dispose()
     {
+        _disposed = true;
         _pollTimer?.Dispose();
         _pollTimer = null;
 

@@ -13,12 +13,17 @@
         Width="356"
         Visibility="Collapsed">
 
-    <Border Background="{StaticResource NotchBgBrush}"
+    <Border x:Name="PopupCard"
+            Background="{StaticResource NotchBgBrush}"
             BorderBrush="{StaticResource HairlineBrush}"
             BorderThickness="1"
             CornerRadius="18"
             Padding="14,12"
-            Margin="6">
+            Margin="6"
+            Opacity="0">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="SlideTransform" Y="-16" />
+        </Border.RenderTransform>
         <StackPanel>
             <!-- Header -->
             <Grid>

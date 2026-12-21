@@ -16,11 +16,16 @@ public sealed class LocalSendClient : IDisposable
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private readonly LocalSendDeviceInfo _selfInfo;
+    private readonly Func<LocalSendDeviceInfo> _selfInfoFactory;
+
+    public LocalSendClient(Func<LocalSendDeviceInfo> selfInfoFactory)
+    {
+        _selfInfoFactory = selfInfoFactory ?? throw new ArgumentNullException(nameof(selfInfoFactory));
+    }
 
     public LocalSendClient(LocalSendDeviceInfo selfInfo)
+        : this(() => selfInfo)
     {
-        _selfInfo = selfInfo;
     }
 
     private static HttpClient CreateHttpClientForPeer(LocalSendPeer peer)
@@ -38,7 +43,8 @@ public sealed class LocalSendClient : IDisposable
                     if (string.IsNullOrWhiteSpace(expectedFp))
                         return true;
 
-                    var x509 = cert as X509Certificate2 ?? new X509Certificate2(cert);
+                    using var owned = cert is X509Certificate2 ? null : new X509Certificate2(cert);
+                    var x509 = cert as X509Certificate2 ?? owned!;
                     var actualFp = Convert.ToHexString(SHA256.HashData(x509.RawData)).ToLowerInvariant();
                     return string.Equals(actualFp, expectedFp, StringComparison.OrdinalIgnoreCase);
                 }
@@ -83,7 +89,7 @@ public sealed class LocalSendClient : IDisposable
 
         try
         {
-            var prepReq = new PrepareUploadRequest(_selfInfo, filesMap);
+            var prepReq = new PrepareUploadRequest(_selfInfoFactory(), filesMap);
             using var prepContent = new StringContent(JsonSerializer.Serialize(prepReq, JsonOptions), Encoding.UTF8, "application/json");
             using var prepResp = await http.PostAsync($"{baseUrl}/api/localsend/v2/prepare-upload", prepContent, cancellationToken);
 
@@ -177,12 +183,16 @@ public sealed class LocalSendClient : IDisposable
 
         try
         {
-            var prepReq = new PrepareUploadRequest(_selfInfo, filesMap);
+            var prepReq = new PrepareUploadRequest(_selfInfoFactory(), filesMap);
             using var prepContent = new StringContent(JsonSerializer.Serialize(prepReq, JsonOptions), Encoding.UTF8, "application/json");
             using var prepResp = await http.PostAsync($"{baseUrl}/api/localsend/v2/prepare-upload", prepContent, cancellationToken);
 
             if (prepResp.StatusCode == HttpStatusCode.Forbidden)
-                return new TransferProgress(string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Rejected);
+            {
+                var rejected = new TransferProgress(string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Rejected);
+                progress?.Report(rejected);
+                return rejected;
+            }
 
             if (prepResp.StatusCode == HttpStatusCode.NoContent)
             {
@@ -213,11 +223,15 @@ public sealed class LocalSendClient : IDisposable
         {
             if (sessionId is not null)
                 await TryCancelRemoteAsync(http, baseUrl, sessionId);
-            return new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Cancelled);
+            var cancelled = new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Cancelled);
+            progress?.Report(cancelled);
+            return cancelled;
         }
         catch (Exception ex)
         {
-            return new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Failed, ErrorMessage: ex.Message);
+            var failed = new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Failed, ErrorMessage: ex.Message);
+            progress?.Report(failed);
+            return failed;
         }
     }
 
@@ -225,7 +239,8 @@ public sealed class LocalSendClient : IDisposable
     {
         try
         {
-            await http.PostAsync($"{baseUrl}/api/localsend/v2/cancel?sessionId={Uri.EscapeDataString(sessionId)}", null);
+            using var cancelCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await http.PostAsync($"{baseUrl}/api/localsend/v2/cancel?sessionId={Uri.EscapeDataString(sessionId)}", null, cancelCts.Token);
         }
         catch
         {
@@ -291,13 +306,16 @@ public sealed class LocalSendClient : IDisposable
             _onChunkWritten = onChunkWritten;
         }
 
-        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
         {
             var buffer = new byte[_bufferSize];
             int read;
-            while ((read = await _source.ReadAsync(buffer)) > 0)
+            while ((read = await _source.ReadAsync(buffer, cancellationToken)) > 0)
             {
-                await stream.WriteAsync(buffer.AsMemory(0, read));
+                await stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 _onChunkWritten(read);
             }
         }

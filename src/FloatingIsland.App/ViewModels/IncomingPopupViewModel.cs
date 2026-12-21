@@ -11,6 +11,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
 {
     private TaskCompletionSource<bool>? _decisionTcs;
     private string? _activeSessionId;
+    private CancellationTokenRegistration _cancelReg;
 
     [ObservableProperty] private bool _isVisible;
     [ObservableProperty] private bool _isTextOnly;
@@ -29,9 +30,11 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
 
     public Task<bool> PromptAsync(IncomingTransferRequest request)
     {
+        _cancelReg.Dispose();
         _decisionTcs?.TrySetResult(false);
         _decisionTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _activeSessionId = request.SessionId;
+        var sessionId = request.SessionId;
 
         SenderAlias = request.Sender.Alias;
         IsTextOnly = request.IsTextOnly;
@@ -59,9 +62,14 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
 
         IsVisible = true;
 
-        request.CancellationToken.Register(() =>
+        _cancelReg = request.CancellationToken.Register(() =>
         {
             _decisionTcs?.TrySetResult(false);
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (_activeSessionId == sessionId && IsAwaitingDecision)
+                    Dismiss();
+            });
         });
 
         return _decisionTcs.Task;
@@ -89,10 +97,11 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
                 var textToCopy = progress.ReceivedText ?? TextPreview;
                 if (!string.IsNullOrEmpty(textToCopy))
                 {
-                    Clipboard.SetText(textToCopy);
+                    TrySetClipboardText(textToCopy);
                 }
                 IsTextCopied = true;
-                _ = AutoCloseAfterDelayAsync(1500);
+                var sessionId = progress.SessionId;
+                _ = AutoCloseAfterDelayAsync(sessionId, 1500);
             }
             else
             {
@@ -145,15 +154,37 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     [RelayCommand]
     private void Dismiss()
     {
+        _cancelReg.Dispose();
         _decisionTcs?.TrySetResult(false);
         IsVisible = false;
         RequestClosePopup?.Invoke();
     }
 
-    private async Task AutoCloseAfterDelayAsync(int delayMs)
+    private async Task AutoCloseAfterDelayAsync(string sessionId, int delayMs)
     {
         await Task.Delay(delayMs);
-        Application.Current?.Dispatcher.Invoke(Dismiss);
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            if (_activeSessionId == sessionId)
+                Dismiss();
+        });
+    }
+
+    private static void TrySetClipboardText(string text)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                return;
+            }
+            catch
+            {
+                if (attempt < 2)
+                    Thread.Sleep(25);
+            }
+        }
     }
 
     private static string FormatBytes(long bytes)

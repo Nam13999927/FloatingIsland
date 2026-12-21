@@ -3,6 +3,12 @@ namespace FloatingIsland.Core.Storage;
 public static class UniqueFilePathResolver
 {
     private static readonly char[] InvalidFileChars = Path.GetInvalidFileNameChars();
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
 
     public static string ResolveSafeFilePath(string downloadRootDir, string incomingRelativePath)
     {
@@ -57,12 +63,21 @@ public static class UniqueFilePathResolver
             if (Array.IndexOf(InvalidFileChars, chars[i]) >= 0)
                 chars[i] = '_';
         }
-        return new string(chars).TrimEnd(' ', '.');
+        var cleaned = new string(chars).TrimEnd(' ', '.');
+        if (cleaned.Length == 0)
+            return cleaned;
+
+        int dotIndex = cleaned.IndexOf('.');
+        var stem = dotIndex >= 0 ? cleaned[..dotIndex] : cleaned;
+        if (ReservedDeviceNames.Contains(stem))
+            cleaned = "_" + cleaned;
+
+        return cleaned;
     }
 
     private static string MakeUniquePath(string candidatePath)
     {
-        if (!File.Exists(candidatePath))
+        if (!File.Exists(candidatePath) && !Directory.Exists(candidatePath))
             return candidatePath;
 
         var dir = Path.GetDirectoryName(candidatePath)!;
@@ -73,7 +88,7 @@ public static class UniqueFilePathResolver
         while (true)
         {
             var next = Path.Combine(dir, $"{stem} ({index}){ext}");
-            if (!File.Exists(next))
+            if (!File.Exists(next) && !Directory.Exists(next))
                 return next;
             index++;
         }

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using FloatingIsland.Platform.Windowing;
 
 namespace FloatingIsland.App.Views;
 
@@ -102,6 +103,7 @@ public sealed class TrayIconService : IDisposable
             }
             else if (mouseMsg == WM_RBUTTONUP)
             {
+                WindowActivationHelper.BringHwndToForeground(_hwndSource!.Handle);
                 _menu.IsOpen = true;
                 handled = true;
             }

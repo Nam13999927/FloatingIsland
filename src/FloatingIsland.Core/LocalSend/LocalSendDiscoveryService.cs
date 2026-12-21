@@ -85,9 +85,38 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
             var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info, JsonOptions));
             var endpoint = new IPEndPoint(IPAddress.Parse(MulticastAddress), MulticastPort);
 
-            using var sender = new UdpClient(AddressFamily.InterNetwork);
-            sender.MulticastLoopback = false;
-            await sender.SendAsync(payload, payload.Length, endpoint);
+            bool sentAny = false;
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up || !nic.SupportsMulticast)
+                    continue;
+
+                var ipProps = nic.GetIPProperties();
+                foreach (var addr in ipProps.UnicastAddresses)
+                {
+                    if (addr.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(addr.Address))
+                        continue;
+
+                    try
+                    {
+                        using var sender = new UdpClient(new IPEndPoint(addr.Address, 0));
+                        sender.MulticastLoopback = false;
+                        await sender.SendAsync(payload, payload.Length, endpoint);
+                        sentAny = true;
+                    }
+                    catch
+                    {
+                        // Ignore individual interface send failure
+                    }
+                }
+            }
+
+            if (!sentAny)
+            {
+                using var sender = new UdpClient(AddressFamily.InterNetwork);
+                sender.MulticastLoopback = false;
+                await sender.SendAsync(payload, payload.Length, endpoint);
+            }
         }
         catch
         {
@@ -121,8 +150,16 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
                 if (info is null || string.IsNullOrWhiteSpace(info.Fingerprint))
                     continue;
 
+                var selfFp = _selfInfoFactory().Fingerprint;
+                if (string.Equals(info.Fingerprint, selfFp, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var remoteIp = result.RemoteEndPoint.Address.IsIPv4MappedToIPv6
+                    ? result.RemoteEndPoint.Address.MapToIPv4().ToString()
+                    : result.RemoteEndPoint.Address.ToString();
+
                 var peer = new LocalSendPeer(
-                    result.RemoteEndPoint.Address.MapToIPv4().ToString(),
+                    remoteIp,
                     info.Port,
                     string.IsNullOrWhiteSpace(info.Protocol) ? "https" : info.Protocol,
                     info.Alias,

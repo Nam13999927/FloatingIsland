@@ -119,14 +119,26 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void CopyFirewallCommand()
     {
-        var cmd = $"netsh advfirewall firewall add rule name=\"FloatingIsland LocalSend\" dir=in action=allow protocol=TCP localport={LocalSendPort} profile=private";
-        Clipboard.SetText(cmd);
-        ServerStatusText = "Đã copy lệnh mở Firewall (profile Private) vào Clipboard.";
+        int port = Math.Clamp(LocalSendPort, 1024, 65535);
+        var cmd =
+            $"netsh advfirewall firewall add rule name=\"FloatingIsland LocalSend TCP\" dir=in action=allow protocol=TCP localport={port} profile=private && " +
+            "netsh advfirewall firewall add rule name=\"FloatingIsland LocalSend UDP\" dir=in action=allow protocol=UDP localport=53317 profile=private";
+        try
+        {
+            Clipboard.SetText(cmd);
+            ServerStatusText = "Đã copy lệnh mở Firewall TCP & UDP (profile Private) vào Clipboard.";
+        }
+        catch
+        {
+            ServerStatusText = "Không thể truy cập Clipboard — hãy thử lại sau giây lát.";
+        }
     }
 
     [RelayCommand]
     private async Task SaveAndApplyAsync()
     {
+        var newAlias = string.IsNullOrWhiteSpace(DeviceAlias) ? Environment.MachineName : DeviceAlias.Trim();
+        bool aliasChanged = !string.Equals(_settings.DeviceAlias, newAlias, StringComparison.Ordinal);
         bool portOrEnableChanged = _settings.LocalSendPort != LocalSendPort ||
                                    _settings.LocalSendEnabled != LocalSendEnabled;
 
@@ -137,7 +149,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings.AnimationSpeed = Math.Clamp(AnimationSpeed, 0.5, 2.0);
         _settings.SelectedMonitorDeviceName = SelectedMonitorDeviceName;
 
-        _settings.DeviceAlias = string.IsNullOrWhiteSpace(DeviceAlias) ? Environment.MachineName : DeviceAlias.Trim();
+        _settings.DeviceAlias = newAlias;
         _settings.LocalSendPort = Math.Clamp(LocalSendPort, 1024, 65535);
         _settings.LocalSendEnabled = LocalSendEnabled;
         _settings.LocalSendDownloadDir = LocalSendDownloadDir;
@@ -152,6 +164,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             else
                 await _localSendServer.StopAsync();
         }
+
+        if ((portOrEnableChanged || aliasChanged) && _settings.LocalSendEnabled)
+            await _discoveryService.AnnounceAsync();
 
         RefreshServerStatus();
         SettingsApplied?.Invoke();

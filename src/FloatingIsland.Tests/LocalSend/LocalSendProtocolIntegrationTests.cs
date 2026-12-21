@@ -237,6 +237,88 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_downloadDir, "pinned.txt")));
     }
 
+    [Fact]
+    public async Task SendFilesAsync_SingleTxtFileWithoutPreview_SavesToDiskInsteadOfTextClipboard()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        IncomingTransferRequest? capturedRequest = null;
+        server.IncomingTransferRequested += req =>
+        {
+            capturedRequest = req;
+            return Task.FromResult(true);
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        var txtFile = Path.Combine(_sourceDir, "notes.txt");
+        await File.WriteAllTextAsync(txtFile, "Single text file payload");
+
+        using var client = new LocalSendClient(server.BuildSelfInfo);
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendFilesAsync(peer, new[] { txtFile }, null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
+        Assert.NotNull(capturedRequest);
+        Assert.False(capturedRequest!.IsTextOnly);
+        Assert.Equal("Single text file payload", await File.ReadAllTextAsync(Path.Combine(_downloadDir, "notes.txt")));
+    }
+
+    [Fact]
+    public async Task LocalSendClient_WithDynamicSelfInfoFactory_SendsUpdatedAlias()
+    {
+        var senderSettings = CreateSettings();
+        senderSettings.DeviceAlias = "Old-Alias";
+
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        string? observedAlias = null;
+        server.IncomingTransferRequested += req =>
+        {
+            observedAlias = req.Sender.Alias;
+            return Task.FromResult(true);
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var client = new LocalSendClient(() => new LocalSendDeviceInfo(
+            senderSettings.DeviceAlias, "2.1", "Windows", "desktop", "sender-fp", 53317, "https", false, false));
+
+        senderSettings.DeviceAlias = "Updated-Alias";
+
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+        var result = await client.SendTextAsync(peer, "hello", null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
+        Assert.Equal("Updated-Alias", observedAlias);
+    }
+
+    [Fact]
+    public async Task SendFilesAsync_ParallelDuplicateNames_CreatesUniqueFilesWithoutCollisionError()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        await server.StartAsync(0, CancellationToken.None);
+
+        var dirA = Path.Combine(_sourceDir, "a");
+        var dirB = Path.Combine(_sourceDir, "b");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+        var fileA = Path.Combine(dirA, "dup.bin");
+        var fileB = Path.Combine(dirB, "dup.bin");
+        await File.WriteAllBytesAsync(fileA, new byte[] { 1, 2, 3, 4 });
+        await File.WriteAllBytesAsync(fileB, new byte[] { 5, 6, 7, 8 });
+
+        using var client = new LocalSendClient(new LocalSendDeviceInfo(
+            "iPhone", "2.1", "iPhone", "mobile", "iphone-fp", 53317, "https", false, false));
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var results = await Task.WhenAll(
+            client.SendFilesAsync(peer, new[] { fileA }, null, CancellationToken.None),
+            client.SendFilesAsync(peer, new[] { fileB }, null, CancellationToken.None));
+
+        Assert.All(results, r => Assert.Equal(TransferStatus.Completed, r.Status));
+        Assert.True(File.Exists(Path.Combine(_downloadDir, "dup.bin")));
+        Assert.True(File.Exists(Path.Combine(_downloadDir, "dup (1).bin")));
+    }
+
     private sealed class SlowlyAbortedStream : Stream
     {
         private int _chunks;

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.LocalSend;
 
@@ -8,6 +9,10 @@ namespace FloatingIsland.App.Views.Tabs;
 
 public partial class LocalSendTabView : UserControl
 {
+    private Point? _dragStartPoint;
+
+    public event Action<bool>? InternalDragStateChanged;
+
     public LocalSendTabView()
     {
         InitializeComponent();
@@ -30,14 +35,53 @@ public partial class LocalSendTabView : UserControl
         e.Handled = true;
     }
 
+    private void TrayItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (IsInsideButton(e.OriginalSource as DependencyObject))
+        {
+            _dragStartPoint = null;
+            return;
+        }
+        _dragStartPoint = e.GetPosition(this);
+    }
+
     private void TrayItem_MouseMove(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed &&
-            sender is FrameworkElement fe &&
-            fe.DataContext is FileTrayItem item)
+        if (e.LeftButton != MouseButtonState.Pressed || _dragStartPoint is null)
+            return;
+
+        var currentPos = e.GetPosition(this);
+        var diff = currentPos - _dragStartPoint.Value;
+        if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement fe && fe.DataContext is FileTrayItem item)
         {
             var data = new DataObject(DataFormats.FileDrop, new[] { item.FullPath });
-            DragDrop.DoDragDrop(fe, data, DragDropEffects.Copy);
+            InternalDragStateChanged?.Invoke(true);
+            try
+            {
+                DragDrop.DoDragDrop(fe, data, DragDropEffects.Copy);
+            }
+            finally
+            {
+                InternalDragStateChanged?.Invoke(false);
+                _dragStartPoint = null;
+            }
         }
+    }
+
+    private static bool IsInsideButton(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is Button)
+                return true;
+            source = VisualTreeHelper.GetParent(source);
+        }
+        return false;
     }
 }
