@@ -117,8 +117,15 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
     [RelayCommand]
     private async Task SendTextToPeerAsync(LocalSendPeer? peer)
     {
-        if (peer is null || string.IsNullOrWhiteSpace(TextToSend))
+        if (peer is null)
             return;
+
+        if (string.IsNullOrWhiteSpace(TextToSend))
+        {
+            if (TrayItems.Count > 0)
+                await SendTrayToPeerAsync(peer);
+            return;
+        }
 
         var text = TextToSend;
         _activeSendCts?.Cancel();

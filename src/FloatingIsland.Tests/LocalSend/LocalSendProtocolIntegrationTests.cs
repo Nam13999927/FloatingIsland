@@ -143,6 +143,125 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(server2.StatusMessage));
     }
 
+    [Fact]
+    public async Task PrepareUpload_TextOnlyWithCompletePreview_Returns204AndCompletesImmediately()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        string? completedText = null;
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        server.TransferProgressChanged += p =>
+        {
+            if (p.Direction == TransferDirection.Incoming && p.Status == TransferStatus.Completed)
+                completedText = p.ReceivedText;
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var handler = new SocketsHttpHandler
+        {
+            SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true }
+        };
+        using var rawHttp = new HttpClient(handler);
+        var senderInfo = new LocalSendDeviceInfo("iPhone", "2.1", "iPhone", "mobile", "iphone-fp", 53317, "https", false, false);
+        var previewText = "Hello from iOS LocalSend!";
+        var payload = new PrepareUploadRequest(senderInfo, new Dictionary<string, LocalSendFileMetadata>
+        {
+            ["t1"] = new LocalSendFileMetadata("t1", "message.txt", System.Text.Encoding.UTF8.GetByteCount(previewText), "text/plain", Preview: previewText)
+        });
+        using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }), System.Text.Encoding.UTF8, "application/json");
+        using var resp = await rawHttp.PostAsync($"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/prepare-upload", content);
+
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, resp.StatusCode);
+        Assert.Equal(previewText, completedText);
+    }
+
+    [Fact]
+    public async Task CancelEndpoint_CleansUpPartialPartFiles()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var handler = new SocketsHttpHandler
+        {
+            SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true }
+        };
+        using var rawHttp = new HttpClient(handler);
+        var senderInfo = new LocalSendDeviceInfo("iPhone", "2.1", "iPhone", "mobile", "iphone-fp", 53317, "https", false, false);
+        var prepReq = new PrepareUploadRequest(senderInfo, new Dictionary<string, LocalSendFileMetadata>
+        {
+            ["f1"] = new LocalSendFileMetadata("f1", "big.bin", 1024 * 1024, "application/octet-stream")
+        });
+        var jsonOpts = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+        using var prepContent = new StringContent(System.Text.Json.JsonSerializer.Serialize(prepReq, jsonOpts), System.Text.Encoding.UTF8, "application/json");
+        using var prepResp = await rawHttp.PostAsync($"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/prepare-upload", prepContent);
+        var prepData = System.Text.Json.JsonSerializer.Deserialize<PrepareUploadResponse>(await prepResp.Content.ReadAsStringAsync(), jsonOpts)!;
+
+        // Start a slow upload stream that we cancel mid-flight
+        using var cts = new CancellationTokenSource();
+        var slowStream = new SlowlyAbortedStream();
+        using var uploadContent = new StreamContent(slowStream);
+        var uploadTask = rawHttp.PostAsync(
+            $"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/upload?sessionId={prepData.SessionId}&fileId=f1&token={prepData.Files["f1"]}",
+            uploadContent,
+            cts.Token);
+
+        await Task.Delay(120);
+        using var cancelResp = await rawHttp.PostAsync($"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/cancel?sessionId={prepData.SessionId}", null);
+        Assert.Equal(System.Net.HttpStatusCode.OK, cancelResp.StatusCode);
+
+        cts.Cancel();
+        try { await uploadTask; } catch { }
+        await Task.Delay(100);
+
+        Assert.Empty(Directory.GetFiles(_downloadDir, "*.part"));
+        Assert.False(File.Exists(Path.Combine(_downloadDir, "big.bin")));
+    }
+
+    [Fact]
+    public async Task SendFilesAsync_WithMismatchedPeerFingerprint_FailsTlsValidation()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        await server.StartAsync(0, CancellationToken.None);
+
+        var file1 = Path.Combine(_sourceDir, "pinned.txt");
+        await File.WriteAllTextAsync(file1, "tls pin check");
+
+        using var client = new LocalSendClient(new LocalSendDeviceInfo(
+            "iPhone", "2.1", "iPhone", "mobile", "iphone-fp", 53317, "https", false, false));
+        var wrongPeer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", "0000000000000000000000000000000000000000000000000000000000000000", DateTimeOffset.UtcNow);
+
+        var result = await client.SendFilesAsync(wrongPeer, new[] { file1 }, null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Failed, result.Status);
+        Assert.False(File.Exists(Path.Combine(_downloadDir, "pinned.txt")));
+    }
+
+    private sealed class SlowlyAbortedStream : Stream
+    {
+        private int _chunks;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => 1024 * 1024;
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_chunks++ == 0)
+            {
+                buffer.Span[..Math.Min(1024, buffer.Length)].Fill(0x41);
+                return Math.Min(1024, buffer.Length);
+            }
+            await Task.Delay(5000, cancellationToken);
+            return 0;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

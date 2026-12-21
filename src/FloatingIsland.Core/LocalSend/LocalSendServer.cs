@@ -226,6 +226,24 @@ public sealed class LocalSendServer : IAsyncDisposable
             if (!accepted)
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
+            if (isTextOnly &&
+                !string.IsNullOrEmpty(textPreview) &&
+                Encoding.UTF8.GetByteCount(textPreview) >= fileList[0].Size)
+            {
+                TransferProgressChanged?.Invoke(new TransferProgress(
+                    sessionId,
+                    TransferDirection.Incoming,
+                    req.Info.Alias,
+                    fileList[0].FileName,
+                    1,
+                    fileList[0].Size,
+                    fileList[0].Size,
+                    100.0,
+                    TransferStatus.Completed,
+                    ReceivedText: textPreview));
+                return Results.NoContent();
+            }
+
             var tokens = new Dictionary<string, string>(req.Files.Count);
             foreach (var key in req.Files.Keys)
             {
