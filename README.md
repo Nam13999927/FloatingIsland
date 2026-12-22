@@ -1,6 +1,16 @@
 # FloatingIsland
 
+[![Latest Release](https://img.shields.io/github/v/release/Nam13999927/FloatingIsland?label=Download%20Latest&style=for-the-badge)](https://github.com/Nam13999927/FloatingIsland/releases/latest)
+
 A Windows 10/11 Dynamic Island overlay built with **WPF** and **.NET 8** featuring an Obsidian Dark UI, smooth expand/collapse animations, live media controls, LocalSend LAN sharing, clipboard history, quick notes, AI coding agent monitoring, and Game Mode.
+
+## Download (Windows 10/11)
+
+1. Tải file **`FloatingIsland-v1.0.0-win-x64.zip`** từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
+2. Giải nén vào thư mục bất kỳ.
+3. Chạy **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
+
+> Nếu Windows SmartScreen hiện cảnh báo cho ứng dụng chưa ký số ở lần chạy đầu, bấm **More info** → **Run anyway**.
 
 ## Features
 
