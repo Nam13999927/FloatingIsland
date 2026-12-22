@@ -59,7 +59,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     // Live Visual Settings
     [ObservableProperty] private object _selectedIslandShape = IslandShape.Notch;
-    [ObservableProperty] private double _islandScale = 1.0;
     [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
     [ObservableProperty] private bool _gameModeManualEnabled;
     [ObservableProperty] private bool _hideOnExclusiveFullscreen;
@@ -69,11 +68,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _adaptiveSpectrumColors;
     [ObservableProperty] private bool _use24HourClock;
     [ObservableProperty] private bool _showClockSeconds;
+    [ObservableProperty] private bool _showClockDateOnPill;
     [ObservableProperty] private double _animationSpeed;
     [ObservableProperty] private string? _selectedMonitorDeviceName;
 
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
-    public string IslandScaleLabel => $"{Math.Round(IslandScale * 100):0}%";
     public string LyricsOffsetLabel => Math.Abs(LyricsOffsetSeconds) < 0.05
         ? "0.0s"
         : LyricsOffsetSeconds > 0
@@ -159,7 +158,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void LoadFromSettings()
     {
         SelectedIslandShape = _settings.IslandShape;
-        IslandScale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
         SelectedDisplayMode = _settings.DisplayMode;
         GameModeManualEnabled = _settings.GameModeManualEnabled;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
@@ -169,6 +167,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         AdaptiveSpectrumColors = _settings.AdaptiveSpectrumColors;
         Use24HourClock = _settings.Use24HourClock;
         ShowClockSeconds = _settings.ShowClockSeconds;
+        ShowClockDateOnPill = _settings.ShowClockDateOnPill;
         AnimationSpeed = _settings.AnimationSpeed;
         SelectedMonitorDeviceName = _settings.SelectedMonitorDeviceName;
 
@@ -208,12 +207,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _antigravityHookModified = true;
     }
 
-    partial void OnIslandScaleChanged(double value)
-    {
-        OnPropertyChanged(nameof(IslandScaleLabel));
-        ApplyVisualLive();
-    }
-
     partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
     partial void OnGameModeManualEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnHideOnExclusiveFullscreenChanged(bool value) => ApplyVisualLive();
@@ -227,6 +220,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnAdaptiveSpectrumColorsChanged(bool value) => ApplyVisualLive();
     partial void OnUse24HourClockChanged(bool value) => ApplyVisualLive();
     partial void OnShowClockSecondsChanged(bool value) => ApplyVisualLive();
+    partial void OnShowClockDateOnPillChanged(bool value) => ApplyVisualLive();
     partial void OnAnimationSpeedChanged(double value) => ApplyVisualLive();
     partial void OnSelectedMonitorDeviceNameChanged(string? value) => ApplyVisualLive();
 
@@ -237,7 +231,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         if (SelectedIslandShape is IslandShape shape)
             _settings.IslandShape = shape;
-        _settings.IslandScale = Math.Clamp(IslandScale, 0.70, 1.00);
         if (SelectedDisplayMode is NotchDisplayMode mode)
             _settings.DisplayMode = mode;
 
@@ -249,6 +242,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.AdaptiveSpectrumColors = AdaptiveSpectrumColors;
         _settings.Use24HourClock = Use24HourClock;
         _settings.ShowClockSeconds = ShowClockSeconds;
+        _settings.ShowClockDateOnPill = ShowClockDateOnPill;
         _settings.AnimationSpeed = Math.Clamp(AnimationSpeed, 0.5, 2.0);
         _settings.SelectedMonitorDeviceName = SelectedMonitorDeviceName;
 

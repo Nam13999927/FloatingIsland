@@ -259,32 +259,29 @@
                                     </Style.Triggers>
                                 </Style>
                             </Grid.Style>
-                            <Grid.LayoutTransform>
-                                <ScaleTransform ScaleX="{Binding IslandScale}" ScaleY="{Binding IslandScale}" />
-                            </Grid.LayoutTransform>
 
                             <controls:NotchChrome Fill="#0C0C0F" BorderBrush="Transparent"
                                                   Shape="{Binding SelectedIslandShape}"
-                                                  Width="252" Height="36" CornerRadius="18" EarRadius="9"
+                                                  Width="280" Height="36" CornerRadius="18" EarRadius="8"
                                                   IsHitTestVisible="False">
                                 <controls:NotchChrome.Effect>
-                                    <DropShadowEffect Color="#1E293B" BlurRadius="22" ShadowDepth="8" Direction="270" Opacity="0.28" />
+                                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="5" Direction="270" Opacity="0.38" />
                                 </controls:NotchChrome.Effect>
                             </controls:NotchChrome>
 
-                            <controls:NotchChrome Fill="#0C0C0F" BorderBrush="#26FFFFFF"
+                            <controls:NotchChrome Fill="#0C0C0F" BorderBrush="#14FFFFFF"
                                                   Shape="{Binding SelectedIslandShape}"
-                                                  Width="252" Height="36" CornerRadius="18" EarRadius="9" />
+                                                  Width="280" Height="36" CornerRadius="18" EarRadius="8" />
 
-                            <Grid Width="252" Height="36" Margin="18,0">
+                            <Grid Width="280" Height="36" Margin="16,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="24" />
                                     <ColumnDefinition Width="8" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="8" />
-                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="24" />
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="20" Height="20" CornerRadius="5">
+                                <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                             <GradientStop Color="#EC4899" Offset="0" />
@@ -293,12 +290,12 @@
                                     </Border.Background>
                                 </Border>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="Ca Khúc Cuối" Foreground="#F4F4F7" FontSize="11.5" FontWeight="SemiBold"
+                                    <TextBlock Text="Ca Khúc Cuối" Foreground="#F2FFFFFF" FontSize="13" FontWeight="SemiBold"
                                                FontFamily="{StaticResource AppFontFamily}" />
-                                    <TextBlock Text="Wxrdie" Foreground="#9A9AA8" FontSize="10.5" Margin="6,0,0,0"
+                                    <TextBlock Text="Wxrdie" Foreground="#99FFFFFF" FontSize="12" Margin="6,0,0,0"
                                                FontFamily="{StaticResource AppFontFamily}" />
                                 </StackPanel>
-                                <controls:SpectrumBars Grid.Column="4" Width="20" Height="13" VerticalAlignment="Center" />
+                                <controls:SpectrumBars Grid.Column="4" Width="24" Height="14" VerticalAlignment="Center" />
                             </Grid>
                         </Grid>
                     </Border>
@@ -336,24 +333,6 @@
                                                            Width="258"
                                                            Options="{Binding DisplayModeOptions}"
                                                            SelectedValue="{Binding SelectedDisplayMode, Mode=TwoWay}" />
-                            </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
-
-                            <Grid Margin="0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="170" />
-                                    <ColumnDefinition Width="46" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Kích thước vỏ thu gọn" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Chỉ thu nhỏ lúc nghỉ; bảng mở rộng giữ 100% để dễ đọc." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
-                                </StackPanel>
-                                <Slider Grid.Column="1" Style="{StaticResource DarkSliderStyle}" Minimum="0.70" Maximum="1.00"
-                                        TickFrequency="0.05" IsSnapToTickEnabled="True"
-                                        Value="{Binding IslandScale, Mode=TwoWay}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="{Binding IslandScaleLabel}" Style="{StaticResource SubtitleTextStyle}"
-                                           Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
 
@@ -433,7 +412,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hiện toast &quot;Đã copy&quot; ngoài vỏ" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Ưu tiên tầng 2 (~1.8s) khi không phát nhạc, tự peek khi Make room." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    <TextBlock Text="Ưu tiên tầng 2 (~2.5s) khi không phát nhạc, tự peek khi Make room." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ShowCopyToastOnIsland, Mode=TwoWay}" />
@@ -497,6 +476,16 @@
                                 <TextBlock Text="Hiển thị giây trên đồng hồ" Style="{StaticResource TitleTextStyle}" FontSize="12.5" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ShowClockSeconds, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Hiển thị ngày cạnh giờ" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Mở rộng đồng hồ ngoài đảo lên 196×36 để hiện thêm ngày." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding ShowClockDateOnPill, Mode=TwoWay}" />
                             </Grid>
                         </StackPanel>
                     </Border>
