@@ -65,6 +65,7 @@ public sealed class ScreenCaptureService : IScreenshotService
             if (scanLines == 0)
                 throw new InvalidOperationException("GetDIBits failed.");
 
+            ForceOpaqueAlpha(pixels);
             return new CapturedBitmapData(rectPx.Width, rectPx.Height, stride, pixels);
         }
         finally
@@ -78,6 +79,12 @@ public sealed class ScreenCaptureService : IScreenshotService
             if (screenDc != IntPtr.Zero)
                 NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
+    }
+
+    public static void ForceOpaqueAlpha(byte[] bgraPixels)
+    {
+        for (int i = 3; i < bgraPixels.Length; i += 4)
+            bgraPixels[i] = 0xFF;
     }
 
     public CapturedBitmapData CaptureMonitor(string? deviceName)

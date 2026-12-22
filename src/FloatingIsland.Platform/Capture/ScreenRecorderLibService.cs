@@ -153,11 +153,18 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
 
             recorder.Record(request.OutputFilePath);
 
+            bool markRecording = false;
             lock (_gate)
             {
-                _elapsedWatch.Start();
+                // Guard against synchronous/early OnRecorderFailed or status callbacks clearing _recorder
+                if (_recorder == recorder && _state == RecordingState.Idle)
+                {
+                    _elapsedWatch.Start();
+                    markRecording = true;
+                }
             }
-            SetState(RecordingState.Recording);
+            if (markRecording)
+                SetState(RecordingState.Recording);
         }
         catch (Exception ex)
         {
@@ -240,7 +247,10 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
                 }
                 catch
                 {
-                    // Bounded shutdown wait
+                    // Timed out — avoid permanently locking the recorder in Finalizing
+                    CleanupRecorder(disposeAsync: true);
+                    SetState(RecordingState.Idle);
+                    RecordingFailed?.Invoke("Dừng quay quá thời gian chờ — đã đặt lại trạng thái ghi.");
                 }
             }
         }
@@ -285,7 +295,7 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
             tcs = _stopTcs;
         }
 
-        CleanupRecorder();
+        CleanupRecorder(disposeAsync: true);
         SetState(RecordingState.Idle);
         tcs?.TrySetResult(true);
 
@@ -312,7 +322,7 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
             tcs = _stopTcs;
         }
 
-        CleanupRecorder();
+        CleanupRecorder(disposeAsync: true);
         SetState(RecordingState.Idle);
         tcs?.TrySetResult(false);
 
@@ -333,7 +343,7 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
         StateChanged?.Invoke(next);
     }
 
-    private void CleanupRecorder()
+    private void CleanupRecorder(bool disposeAsync = false)
     {
         Recorder? rec;
         lock (_gate)
@@ -349,7 +359,10 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
             rec.OnRecordingComplete -= OnRecorderComplete;
             rec.OnRecordingFailed -= OnRecorderFailed;
             rec.OnStatusChanged -= OnRecorderStatusChanged;
-            try { rec.Dispose(); } catch { }
+            if (disposeAsync)
+                _ = Task.Run(() => { try { rec.Dispose(); } catch { } });
+            else
+                try { rec.Dispose(); } catch { }
         }
     }
 
@@ -359,7 +372,10 @@ public sealed class ScreenRecorderLibService : IScreenRecorderService
         {
             using var enumerator = new MMDeviceEnumerator();
             var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
-            return devices.Count > 0;
+            bool has = devices.Count > 0;
+            foreach (var d in devices)
+                d.Dispose();
+            return has;
         }
         catch
         {

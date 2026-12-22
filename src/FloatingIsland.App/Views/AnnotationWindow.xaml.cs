@@ -521,15 +521,29 @@ public partial class AnnotationWindow : Window
 
     private void SavePng_Click(object sender, RoutedEventArgs e)
     {
-        var path = CapturedImageHelper.SavePng(_renderedBitmap, _settings.CaptureSaveDir, "Annotated");
-        _onSaved?.Invoke(path);
-        Close();
+        try
+        {
+            var path = CapturedImageHelper.SavePng(_renderedBitmap, _settings.CaptureSaveDir, "Annotated");
+            _onSaved?.Invoke(path);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Không thể lưu ảnh PNG: {ex.Message}", "Lỗi lưu ảnh", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void SendLocalSend_Click(object sender, RoutedEventArgs e)
     {
-        var tempPath = CapturedImageHelper.SaveTempPngForLocalSend(_renderedBitmap, "Annotated");
-        _sendViaLocalSend?.Invoke(tempPath);
-        Close();
+        try
+        {
+            var tempPath = CapturedImageHelper.SaveTempPngForLocalSend(_renderedBitmap, "Annotated");
+            _sendViaLocalSend?.Invoke(tempPath);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Không thể xuất ảnh để gửi LocalSend: {ex.Message}", "Lỗi gửi LocalSend", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 }

@@ -9,11 +9,13 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
     private readonly object _gate = new();
     private MMDeviceEnumerator? _enumerator;
     private MMDevice? _device;
+    private Timer? _debounceTimer;
     private bool _started;
     private bool _baselineCaptured;
     private int _currentPercent;
     private bool _isMuted;
-    private long _lastEmitTickMs;
+    private int _pendingEmitPercent;
+    private bool _pendingEmitMuted;
     private bool _disposed;
 
     public int CurrentPercent
@@ -37,57 +39,108 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
             _started = true;
         }
 
+        MMDeviceEnumerator? enumerator = null;
         try
         {
-            _enumerator = new MMDeviceEnumerator();
-            _enumerator.RegisterEndpointNotificationCallback(this);
-            AttachDefaultRenderDevice();
+            enumerator = new MMDeviceEnumerator();
+            enumerator.RegisterEndpointNotificationCallback(this);
+            bool attached;
+            lock (_gate)
+            {
+                if (_started && !_disposed)
+                {
+                    _enumerator = enumerator;
+                    attached = true;
+                }
+                else
+                {
+                    attached = false;
+                }
+            }
+
+            if (attached)
+            {
+                AttachDefaultRenderDevice();
+            }
+            else
+            {
+                try { enumerator.UnregisterEndpointNotificationCallback(this); } catch { }
+                try { enumerator.Dispose(); } catch { }
+            }
         }
         catch
         {
-            // No audio subsystem available — stay dormant safely
+            if (enumerator is not null)
+            {
+                try { enumerator.UnregisterEndpointNotificationCallback(this); } catch { }
+                try { enumerator.Dispose(); } catch { }
+            }
         }
     }
 
     public void Stop()
     {
+        MMDeviceEnumerator? enumerator;
+        Timer? timer;
         lock (_gate)
         {
-            if (!_started)
+            if (!_started && _enumerator is null)
                 return;
             _started = false;
+            enumerator = _enumerator;
+            _enumerator = null;
+            timer = _debounceTimer;
+            _debounceTimer = null;
         }
 
+        timer?.Dispose();
         DetachDevice();
-        if (_enumerator is not null)
+        if (enumerator is not null)
         {
-            try { _enumerator.UnregisterEndpointNotificationCallback(this); } catch { }
-            try { _enumerator.Dispose(); } catch { }
-            _enumerator = null;
+            try { enumerator.UnregisterEndpointNotificationCallback(this); } catch { }
+            try { enumerator.Dispose(); } catch { }
         }
     }
 
     private void AttachDefaultRenderDevice()
     {
         DetachDevice();
-        if (_enumerator is null)
+        MMDeviceEnumerator? enumerator;
+        lock (_gate)
+        {
+            if (!_started || _disposed) return;
+            enumerator = _enumerator;
+        }
+        if (enumerator is null)
             return;
 
         try
         {
-            var device = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             int pct = Math.Clamp((int)Math.Round(device.AudioEndpointVolume.MasterVolumeLevelScalar * 100f), 0, 100);
             bool muted = device.AudioEndpointVolume.Mute;
 
+            bool keep;
             lock (_gate)
             {
-                _device = device;
-                _currentPercent = pct;
-                _isMuted = muted;
-                _baselineCaptured = true;
+                if (_started && !_disposed)
+                {
+                    _device = device;
+                    _currentPercent = pct;
+                    _isMuted = muted;
+                    _baselineCaptured = true;
+                    keep = true;
+                }
+                else
+                {
+                    keep = false;
+                }
             }
 
-            device.AudioEndpointVolume.OnVolumeNotification += OnVolumeNotification;
+            if (keep)
+                device.AudioEndpointVolume.OnVolumeNotification += OnVolumeNotification;
+            else
+                device.Dispose();
         }
         catch (COMException)
         {
@@ -119,7 +172,7 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
     {
         int pct = Math.Clamp((int)Math.Round(data.MasterVolume * 100f), 0, 100);
         bool muted = data.Muted;
-        bool shouldEmit = false;
+        bool emitImmediate = false;
 
         lock (_gate)
         {
@@ -133,20 +186,43 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
             if (pct == _currentPercent && muted == _isMuted)
                 return;
 
-            long now = Environment.TickCount64;
             bool muteToggled = muted != _isMuted;
             _currentPercent = pct;
             _isMuted = muted;
+            _pendingEmitPercent = pct;
+            _pendingEmitMuted = muted;
 
-            if (muteToggled || now - _lastEmitTickMs >= 20)
+            if (muteToggled)
             {
-                _lastEmitTickMs = now;
-                shouldEmit = true;
+                _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+                emitImmediate = true;
+            }
+            else
+            {
+                // Trailing-edge debounce so rapid slider drags always emit the final settled value
+                if (_debounceTimer is null)
+                    _debounceTimer = new Timer(_ => FlushDebounced(), null, 25, Timeout.Infinite);
+                else
+                    _debounceTimer.Change(25, Timeout.Infinite);
             }
         }
 
-        if (shouldEmit)
+        if (emitImmediate)
             VolumeChanged?.Invoke(pct, muted);
+    }
+
+    private void FlushDebounced()
+    {
+        int pct;
+        bool muted;
+        lock (_gate)
+        {
+            if (!_started || _disposed)
+                return;
+            pct = _pendingEmitPercent;
+            muted = _pendingEmitMuted;
+        }
+        VolumeChanged?.Invoke(pct, muted);
     }
 
     public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)

@@ -6,10 +6,11 @@ public sealed class BrightnessMonitorService : IDisposable
 {
     private readonly object _gate = new();
     private ManagementEventWatcher? _watcher;
+    private Timer? _debounceTimer;
     private bool _started;
     private bool _supported = true;
     private int _currentPercent;
-    private long _lastEmitTickMs;
+    private int _pendingEmitPercent;
     private bool _disposed;
 
     public bool IsSupported
@@ -33,6 +34,7 @@ public sealed class BrightnessMonitorService : IDisposable
             _started = true;
         }
 
+        ManagementEventWatcher? watcher = null;
         try
         {
             int initial = ReadInitialBrightness();
@@ -43,18 +45,39 @@ public sealed class BrightnessMonitorService : IDisposable
 
             var scope = new ManagementScope(@"\\.\root\WMI");
             var query = new WqlEventQuery("SELECT * FROM WmiMonitorBrightnessEvent");
-            var watcher = new ManagementEventWatcher(scope, query);
+            watcher = new ManagementEventWatcher(scope, query);
             watcher.EventArrived += OnBrightnessEventArrived;
             watcher.Start();
 
+            bool keep;
             lock (_gate)
             {
-                _watcher = watcher;
+                if (_started && !_disposed)
+                {
+                    _watcher = watcher;
+                    keep = true;
+                }
+                else
+                {
+                    keep = false;
+                }
+            }
+
+            if (!keep)
+            {
+                watcher.EventArrived -= OnBrightnessEventArrived;
+                try { watcher.Stop(); } catch { }
+                try { watcher.Dispose(); } catch { }
             }
         }
         catch
         {
-            // Desktop monitors without WMI brightness support — fail silently once
+            if (watcher is not null)
+            {
+                watcher.EventArrived -= OnBrightnessEventArrived;
+                try { watcher.Stop(); } catch { }
+                try { watcher.Dispose(); } catch { }
+            }
             lock (_gate)
             {
                 _supported = false;
@@ -66,12 +89,16 @@ public sealed class BrightnessMonitorService : IDisposable
 
     public void Stop()
     {
+        Timer? timer;
         lock (_gate)
         {
-            if (!_started)
+            if (!_started && _watcher is null)
                 return;
             _started = false;
+            timer = _debounceTimer;
+            _debounceTimer = null;
         }
+        timer?.Dispose();
         DisposeWatcher();
     }
 
@@ -100,29 +127,35 @@ public sealed class BrightnessMonitorService : IDisposable
                 return;
 
             int pct = Math.Clamp(Convert.ToInt32(raw), 0, 100);
-            bool emit = false;
-
             lock (_gate)
             {
                 if (!_started || pct == _currentPercent)
                     return;
 
                 _currentPercent = pct;
-                long now = Environment.TickCount64;
-                if (now - _lastEmitTickMs >= 20)
-                {
-                    _lastEmitTickMs = now;
-                    emit = true;
-                }
+                _pendingEmitPercent = pct;
+                if (_debounceTimer is null)
+                    _debounceTimer = new Timer(_ => FlushDebounced(), null, 25, Timeout.Infinite);
+                else
+                    _debounceTimer.Change(25, Timeout.Infinite);
             }
-
-            if (emit)
-                BrightnessChanged?.Invoke(pct);
         }
         catch
         {
             // Ignore malformed WMI event payloads
         }
+    }
+
+    private void FlushDebounced()
+    {
+        int pct;
+        lock (_gate)
+        {
+            if (!_started || _disposed)
+                return;
+            pct = _pendingEmitPercent;
+        }
+        BrightnessChanged?.Invoke(pct);
     }
 
     private void DisposeWatcher()

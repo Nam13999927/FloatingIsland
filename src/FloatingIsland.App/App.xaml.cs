@@ -353,7 +353,12 @@ public partial class App : Application
                 nowVm.UpdateLocalSendStatus(_localSendServer.Status, _settings.LocalSendPort, peerRegistry.GetPeers().Count));
         };
 
-        _windowStateDetector.StateChanged += reading => _notchWindow.ApplyWindowStateReading(reading);
+        _windowStateDetector.StateChanged += reading =>
+        {
+            _notchWindow.ApplyWindowStateReading(reading);
+            bool gameMode = _settings.GameModeManualEnabled || (reading.IsExclusiveFullscreen && _settings.HideOnExclusiveFullscreen);
+            _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !gameMode);
+        };
 
         _trayIconService = new TrayIconService();
         _trayIconService.SetGameModeChecked(_settings.GameModeManualEnabled);
@@ -364,6 +369,7 @@ public partial class App : Application
             try { _settingsStore.Save(_settings); } catch { }
             _settingsVm?.SyncGameModeFromExternal(enabled);
             _notchWindow.RefreshSettings();
+            _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !notchVm.IsGameModeActive);
         };
         _trayIconService.OpenSettingsRequested += OpenSettings;
         _trayIconService.ExitRequested += () => Shutdown();

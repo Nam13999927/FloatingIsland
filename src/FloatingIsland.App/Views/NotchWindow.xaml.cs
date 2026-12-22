@@ -152,7 +152,10 @@ public partial class NotchWindow : Window
         _viewModel.Stage3StateChanged += OnStage3StateChanged;
         _viewModel.IncomingApproval.RequestClosePopup += OnIncomingRequestClose;
         if (_viewModel.CaptureTab is not null)
+        {
             _viewModel.CaptureTab.RequestCollapseBeforeCapture += CollapseForCaptureAsync;
+            _viewModel.CaptureTab.RequestCloseResultCard += OnIncomingRequestClose;
+        }
         _viewModel.NowTab.PropertyChanged += OnNowTabPropertyChanged;
         _viewModel.NowTab.LayoutHeightHintChanged += OnNowTabLayoutHeightHintChanged;
         _viewModel.LocalSendTab.PropertyChanged += OnLocalSendTabPropertyChanged;
@@ -732,7 +735,13 @@ public partial class NotchWindow : Window
             _viewModel.ActiveOuterMode == OuterPillMode.TransientToast &&
             _viewModel.HasActionableToast;
 
-        if (suppressFullPillHoverExpand && !_viewModel.IsPinnedOpen)
+        var currentRect = GetCurrentShellRect();
+        bool isOverMicDotZone = _viewModel.IsMicInUse &&
+            _viewModel.VisualState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip &&
+            isInside &&
+            dipX >= (currentRect.Left + currentRect.Width - 36.0);
+
+        if ((suppressFullPillHoverExpand || isOverMicDotZone) && !_viewModel.IsPinnedOpen)
             isInside = false;
 
         if (_viewModel.IsPinnedOpen)
@@ -1329,7 +1338,10 @@ public partial class NotchWindow : Window
         _viewModel.Stage3StateChanged -= OnStage3StateChanged;
         _viewModel.IncomingApproval.RequestClosePopup -= OnIncomingRequestClose;
         if (_viewModel.CaptureTab is not null)
+        {
             _viewModel.CaptureTab.RequestCollapseBeforeCapture -= CollapseForCaptureAsync;
+            _viewModel.CaptureTab.RequestCloseResultCard -= OnIncomingRequestClose;
+        }
         _viewModel.NowTab.PropertyChanged -= OnNowTabPropertyChanged;
         _viewModel.NowTab.LayoutHeightHintChanged -= OnNowTabLayoutHeightHintChanged;
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;

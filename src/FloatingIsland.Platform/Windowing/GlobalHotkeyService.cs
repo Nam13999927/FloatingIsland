@@ -4,10 +4,20 @@ namespace FloatingIsland.Platform.Windowing;
 
 public sealed class GlobalHotkeyService : IDisposable
 {
+    private readonly Func<IntPtr, int, uint, uint, bool> _registerFunc;
+    private readonly Func<IntPtr, int, bool> _unregisterFunc;
     private IntPtr _hwnd;
-    private readonly HashSet<int> _registeredIds = new();
+    private readonly Dictionary<int, ParsedHotkey> _registeredSpecs = new();
 
     public event Action<int>? HotkeyPressed;
+
+    public GlobalHotkeyService(
+        Func<IntPtr, int, uint, uint, bool>? registerFunc = null,
+        Func<IntPtr, int, bool>? unregisterFunc = null)
+    {
+        _registerFunc = registerFunc ?? NativeMethods.RegisterHotKey;
+        _unregisterFunc = unregisterFunc ?? NativeMethods.UnregisterHotKey;
+    }
 
     public void Attach(IntPtr hwnd)
     {
@@ -33,22 +43,37 @@ public sealed class GlobalHotkeyService : IDisposable
             return false;
         }
 
+        bool hadPrevious = _registeredSpecs.TryGetValue(id, out var previous);
         Unregister(id);
 
         try
         {
-            bool ok = NativeMethods.RegisterHotKey(_hwnd, id, (uint)parsed.Modifiers, parsed.VirtualKey);
+            bool ok = _registerFunc(_hwnd, id, (uint)parsed.Modifiers, parsed.VirtualKey);
             if (!ok)
             {
+                // Restore previous working hotkey so a conflict never strips the user's active binding
+                if (hadPrevious && _registerFunc(_hwnd, id, (uint)previous.Modifiers, previous.VirtualKey))
+                    _registeredSpecs[id] = previous;
+
                 error = $"Phím tắt {parsed.NormalizedText} đang bị ứng dụng khác sử dụng.";
                 return false;
             }
 
-            _registeredIds.Add(id);
+            _registeredSpecs[id] = parsed;
             return true;
         }
         catch
         {
+            if (hadPrevious)
+            {
+                try
+                {
+                    if (_registerFunc(_hwnd, id, (uint)previous.Modifiers, previous.VirtualKey))
+                        _registeredSpecs[id] = previous;
+                }
+                catch { }
+            }
+
             error = $"Không thể đăng ký phím tắt {parsed.NormalizedText}.";
             return false;
         }
@@ -56,12 +81,12 @@ public sealed class GlobalHotkeyService : IDisposable
 
     public void Unregister(int id)
     {
-        if (_hwnd == IntPtr.Zero || !_registeredIds.Remove(id))
+        if (_hwnd == IntPtr.Zero || !_registeredSpecs.Remove(id))
             return;
 
         try
         {
-            NativeMethods.UnregisterHotKey(_hwnd, id);
+            _unregisterFunc(_hwnd, id);
         }
         catch
         {
@@ -73,22 +98,22 @@ public sealed class GlobalHotkeyService : IDisposable
     {
         if (_hwnd == IntPtr.Zero)
         {
-            _registeredIds.Clear();
+            _registeredSpecs.Clear();
             return;
         }
 
-        foreach (var id in _registeredIds.ToList())
+        foreach (var id in _registeredSpecs.Keys.ToList())
         {
             try
             {
-                NativeMethods.UnregisterHotKey(_hwnd, id);
+                _unregisterFunc(_hwnd, id);
             }
             catch
             {
                 // Ignore
             }
         }
-        _registeredIds.Clear();
+        _registeredSpecs.Clear();
     }
 
     public bool ProcessWndProcMessage(int msg, IntPtr wParam)
@@ -97,7 +122,7 @@ public sealed class GlobalHotkeyService : IDisposable
             return false;
 
         int id = wParam.ToInt32();
-        if (!_registeredIds.Contains(id))
+        if (!_registeredSpecs.ContainsKey(id))
             return false;
 
         HotkeyPressed?.Invoke(id);

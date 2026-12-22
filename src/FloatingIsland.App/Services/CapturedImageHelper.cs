@@ -18,7 +18,7 @@ public static class CapturedImageHelper
             data.Height,
             96,
             96,
-            PixelFormats.Bgra32,
+            PixelFormats.Bgr32,
             null,
             data.BgraPixels,
             data.Stride);

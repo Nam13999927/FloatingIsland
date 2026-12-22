@@ -62,7 +62,7 @@ public sealed class BluetoothBatteryService : IDisposable
                 props,
                 DeviceInformationKind.Device).AsTask(ct).ConfigureAwait(false);
 
-            var dedup = new Dictionary<string, BluetoothBatteryDevice>(StringComparer.OrdinalIgnoreCase);
+            var rawList = new List<(string Id, string Name, int BatteryPercent)>();
 
             foreach (var info in devices)
             {
@@ -80,18 +80,10 @@ public sealed class BluetoothBatteryService : IDisposable
 
                 int pct = Math.Clamp(Convert.ToInt32(rawBattery), 0, 100);
                 string name = string.IsNullOrWhiteSpace(info.Name) ? "Thiết bị Bluetooth" : info.Name.Trim();
-                string key = name;
-                if (!dedup.ContainsKey(key))
-                {
-                    dedup[key] = new BluetoothBatteryDevice(
-                        Id: info.Id,
-                        Name: name,
-                        BatteryPercent: pct,
-                        Category: GuessCategory(name));
-                }
+                rawList.Add((info.Id, name, pct));
             }
 
-            queried.AddRange(dedup.Values.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase));
+            queried.AddRange(DeduplicateByCanonicalName(rawList));
         }
         catch (OperationCanceledException)
         {
@@ -99,7 +91,8 @@ public sealed class BluetoothBatteryService : IDisposable
         }
         catch
         {
-            // No Bluetooth adapter or restricted API — keep empty list quietly
+            // Transient WinRT error — keep previous tracker state intact to avoid false reconnect/low-battery storms
+            return;
         }
 
         IReadOnlyList<BluetoothBatteryEvent> alerts;
@@ -116,6 +109,25 @@ public sealed class BluetoothBatteryService : IDisposable
 
         foreach (var alert in alerts)
             AlertRaised?.Invoke(alert);
+    }
+
+    public static IReadOnlyList<BluetoothBatteryDevice> DeduplicateByCanonicalName(
+        IEnumerable<(string Id, string Name, int BatteryPercent)> entries)
+    {
+        return entries
+            .OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new BluetoothBatteryDevice(
+                    Id: first.Id,
+                    Name: first.Name,
+                    BatteryPercent: Math.Clamp(first.BatteryPercent, 0, 100),
+                    Category: GuessCategory(first.Name));
+            })
+            .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private async Task PollLoopAsync(CancellationToken ct)

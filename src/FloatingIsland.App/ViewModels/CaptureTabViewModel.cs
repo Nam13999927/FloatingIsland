@@ -202,6 +202,10 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
             if (overlay.ShowDialog() != true || overlay.Result is null)
                 return;
 
+            // When WDA_NONE is active, allow DWM one frame to remove the closing overlay before BitBlt
+            if (!_settings.HideIslandFromCapture)
+                await Task.Delay(50);
+
             var data = _screenshotService.CaptureRect(overlay.Result.BoundsPx);
             HandleCapturedBitmap(data);
         }
@@ -327,30 +331,31 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
 
     public async Task StartRecordingAsync()
     {
-        if (_recorderService.State != RecordingState.Idle)
+        if (_recorderService.State != RecordingState.Idle || _isBusyCapturing)
             return;
 
+        _isBusyCapturing = true;
         PixelRect? regionPx = null;
         string? monitorDevice = _settings.SelectedMonitorDeviceName;
 
-        if (IsRecordRegionMode)
-        {
-            if (RequestCollapseBeforeCapture is not null)
-                await RequestCollapseBeforeCapture.Invoke();
-            await Task.Delay(60);
-
-            var overlay = new RegionSelectWindow(RegionSelectionMode.RecordRegion, _screenshotService, _settings.HideIslandFromCapture);
-            if (overlay.ShowDialog() != true || overlay.Result is null)
-                return;
-
-            regionPx = overlay.Result.BoundsPx;
-            if (!string.IsNullOrWhiteSpace(overlay.Result.MonitorDeviceName))
-                monitorDevice = overlay.Result.MonitorDeviceName;
-            ShowRegionBorder(regionPx.Value);
-        }
-
         try
         {
+            if (IsRecordRegionMode)
+            {
+                if (RequestCollapseBeforeCapture is not null)
+                    await RequestCollapseBeforeCapture.Invoke();
+                await Task.Delay(60);
+
+                var overlay = new RegionSelectWindow(RegionSelectionMode.RecordRegion, _screenshotService, _settings.HideIslandFromCapture);
+                if (overlay.ShowDialog() != true || overlay.Result is null)
+                    return;
+
+                regionPx = overlay.Result.BoundsPx;
+                if (!string.IsNullOrWhiteSpace(overlay.Result.MonitorDeviceName))
+                    monitorDevice = overlay.Result.MonitorDeviceName;
+                ShowRegionBorder(regionPx.Value);
+            }
+
             Directory.CreateDirectory(_settings.CaptureSaveDir);
             var fileName = $"Recording_{DateTime.Now:yyyyMMdd_HHmmss}.mp4";
             var outputPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.CaptureSaveDir, fileName);
@@ -378,6 +383,10 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         {
             CloseRegionBorder();
             StatusToastRequested?.Invoke("Lỗi quay màn hình", ex.Message, "Alert");
+        }
+        finally
+        {
+            _isBusyCapturing = false;
         }
     }
 
