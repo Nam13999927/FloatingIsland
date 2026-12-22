@@ -4,7 +4,7 @@ namespace FloatingIsland.Platform.Media;
 
 public sealed class WasapiSpectrumService : IDisposable
 {
-    private const int BandCount = 5;
+    private const int BandCount = 4;
     private WasapiLoopbackCapture? _capture;
     private float[] _bands = new float[BandCount];
     private readonly object _gate = new();

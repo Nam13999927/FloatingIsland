@@ -1,0 +1,106 @@
+using System.Net;
+using System.Text;
+using FloatingIsland.Core.Config;
+using FloatingIsland.Core.Media;
+
+namespace FloatingIsland.Tests.Media;
+
+public sealed class SyncedLyricsServiceTests : IDisposable
+{
+    private readonly string _cacheDir;
+
+    public SyncedLyricsServiceTests()
+    {
+        _cacheDir = Path.Combine(Path.GetTempPath(), $"fi-lyrics-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_cacheDir);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_WhenDisabledInSettings_MakesNoHttpCallAndReturnsNotFound()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = false };
+        var handler = new StubHandler(_ => throw new InvalidOperationException("HTTP should not be called"));
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Song", "Artist", TimeSpan.FromMinutes(3), CancellationToken.None);
+
+        Assert.False(result.Found);
+        Assert.Equal(0, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_FetchesFromLrclibThenServesFromDiskCache()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var json = """{"syncedLyrics":"[00:01.00]Hello\n[00:05.00]World","plainLyrics":"Hello\nWorld"}""";
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        });
+        using var http = new HttpClient(handler);
+        var service1 = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var first = await service1.GetLyricsAsync("My Track", "My Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(first.Found);
+        Assert.True(first.IsSynced);
+        Assert.Equal(2, first.SyncedLines.Count);
+        Assert.Equal(1, handler.CallCount);
+
+        var service2 = new SyncedLyricsService(settings, _cacheDir, http);
+        var second = await service2.GetLyricsAsync("My Track", "My Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(second.Found);
+        Assert.True(second.IsSynced);
+        Assert.Equal(2, second.SyncedLines.Count);
+        Assert.Equal(1, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_404FallsBackToSearchWithCleanedTitle()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("/api/get"))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            Assert.Contains("/api/search", uri);
+            Assert.Contains("Song%20Name", uri);
+            Assert.DoesNotContain("Official", uri);
+            var body = """[{"syncedLyrics":"[00:03.00]Found via search","plainLyrics":"Found via search"}]""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Song Name (Official MV)", "Artist", TimeSpan.FromSeconds(200), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsSynced);
+        Assert.Equal("Found via search", result.SyncedLines[0].Text);
+        Assert.Equal(2, handler.CallCount);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_cacheDir))
+            Directory.Delete(_cacheDir, recursive: true);
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        public int CallCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            CallCount++;
+            return Task.FromResult(responder(request));
+        }
+    }
+}

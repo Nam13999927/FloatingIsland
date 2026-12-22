@@ -8,7 +8,9 @@ public sealed record MediaTrackInfo(
     bool HasSession,
     byte[]? ThumbnailBytes,
     TimeSpan Position,
-    TimeSpan Duration)
+    TimeSpan Duration,
+    string AlbumTitle = "",
+    DateTimeOffset TimelineLastUpdatedUtc = default)
 {
     public static MediaTrackInfo Empty { get; } = new(
         string.Empty,

@@ -132,6 +132,9 @@ public sealed class MediaSessionService : IDisposable
             }
 
             bool isPlaying = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var timelineUpdatedUtc = timeline.LastUpdatedTime == default
+                ? DateTimeOffset.UtcNow
+                : timeline.LastUpdatedTime.ToUniversalTime();
             var info = new MediaTrackInfo(
                 props?.Title ?? string.Empty,
                 props?.Artist ?? string.Empty,
@@ -140,7 +143,9 @@ public sealed class MediaSessionService : IDisposable
                 !string.IsNullOrWhiteSpace(props?.Title) || isPlaying,
                 thumbBytes,
                 timeline.Position,
-                timeline.EndTime);
+                timeline.EndTime,
+                props?.AlbumTitle ?? string.Empty,
+                timelineUpdatedUtc);
 
             Publish(info);
         }
