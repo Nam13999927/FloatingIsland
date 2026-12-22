@@ -46,7 +46,8 @@ public sealed class AppSettings
     public bool ClipboardCapturePaused { get; set; } = false;
 
     // Stage 2: AI Agents
-    public bool AntigravityHookEnabled { get; set; } = false;
+    public bool AntigravityHookEnabled { get; set; } = true;
+    public bool AntigravityHookUserOptedOut { get; set; } = false;
     public bool CodexHookEnabled { get; set; } = false;
     public bool CodexSessionWatcherEnabled { get; set; } = true;
 

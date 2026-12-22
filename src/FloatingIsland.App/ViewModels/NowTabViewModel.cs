@@ -208,10 +208,13 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 _lastStaleCheckUtc = utcNow;
                 _agentSessionStore.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), utcNow);
 
+                bool prevRecentDone = HasRecentDoneAgent;
                 HasRecentDoneAgent = _agentSessionStore.HasRecentDoneSession;
                 AgentSummaryText = HasWorkingAgent
                     ? $"{WorkingAgentCount} Working"
                     : HasRecentDoneAgent ? "Done" : "Sẵn sàng";
+                if (prevRecentDone != HasRecentDoneAgent)
+                    UpdateLyricsVsAiLayout();
             }
         }
     }
@@ -275,20 +278,12 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
             HasMedia = track.HasSession;
             IsPlaying = track.IsPlaying;
-            MediaTitle = string.IsNullOrWhiteSpace(track.Title) ? "Đang phát phương tiện" : track.Title;
-            MediaArtist = track.Artist?.Trim() ?? string.Empty;
-            HasMediaArtist = !string.IsNullOrWhiteSpace(MediaArtist);
             SourceAppLabel = FormatAppName(track.SourceAppId);
-
-            var subParts = new List<string>(3);
-            if (!string.IsNullOrWhiteSpace(MediaArtist))
-                subParts.Add(MediaArtist);
-            if (!string.IsNullOrWhiteSpace(track.AlbumTitle))
-                subParts.Add(track.AlbumTitle.Trim());
-            var leftSub = string.Join(" — ", subParts);
-            MediaSubtitle = string.IsNullOrWhiteSpace(SourceAppLabel)
-                ? leftSub
-                : string.IsNullOrWhiteSpace(leftSub) ? SourceAppLabel : $"{leftSub} · {SourceAppLabel}";
+            var meta = MediaMetadataNormalizer.Normalize(track.Title, track.Artist, track.AlbumTitle, SourceAppLabel);
+            MediaTitle = string.IsNullOrWhiteSpace(meta.DisplayTitle) ? "Đang phát phương tiện" : meta.DisplayTitle;
+            MediaArtist = meta.CleanArtist;
+            HasMediaArtist = !string.IsNullOrWhiteSpace(MediaArtist);
+            MediaSubtitle = meta.DisplaySubtitle;
 
             UpdateTimelineUi(track.Position, track.Duration);
 
@@ -320,11 +315,11 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
             if (track.HasSession)
             {
-                var key = $"{(track.Title ?? string.Empty).Trim()}|{(track.Artist ?? string.Empty).Trim()}";
+                var key = $"{meta.DisplayTitle}|{meta.CleanArtist}";
                 if (key != _lastTrackKey)
                 {
                     _lastTrackKey = key;
-                    TriggerLyricsFetch(track);
+                    TriggerLyricsFetch(track with { Title = meta.DisplayTitle, Artist = meta.CleanArtist });
                 }
             }
             else
@@ -479,8 +474,9 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
     private void UpdateLyricsVsAiLayout()
     {
-        ShowAiInRightColumn = HasMedia && !HasSyncedLyrics && !HasPlainLyrics && HasAgentSessions;
-        ShowBottomAiStrip = HasMedia && (HasSyncedLyrics || HasPlainLyrics) && HasAgentSessions;
+        bool hasActiveAi = HasWorkingAgent || HasRecentDoneAgent;
+        ShowAiInRightColumn = HasMedia && hasActiveAi;
+        ShowBottomAiStrip = false;
     }
 
     private void ExtractPaletteAsync(byte[] thumbBytes)

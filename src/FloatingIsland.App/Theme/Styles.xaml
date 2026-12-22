@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:FloatingIsland.App.Controls">
 
     <!-- Typography -->
     <Style x:Key="BaseTextStyle" TargetType="TextBlock">
@@ -489,6 +490,100 @@
                             CornerRadius="7"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- CiiBoard-style Utility Circular Button (Right Top Nav) -->
+    <Style x:Key="UtilityCircleButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Background" Value="{StaticResource UtilityCircleBgBrush}" />
+        <Setter Property="BorderBrush" Value="#12FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="999">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource UtilityCircleHoverBgBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Rounded Pill ProgressBar -->
+    <Style x:Key="RoundedProgressBarStyle" TargetType="ProgressBar">
+        <Setter Property="Height" Value="5" />
+        <Setter Property="Background" Value="#26FFFFFF" />
+        <Setter Property="Foreground" Value="#F0F0F5" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid x:Name="PART_Track" SnapsToDevicePixels="True">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="2.5" />
+                        <Border x:Name="PART_Indicator"
+                                HorizontalAlignment="Left"
+                                Background="{TemplateBinding Foreground}"
+                                CornerRadius="2.5" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Smooth Hover-Reveal Nav Tab Pill -->
+    <Style TargetType="{x:Type controls:ExpandingNavTabButton}">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:ExpandingNavTabButton}">
+                    <Border x:Name="PART_Pill"
+                            Background="Transparent"
+                            CornerRadius="999"
+                            Height="28"
+                            Padding="9,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path x:Name="PART_Icon"
+                                  Data="{TemplateBinding IconData}"
+                                  Style="{StaticResource LucideIconPathStyle}"
+                                  Width="13.5"
+                                  Height="13.5"
+                                  Stroke="{StaticResource TextSecondaryBrush}"
+                                  VerticalAlignment="Center" />
+                            <Border x:Name="PART_LabelHost"
+                                    ClipToBounds="True"
+                                    Width="0"
+                                    Opacity="0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="PART_Label"
+                                           Text="{TemplateBinding Label}"
+                                           Style="{StaticResource CaptionTextStyle}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="NoWrap" />
+                            </Border>
+                        </StackPanel>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>

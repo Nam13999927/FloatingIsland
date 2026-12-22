@@ -58,6 +58,36 @@ public sealed class SyncedLyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetLyricsAsync_NormalizesAppleMusicArtistWithEmDash()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        string? seenUri = null;
+        var handler = new StubHandler(req =>
+        {
+            seenUri = req.RequestUri!.AbsoluteUri;
+            var body = """{"syncedLyrics":"[00:02.00]Cần gì nói iu","plainLyrics":"Cần gì nói iu"}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync(
+            "CẦN GÌ NÓI IU",
+            "Wxrdie — CẦN GÌ NÓI IU - Single",
+            TimeSpan.FromSeconds(160),
+            CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsSynced);
+        Assert.NotNull(seenUri);
+        Assert.Contains("artist_name=Wxrdie", seenUri);
+        Assert.DoesNotContain("Single", seenUri);
+    }
+
+    [Fact]
     public async Task GetLyricsAsync_404FallsBackToSearchWithCleanedTitle()
     {
         var settings = new AppSettings { LyricsSyncEnabled = true };
@@ -70,7 +100,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
             Assert.Contains("/api/search", uri);
             Assert.Contains("Song%20Name", uri);
             Assert.DoesNotContain("Official", uri);
-            var body = """[{"syncedLyrics":"[00:03.00]Found via search","plainLyrics":"Found via search"}]""";
+            var body = """[{"trackName":"Song Name","duration":200,"syncedLyrics":"[00:03.00]Found via search","plainLyrics":"Found via search"}]""";
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
@@ -88,14 +118,53 @@ public sealed class SyncedLyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetLyricsAsync_WhenLrclibMisses_FallsBackToNetEase()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lrclib.net"))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            if (uri.Contains("music.163.com/api/search/get"))
+            {
+                var body = """{"result":{"songs":[{"id":12345,"name":"Test Song","duration":180000,"artists":[{"name":"Test Artist"}]}]}}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            if (uri.Contains("music.163.com/api/song/lyric"))
+            {
+                var body = """{"lrc":{"lyric":"[00:04.00]From NetEase"}}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Test Song", "Test Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsSynced);
+        Assert.Equal("From NetEase", result.SyncedLines[0].Text);
+    }
+
+    [Fact]
     public async Task GetLyricsAsync_Transient503Error_IsNotNegativeCached()
     {
         var settings = new AppSettings { LyricsSyncEnabled = true };
-        int call = 0;
-        var handler = new StubHandler(req =>
+        bool failMode = true;
+        var handler = new StubHandler(_ =>
         {
-            call++;
-            if (call <= 2)
+            if (failMode)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
 
             var body = """{"syncedLyrics":"[00:02.00]Recovered line","plainLyrics":"Recovered line"}""";
@@ -110,6 +179,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         var first = await service.GetLyricsAsync("Flaky Track", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
         Assert.False(first.Found);
 
+        failMode = false;
         var second = await service.GetLyricsAsync("Flaky Track", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
         Assert.True(second.Found);
         Assert.Equal("Recovered line", second.SyncedLines[0].Text);

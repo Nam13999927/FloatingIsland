@@ -59,7 +59,7 @@ public sealed class NotchStateMachine
             return NotchVisualState.Expanded;
         }
 
-        if (snapshot.HasTransientToast && !snapshot.IsMediaPlaying)
+        if (snapshot.HasInterruptiveToast || (snapshot.HasTransientToast && !snapshot.IsMediaPlaying))
         {
             CurrentState = NotchVisualState.FullPill;
             return CurrentState;

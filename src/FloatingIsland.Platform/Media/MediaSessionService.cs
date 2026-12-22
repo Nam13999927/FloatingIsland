@@ -34,7 +34,19 @@ public sealed class MediaSessionService : IDisposable
         var session = _currentSession;
         if (session is not null)
         {
-            try { await session.TryTogglePlayPauseAsync(); } catch { }
+            try
+            {
+                bool ok = await session.TryTogglePlayPauseAsync();
+                if (!ok)
+                {
+                    var playback = session.GetPlaybackInfo();
+                    if (playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                        await session.TryPauseAsync();
+                    else
+                        await session.TryPlayAsync();
+                }
+            }
+            catch { }
         }
     }
 

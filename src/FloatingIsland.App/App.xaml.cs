@@ -110,7 +110,7 @@ public partial class App : Application
         nowVm.AgentSessionCompleted += session =>
         {
             var label = string.IsNullOrWhiteSpace(session.DisplayTitle) ? session.WorkspaceName : session.DisplayTitle!;
-            notchVm.ShowTransientToast("AI đã xong", label, "Check");
+            notchVm.ShowTransientToast("AI đã xong", label, "Check", TimeSpan.FromSeconds(2), isInterruptive: true);
         };
         localSendVm.TransferCompletedToast += (title, subtitle) =>
         {
@@ -206,6 +206,27 @@ public partial class App : Application
 
         _notchWindow.Show();
         _windowStateDetector.Start(_notchWindow.GetWindowHandle(), _settings.SelectedMonitorDeviceName);
+
+        if (!_settings.AntigravityHookUserOptedOut && File.Exists(hookExePath))
+        {
+            try
+            {
+                var agConfigDir = Path.GetDirectoryName(_hookConfigManager.AntigravityHooksPath);
+                if (!string.IsNullOrWhiteSpace(agConfigDir) && Directory.Exists(agConfigDir))
+                {
+                    _hookConfigManager.InstallAntigravityHook();
+                    if (!_settings.AntigravityHookEnabled)
+                    {
+                        _settings.AntigravityHookEnabled = true;
+                        _settingsStore.Save(_settings);
+                    }
+                }
+            }
+            catch
+            {
+                // Never crash startup on hooks.json permission issues
+            }
+        }
 
         _hookServer.Start();
         if (_settings.CodexSessionWatcherEnabled)

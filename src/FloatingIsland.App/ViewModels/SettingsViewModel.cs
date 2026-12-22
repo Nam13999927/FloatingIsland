@@ -382,6 +382,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             : "Đang ở chế độ chỉ lưu RAM (xóa khi thoát).";
 
         _settings.AntigravityHookEnabled = AntigravityHookEnabled;
+        _settings.AntigravityHookUserOptedOut = !AntigravityHookEnabled;
         _settings.CodexHookEnabled = CodexHookEnabled;
         _settings.CodexSessionWatcherEnabled = CodexSessionWatcherEnabled;
 

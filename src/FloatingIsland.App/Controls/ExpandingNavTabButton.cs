@@ -1,0 +1,155 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace FloatingIsland.App.Controls;
+
+public sealed class ExpandingNavTabButton : Button
+{
+    public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
+        nameof(Label), typeof(string), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(string.Empty, OnVisualStatePropertyChanged));
+
+    public static readonly DependencyProperty IconDataProperty = DependencyProperty.Register(
+        nameof(IconData), typeof(Geometry), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(null, OnVisualStatePropertyChanged));
+
+    public static readonly DependencyProperty IsActiveProperty = DependencyProperty.Register(
+        nameof(IsActive), typeof(bool), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(false, OnVisualStatePropertyChanged));
+
+    public static readonly DependencyProperty HideIconWhenActiveProperty = DependencyProperty.Register(
+        nameof(HideIconWhenActive), typeof(bool), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(false, OnVisualStatePropertyChanged));
+
+    private Border? _labelHost;
+    private TextBlock? _labelText;
+    private System.Windows.Shapes.Path? _iconPath;
+    private Border? _pillBorder;
+    private bool _hasSnappedInitial;
+
+    public string Label
+    {
+        get => (string)GetValue(LabelProperty);
+        set => SetValue(LabelProperty, value);
+    }
+
+    public Geometry? IconData
+    {
+        get => (Geometry?)GetValue(IconDataProperty);
+        set => SetValue(IconDataProperty, value);
+    }
+
+    public bool IsActive
+    {
+        get => (bool)GetValue(IsActiveProperty);
+        set => SetValue(IsActiveProperty, value);
+    }
+
+    public bool HideIconWhenActive
+    {
+        get => (bool)GetValue(HideIconWhenActiveProperty);
+        set => SetValue(HideIconWhenActiveProperty, value);
+    }
+
+    static ExpandingNavTabButton()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ExpandingNavTabButton),
+            new FrameworkPropertyMetadata(typeof(ExpandingNavTabButton)));
+    }
+
+    public ExpandingNavTabButton()
+    {
+        Loaded += (_, _) => UpdateRevealState(snap: !_hasSnappedInitial);
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _pillBorder = GetTemplateChild("PART_Pill") as Border;
+        _iconPath = GetTemplateChild("PART_Icon") as System.Windows.Shapes.Path;
+        _labelHost = GetTemplateChild("PART_LabelHost") as Border;
+        _labelText = GetTemplateChild("PART_Label") as TextBlock;
+        UpdateRevealState(snap: true);
+        _hasSnappedInitial = true;
+    }
+
+    protected override void OnMouseEnter(MouseEventArgs e)
+    {
+        base.OnMouseEnter(e);
+        UpdateRevealState(snap: false);
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        UpdateRevealState(snap: false);
+    }
+
+    private static void OnVisualStatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpandingNavTabButton btn)
+            btn.UpdateRevealState(snap: !btn._hasSnappedInitial);
+    }
+
+    private void UpdateRevealState(bool snap)
+    {
+        bool showIcon = IconData is not null && !(IsActive && HideIconWhenActive);
+        if (_iconPath is not null)
+        {
+            _iconPath.Visibility = showIcon ? Visibility.Visible : Visibility.Collapsed;
+            if (TryFindResource(IsActive || IsMouseOver ? "TextPrimaryBrush" : "TextSecondaryBrush") is Brush iconBrush)
+                _iconPath.Stroke = iconBrush;
+        }
+
+        if (_pillBorder is not null)
+        {
+            if (IsActive && TryFindResource("NavActiveBgBrush") is Brush activeBg)
+                _pillBorder.Background = activeBg;
+            else if (IsMouseOver && TryFindResource("CardHoverBgBrush") is Brush hoverBg)
+                _pillBorder.Background = hoverBg;
+            else
+                _pillBorder.Background = Brushes.Transparent;
+        }
+
+        if (_labelHost is null || _labelText is null)
+            return;
+
+        _labelText.Margin = showIcon ? new Thickness(6, 0, 2, 0) : new Thickness(2, 0, 2, 0);
+
+        bool showLabel = (IsActive || IsMouseOver) && !string.IsNullOrEmpty(Label);
+        double targetWidth = 0.0;
+        if (showLabel)
+        {
+            _labelText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            targetWidth = Math.Ceiling(_labelText.DesiredSize.Width) + 0.5;
+        }
+
+        double targetOpacity = showLabel ? 1.0 : 0.0;
+
+        if (snap)
+        {
+            _labelHost.BeginAnimation(WidthProperty, null);
+            _labelHost.BeginAnimation(OpacityProperty, null);
+            _labelHost.Width = targetWidth;
+            _labelHost.Opacity = targetOpacity;
+            return;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var widthAnim = new DoubleAnimation(targetWidth, TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = ease
+        };
+        var opacityAnim = new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(150))
+        {
+            EasingFunction = ease
+        };
+
+        _labelHost.BeginAnimation(WidthProperty, widthAnim, HandoffBehavior.SnapshotAndReplace);
+        _labelHost.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
+    }
+}

@@ -53,6 +53,7 @@ public partial class NotchWindow : Window
     private double _targetW = 204.0;
     private double _targetH = 32.0;
     private double _targetTopOffset;
+    private bool _wasInsideWhilePinned;
 
     public bool IsInternalDragActive { get; set; }
     public double CurrentNotchHeight => Math.Max(0, _curH);
@@ -373,6 +374,7 @@ public partial class NotchWindow : Window
         }
         else
         {
+            _wasInsideWhilePinned = false;
             _viewModel.IsPinnedOpen = true;
             _viewModel.EvaluateState();
         }
@@ -396,7 +398,8 @@ public partial class NotchWindow : Window
         if (_viewModel.IsDragOverDropZone && !WindowActivationHelper.IsAnyMouseButtonDown())
             _viewModel.IsDragOverDropZone = false;
 
-        bool keepOpen = IsKeyboardFocusWithin || _viewModel.IsPopupOpen || IsInternalDragActive;
+        bool isTypingInTextBox = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+        bool keepOpen = isTypingInTextBox || _viewModel.IsPopupOpen || IsInternalDragActive;
         bool isInside = _pointerTracker.Evaluate(
             new IslandPointerInput(
                 dipX, dipY,
@@ -407,6 +410,17 @@ public partial class NotchWindow : Window
                 _viewModel.IsWindowMovingOrResizing,
                 keepOpen),
             DateTimeOffset.UtcNow);
+
+        if (_viewModel.IsPinnedOpen)
+        {
+            if (isInside)
+                _wasInsideWhilePinned = true;
+            else if (_wasInsideWhilePinned && !keepOpen)
+            {
+                _viewModel.IsPinnedOpen = false;
+                _wasInsideWhilePinned = false;
+            }
+        }
 
         if (isInside != _viewModel.IsPointerInsideNotch)
             _viewModel.IsPointerInsideNotch = isInside;
@@ -442,9 +456,16 @@ public partial class NotchWindow : Window
         if (!forceTargetUpdate && state == _lastAppliedState && _viewModel.ActiveOuterMode == _lastOuterMode && _viewModel.ActiveTab == _lastTab)
             return;
 
+        var previousState = _lastAppliedState;
         _lastAppliedState = state;
         _lastOuterMode = _viewModel.ActiveOuterMode;
         _lastTab = _viewModel.ActiveTab;
+
+        if (previousState == NotchVisualState.Expanded &&
+            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden)
+        {
+            Keyboard.ClearFocus();
+        }
 
         if (state == NotchVisualState.Hidden)
         {
@@ -591,8 +612,8 @@ public partial class NotchWindow : Window
     private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab) => tab switch
     {
         NotchTabKind.Now => _viewModel.NowTab.HasMedia
-            ? (560.0, _viewModel.NowTab.HasAgentSessions ? 336.0 : 278.0)
-            : (540.0, 236.0),
+            ? (576.0, 268.0)
+            : (556.0, 236.0),
         NotchTabKind.Clipboard => (560.0, 304.0),
         NotchTabKind.FileTray => (560.0, 292.0),
         NotchTabKind.Notes => (560.0, 304.0),

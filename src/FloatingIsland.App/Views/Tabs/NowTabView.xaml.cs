@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using FloatingIsland.App.ViewModels;
 
 namespace FloatingIsland.App.Views.Tabs;
@@ -9,13 +10,19 @@ namespace FloatingIsland.App.Views.Tabs;
 public partial class NowTabView : UserControl
 {
     private NowTabViewModel? _subscribedVm;
+    private double _targetLyricOffset;
+    private bool _isSmoothScrolling;
 
     public NowTabView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) => AttachVm(DataContext as NowTabViewModel);
-        Unloaded += (_, _) => DetachVm();
+        Unloaded += (_, _) =>
+        {
+            StopSmoothScroll();
+            DetachVm();
+        };
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -66,14 +73,51 @@ public partial class NowTabView : UserControl
                 var pos = container.TranslatePoint(new Point(0, 0), LyricsItemsControl);
                 double marginTop = LyricsItemsControl.Margin.Top;
                 double targetOffset = marginTop + pos.Y - (LyricsScrollViewer.ViewportHeight - container.ActualHeight) / 2.0;
-                targetOffset = Math.Clamp(targetOffset, 0, LyricsScrollViewer.ScrollableHeight);
-                LyricsScrollViewer.ScrollToVerticalOffset(targetOffset);
+                _targetLyricOffset = Math.Clamp(targetOffset, 0, LyricsScrollViewer.ScrollableHeight);
+                StartSmoothScroll();
             }
             catch
             {
                 // Ignore if container was unloaded mid-transition
             }
         }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void StartSmoothScroll()
+    {
+        if (_isSmoothScrolling)
+            return;
+        _isSmoothScrolling = true;
+        CompositionTarget.Rendering += OnSmoothScrollFrame;
+    }
+
+    private void StopSmoothScroll()
+    {
+        if (!_isSmoothScrolling)
+            return;
+        _isSmoothScrolling = false;
+        CompositionTarget.Rendering -= OnSmoothScrollFrame;
+    }
+
+    private void OnSmoothScrollFrame(object? sender, EventArgs e)
+    {
+        if (!LyricsScrollViewer.IsVisible)
+        {
+            StopSmoothScroll();
+            return;
+        }
+
+        double current = LyricsScrollViewer.VerticalOffset;
+        double delta = _targetLyricOffset - current;
+        if (Math.Abs(delta) < 0.5)
+        {
+            LyricsScrollViewer.ScrollToVerticalOffset(_targetLyricOffset);
+            StopSmoothScroll();
+            return;
+        }
+
+        // Smooth exponential ease (~240ms settle at 60Hz)
+        LyricsScrollViewer.ScrollToVerticalOffset(current + delta * 0.22);
     }
 
     private void MediaHeader_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)

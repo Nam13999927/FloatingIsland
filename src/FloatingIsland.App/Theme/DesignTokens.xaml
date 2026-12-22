@@ -9,10 +9,13 @@
     <Color x:Key="ShellRimColor">#1AFFFFFF</Color>
     <Color x:Key="SidebarBgColor">#131318</Color>
     <Color x:Key="CardBgColor">#1A1A21</Color>
+    <Color x:Key="MediaCardBgColor">#1A1A1E</Color>
     <Color x:Key="CardHoverBgColor">#22222B</Color>
     <Color x:Key="CardSelectedBgColor">#262836</Color>
     <Color x:Key="NavTrackBgColor">#15151B</Color>
-    <Color x:Key="NavActiveBgColor">#252530</Color>
+    <Color x:Key="NavActiveBgColor">#32323A</Color>
+    <Color x:Key="UtilityCircleBgColor">#1D1D22</Color>
+    <Color x:Key="UtilityCircleHoverBgColor">#2B2B33</Color>
     <Color x:Key="InputBgColor">#111116</Color>
     <Color x:Key="SettingsBgColor">#0B0C10</Color>
     <Color x:Key="SettingsSidebarColor">#0E0F14</Color>
@@ -45,10 +48,13 @@
     <SolidColorBrush x:Key="ShellRimBrush" Color="{StaticResource ShellRimColor}" />
     <SolidColorBrush x:Key="SidebarBgBrush" Color="{StaticResource SidebarBgColor}" />
     <SolidColorBrush x:Key="CardBgBrush" Color="{StaticResource CardBgColor}" />
+    <SolidColorBrush x:Key="MediaCardBgBrush" Color="{StaticResource MediaCardBgColor}" />
     <SolidColorBrush x:Key="CardHoverBgBrush" Color="{StaticResource CardHoverBgColor}" />
     <SolidColorBrush x:Key="CardSelectedBgBrush" Color="{StaticResource CardSelectedBgColor}" />
     <SolidColorBrush x:Key="NavTrackBgBrush" Color="{StaticResource NavTrackBgColor}" />
     <SolidColorBrush x:Key="NavActiveBgBrush" Color="{StaticResource NavActiveBgColor}" />
+    <SolidColorBrush x:Key="UtilityCircleBgBrush" Color="{StaticResource UtilityCircleBgColor}" />
+    <SolidColorBrush x:Key="UtilityCircleHoverBgBrush" Color="{StaticResource UtilityCircleHoverBgColor}" />
     <SolidColorBrush x:Key="InputBgBrush" Color="{StaticResource InputBgColor}" />
     <SolidColorBrush x:Key="SettingsBgBrush" Color="{StaticResource SettingsBgColor}" />
     <SolidColorBrush x:Key="SettingsSidebarBrush" Color="{StaticResource SettingsSidebarColor}" />

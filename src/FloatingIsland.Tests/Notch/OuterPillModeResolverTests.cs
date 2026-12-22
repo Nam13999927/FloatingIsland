@@ -5,6 +5,19 @@ namespace FloatingIsland.Tests.Notch;
 public sealed class OuterPillModeResolverTests
 {
     [Fact]
+    public void Resolve_InterruptiveToastWinsOverMediaPlaying()
+    {
+        Assert.Equal(
+            OuterPillMode.TransientToast,
+            OuterPillModeResolver.Resolve(
+                isMediaPlaying: true,
+                hasActiveToast: true,
+                hasWorkingAgent: true,
+                hasActiveTransfer: true,
+                isInterruptiveToast: true));
+    }
+
+    [Fact]
     public void Resolve_MediaPlayingWinsOverCopyToast()
     {
         Assert.Equal(

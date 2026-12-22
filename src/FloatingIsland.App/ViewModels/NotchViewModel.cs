@@ -34,6 +34,7 @@ public sealed partial class NotchViewModel : ObservableObject
     [ObservableProperty] private bool _isWindowMovingOrResizing;
 
     [ObservableProperty] private bool _hasActiveToast;
+    [ObservableProperty] private bool _isInterruptiveToast;
     [ObservableProperty] private string _toastTitle = string.Empty;
     [ObservableProperty] private string _toastSubtitle = string.Empty;
     [ObservableProperty] private string _toastIconKind = "Copy";
@@ -63,11 +64,13 @@ public sealed partial class NotchViewModel : ObservableObject
         string title,
         string subtitle,
         string iconKind = "Copy",
-        TimeSpan? duration = null)
+        TimeSpan? duration = null,
+        bool isInterruptive = false)
     {
         ToastTitle = title;
         ToastSubtitle = subtitle;
         ToastIconKind = iconKind;
+        IsInterruptiveToast = isInterruptive;
         _toastExpiresAtUtc = DateTimeOffset.UtcNow + (duration ?? TimeSpan.FromMilliseconds(1800));
         HasActiveToast = true;
         EvaluateState();
@@ -80,6 +83,7 @@ public sealed partial class NotchViewModel : ObservableObject
         if (HasActiveToast && now >= _toastExpiresAtUtc)
         {
             HasActiveToast = false;
+            IsInterruptiveToast = false;
             ToastStateChanged?.Invoke();
         }
 
@@ -87,7 +91,8 @@ public sealed partial class NotchViewModel : ObservableObject
             NowTab.IsPlaying,
             HasActiveToast,
             NowTab.HasWorkingAgent,
-            LocalSendTab.IsSending);
+            LocalSendTab.IsSending,
+            isInterruptiveToast: IsInterruptiveToast);
 
         if (nextOuter != ActiveOuterMode)
             ActiveOuterMode = nextOuter;
@@ -103,7 +108,8 @@ public sealed partial class NotchViewModel : ObservableObject
             IsDragOverDropZone: IsDragOverDropZone,
             IsMediaPlaying: NowTab.IsPlaying,
             HasActiveTransfer: LocalSendTab.IsSending,
-            HasTransientToast: HasActiveToast);
+            HasTransientToast: HasActiveToast,
+            HasInterruptiveToast: HasActiveToast && IsInterruptiveToast);
 
         var next = _stateMachine.Evaluate(snapshot, now);
         if (next != VisualState)
@@ -115,7 +121,6 @@ public sealed partial class NotchViewModel : ObservableObject
     private void SelectTab(NotchTabKind tab)
     {
         ActiveTab = tab;
-        IsPinnedOpen = true;
         EvaluateState();
     }
 

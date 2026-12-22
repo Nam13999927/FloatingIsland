@@ -145,5 +145,10 @@ public sealed class NotchStateMachineTests
         Assert.Equal(
             NotchVisualState.AutoHidden,
             sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { IsMediaPlaying = true, HasTransientToast = true }, t0));
+
+        // An interruptive 2s Agent-Done toast peeks FullPill even while media is playing under MakeRoom
+        Assert.Equal(
+            NotchVisualState.FullPill,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { IsMediaPlaying = true, HasTransientToast = true, HasInterruptiveToast = true }, t0));
     }
 }
