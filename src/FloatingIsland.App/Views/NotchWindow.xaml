@@ -128,15 +128,28 @@
                             <TextBlock Text="{Binding NowTab.MediaTitle}" Style="{StaticResource SubtitleTextStyle}"
                                        Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
                                        FontSize="11.5" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding NowTab.MediaArtist}" Style="{StaticResource CaptionTextStyle}"
-                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
-                                       Margin="6,0,0,0" MaxWidth="68" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding NowTab.MediaArtist}"
+                                       Margin="6,0,0,0" MaxWidth="68" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Setter Property="FontSize" Value="11" />
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding NowTab.HasMediaArtist}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
                         <controls:SpectrumBars x:Name="OuterSpectrumBars"
                                                Grid.Column="4"
                                                Width="20" Height="13"
                                                VerticalAlignment="Center"
-                                               Levels="{Binding NowTab.SpectrumLevels}" />
+                                               Levels="{Binding NowTab.SpectrumLevels}"
+                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}" />
                     </Grid>
 
                     <!-- P2: Transient Toast (Copied / AI Done / LocalSend Done) -->
