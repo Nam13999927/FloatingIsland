@@ -864,7 +864,7 @@ public partial class NotchWindow : Window
                     double clockW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.ClockTime, 11.0, FontWeights.Medium, dpi);
                     w = PillLayoutMath.ComputePillWidth(0, clockW, 0, 0, 96.0, 132.0);
                 }
-                w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 156.0);
+                w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 160.0);
                 h = 24.0;
                 topOffset = isPill ? 6.0 : 0.0;
                 corner = 12.0;
@@ -999,7 +999,7 @@ public partial class NotchWindow : Window
                         : 0.0;
                     double gaps = _viewModel.NowTab.HasMediaArtist ? 24.0 : 16.0;
                     double w = PillLayoutMath.ComputePillWidth(24.0, titleW + artistW, 24.0, gaps, 264.0, 320.0);
-                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 344.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 348.0);
                     return (w, 36.0, isPill ? 0.0 : 8.0);
                 }
 
@@ -1025,7 +1025,7 @@ public partial class NotchWindow : Window
                         : Math.Min(180.0, PillWidthMeasurer.MeasureTextWidth(_viewModel.ToastSubtitle, 11.0, FontWeights.Regular, dpi));
                     double gaps = string.IsNullOrEmpty(_viewModel.ToastSubtitle) ? 8.0 : 16.0;
                     double w = PillLayoutMath.ComputePillWidth(20.0, titleW + subW, 0.0, gaps, 200.0, 360.0);
-                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 384.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 388.0);
                     return (w, 36.0, isPill ? 0.0 : 8.0);
                 }
 
@@ -1043,7 +1043,7 @@ public partial class NotchWindow : Window
                     double labelW = PillWidthMeasurer.MeasureTextWidth("Đang gửi", 12.0, FontWeights.Medium, dpi);
                     double pctW = PillWidthMeasurer.MeasureTextWidth("100%", 12.0, FontWeights.SemiBold, dpi);
                     double w = PillLayoutMath.ComputePillWidth(16.0, labelW, pctW, 16.0, 224.0, 304.0);
-                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 328.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 332.0);
                     return (w, 44.0, isPill ? 0.0 : 9.0);
                 }
 

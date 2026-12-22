@@ -97,10 +97,10 @@ public sealed class PillLayoutMathTests
     }
 
     [Fact]
-    public void AddMicIndicatorWidth_Adds22DipAndClampsToMax()
+    public void AddMicIndicatorWidth_Adds28DipAndClampsToMax()
     {
         Assert.Equal(132.0, PillLayoutMath.AddMicIndicatorWidth(132.0, false, 340.0));
-        Assert.Equal(154.0, PillLayoutMath.AddMicIndicatorWidth(132.0, true, 340.0));
+        Assert.Equal(160.0, PillLayoutMath.AddMicIndicatorWidth(132.0, true, 340.0));
         Assert.Equal(320.0, PillLayoutMath.AddMicIndicatorWidth(310.0, true, 320.0));
     }
 }

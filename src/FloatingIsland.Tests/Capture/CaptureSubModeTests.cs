@@ -27,8 +27,11 @@ public sealed class CaptureSubModeTests
         double screenshotH = CaptureModeHelper.ResolveExpandedHeight(CaptureSubMode.Screenshot);
         double recordH = CaptureModeHelper.ResolveExpandedHeight(CaptureSubMode.Record);
 
-        Assert.InRange(screenshotH, 240.0, 360.0);
-        Assert.InRange(recordH, 240.0, 360.0);
+        // Inner overhead is 128 DIP (32 pad + 40 nav + 12 margin + 32 segmented + 12 spacer).
+        // Screenshot needs >= 180 inner (92 mode cards + 12 spacer + 74 preview + buffer) = 308.
+        // Record needs >= 164 inner (86 audio card + 12 spacer + 66 active footer) = 292.
+        Assert.InRange(screenshotH, 308.0, 360.0);
+        Assert.InRange(recordH, 292.0, 360.0);
         Assert.NotEqual(screenshotH, recordH);
     }
 }

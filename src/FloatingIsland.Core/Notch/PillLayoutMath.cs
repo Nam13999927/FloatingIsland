@@ -9,7 +9,7 @@ public static class PillLayoutMath
     public const double DropTileOuterWidth = 146.0;
     public const double DropTileOuterHeight = 110.0;
     public const double DropScrollbarWidth = 6.0;
-    public const double MicIndicatorExtraWidth = 22.0;
+    public const double MicIndicatorExtraWidth = 28.0;
 
     public static double ComputePillWidth(
         double leadingW,

@@ -55,7 +55,7 @@ public static class CaptureModeHelper
 
     public static double ResolveExpandedHeight(CaptureSubMode mode) => mode switch
     {
-        CaptureSubMode.Record => 280.0,
-        _ => 296.0
+        CaptureSubMode.Record => 296.0,
+        _ => 312.0
     };
 }
