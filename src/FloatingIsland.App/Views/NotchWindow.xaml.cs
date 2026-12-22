@@ -44,6 +44,7 @@ public partial class NotchWindow : Window
     private readonly FrameworkElement _clipboardTabView;
     private readonly FrameworkElement _notesTabView;
     private readonly FrameworkElement _captureTabView;
+    private readonly ExpandingNavTabButton[] _navTabButtons;
     private GlobalHotkeyService? _globalHotkeyService;
     private WpfClipboardMonitor? _clipboardMonitor;
     private DateTimeOffset _lastClipboardTimeRefresh = DateTimeOffset.MinValue;
@@ -91,6 +92,10 @@ public partial class NotchWindow : Window
         DataContext = _viewModel;
 
         InitializeComponent();
+
+        _navTabButtons = [BtnNow, BtnClipboard, BtnLocalSend, BtnFileTray, BtnNotes, BtnCapture];
+        foreach (var tab in _navTabButtons)
+            tab.HoverStateChanged += OnNavTabHoverStateChanged;
 
         _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
         _fileTrayTabView = new FileTrayTabView { DataContext = _viewModel.LocalSendTab };
@@ -1278,12 +1283,31 @@ public partial class NotchWindow : Window
         }
     }
 
+    private void OnNavTabHoverStateChanged(ExpandingNavTabButton _) => UpdateNavTabLabelSuppression();
+
+    private void UpdateNavTabLabelSuppression()
+    {
+        bool hoveringInactive = false;
+        foreach (var tab in _navTabButtons)
+        {
+            if (tab.IsMouseOver && !tab.IsActive)
+            {
+                hoveringInactive = true;
+                break;
+            }
+        }
+
+        foreach (var tab in _navTabButtons)
+            tab.SuppressActiveLabel = hoveringInactive && tab.IsActive;
+    }
+
     private void TabButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is string tag && Enum.TryParse<NotchTabKind>(tag, out var kind))
         {
             _viewModel.SelectTabCommand.Execute(kind);
             UpdateActiveTabContent();
+            UpdateNavTabLabelSuppression();
             ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
         }
     }
@@ -1323,6 +1347,7 @@ public partial class NotchWindow : Window
         _wasInsideWhilePinned = false;
         _viewModel.IsPinnedOpen = true;
         UpdateActiveTabContent();
+        UpdateNavTabLabelSuppression();
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         e.Handled = true;
     }
@@ -1359,6 +1384,8 @@ public partial class NotchWindow : Window
         _viewModel.NowTab.LayoutHeightHintChanged -= OnNowTabLayoutHeightHintChanged;
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged -= OnPeersCollectionChanged;
+        foreach (var tab in _navTabButtons)
+            tab.HoverStateChanged -= OnNavTabHoverStateChanged;
         _animator.FrameStepped -= OnAnimatorFrameStepped;
         _hwndSource?.RemoveHook(WndProc);
         _clipboardMonitor?.Dispose();

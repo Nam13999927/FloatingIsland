@@ -6,6 +6,11 @@ public static class WindowActivationHelper
 {
     public const int WmNcHitTest = NativeMethods.WM_NCHITTEST;
     public const int HtTransparent = NativeMethods.HTTRANSPARENT;
+    public const int HtMaxButton = NativeMethods.HTMAXBUTTON;
+    public const int WmNcLButtonDown = NativeMethods.WM_NCLBUTTONDOWN;
+    public const int WmNcLButtonUp = NativeMethods.WM_NCLBUTTONUP;
+    public const int WmNcMouseLeave = NativeMethods.WM_NCMOUSELEAVE;
+    public const int WmMouseLeave = NativeMethods.WM_MOUSELEAVE;
 
     public static bool TryGetCursorScreenPosition(out int xPx, out int yPx)
     {
@@ -40,6 +45,62 @@ public static class WindowActivationHelper
             // Ignore on older Windows builds that do not support attribute 20
         }
     }
+
+    public static void ApplyObsidianWindowChrome(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        ApplyDarkTitleBar(hwnd);
+
+        try
+        {
+            int cornerPreference = NativeMethods.DWMWCP_ROUND;
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd,
+                NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE,
+                ref cornerPreference,
+                sizeof(int));
+        }
+        catch
+        {
+            // Ignore on Windows 10 builds without DWMWA_WINDOW_CORNER_PREFERENCE
+        }
+
+        try
+        {
+            // COLORREF 0x00BBGGRR for #26262E (subtle hairline border, prevents white border on unfocus)
+            int borderColor = 0x002E2626;
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd,
+                NativeMethods.DWMWA_BORDER_COLOR,
+                ref borderColor,
+                sizeof(int));
+        }
+        catch
+        {
+            // Ignore on Windows 10 builds without DWMWA_BORDER_COLOR
+        }
+
+        try
+        {
+            // COLORREF 0x00BBGGRR for #0C0C0F (matches SettingsBgColor, avoids white caption flash)
+            int captionColor = 0x000F0C0C;
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd,
+                NativeMethods.DWMWA_CAPTION_COLOR,
+                ref captionColor,
+                sizeof(int));
+        }
+        catch
+        {
+            // Ignore on Windows 10 builds without DWMWA_CAPTION_COLOR
+        }
+    }
+
+    public static int GetMaximizedFramePaddingPixels() =>
+        NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSIZEFRAME) +
+        NativeMethods.GetSystemMetrics(NativeMethods.SM_CXPADDEDBORDER);
 
     public static void SetToolWindowOnly(IntPtr hwnd)
     {

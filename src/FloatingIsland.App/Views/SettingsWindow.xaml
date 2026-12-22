@@ -13,11 +13,149 @@
         Foreground="{StaticResource TextPrimaryBrush}"
         ResizeMode="CanResize">
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="204" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="6"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="WindowRootGrid" Background="{StaticResource SettingsBgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom Obsidian Title Bar -->
+        <Border Grid.Row="0"
+                Background="{StaticResource SettingsBgBrush}"
+                BorderBrush="{StaticResource HairlineBrush}"
+                BorderThickness="0,0,0,1">
+            <Grid>
+                <TextBlock x:Name="TitleBarText"
+                           Text="Cài đặt FloatingIsland"
+                           HorizontalAlignment="Left"
+                           VerticalAlignment="Center"
+                           Margin="16,0,0,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
+                            <Setter Property="FontSize" Value="12" />
+                            <Setter Property="FontWeight" Value="Medium" />
+                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnMinimize"
+                            Width="44"
+                            Height="40"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            FocusVisualStyle="{x:Null}"
+                            Cursor="Hand"
+                            ToolTip="Thu nhỏ"
+                            Click="MinimizeButton_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="0">
+                                    <Path x:Name="Glyph"
+                                          Data="{StaticResource IconMinus}"
+                                          Style="{StaticResource LucideIconPathStyle}"
+                                          Width="16"
+                                          Height="16"
+                                          Stroke="{StaticResource TextSecondaryBrush}" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Glyph" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
+                    <Button x:Name="BtnMaximize"
+                            Width="44"
+                            Height="40"
+                            Background="Transparent"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            FocusVisualStyle="{x:Null}"
+                            Cursor="Hand"
+                            ToolTip="Phóng to"
+                            Click="MaximizeButton_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <Grid Width="16" Height="16">
+                            <Path x:Name="MaximizeGlyph"
+                                  Data="{StaticResource IconSquare}"
+                                  Style="{StaticResource LucideIconPathStyle}"
+                                  Width="16"
+                                  Height="16"
+                                  Stroke="{StaticResource TextSecondaryBrush}" />
+                            <Path x:Name="RestoreGlyph"
+                                  Data="{StaticResource IconWindowRestore}"
+                                  Style="{StaticResource LucideIconPathStyle}"
+                                  Width="16"
+                                  Height="16"
+                                  Stroke="{StaticResource TextSecondaryBrush}"
+                                  Visibility="Collapsed" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="BtnClose"
+                            Width="44"
+                            Height="40"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            FocusVisualStyle="{x:Null}"
+                            Cursor="Hand"
+                            ToolTip="Đóng"
+                            Click="CloseButton_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="0">
+                                    <Path x:Name="Glyph"
+                                          Data="{StaticResource IconX}"
+                                          Style="{StaticResource LucideIconPathStyle}"
+                                          Width="16"
+                                          Height="16"
+                                          Stroke="{StaticResource TextSecondaryBrush}" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentRedBrush}" />
+                                        <Setter TargetName="Glyph" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="204" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
         <!-- Left Sidebar -->
         <Border Grid.Column="0" Background="{StaticResource SettingsSidebarBrush}"
@@ -293,12 +431,13 @@
                     <TextBlock Text="Tùy chỉnh hình thái, kích thước và hành vi ở mép trên màn hình. Thay đổi áp dụng ngay lập tức."
                                Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <!-- Live Preview Card (Soft light gradient backdrop like CiiBoard) -->
-                    <Border CornerRadius="12" Height="108" Margin="0,0,0,16" ClipToBounds="True">
+                    <!-- Live Preview Card (Obsidian dark gradient backdrop with hairline rim) -->
+                    <Border CornerRadius="12" Height="108" Margin="0,0,0,16" ClipToBounds="True"
+                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#F4F6FB" Offset="0.0" />
-                                <GradientStop Color="#E2EAF8" Offset="1.0" />
+                                <GradientStop Color="#16161C" Offset="0.0" />
+                                <GradientStop Color="#1E1E26" Offset="1.0" />
                             </LinearGradientBrush>
                         </Border.Background>
                         <Grid HorizontalAlignment="Center">
@@ -319,11 +458,11 @@
                                                   Width="280" Height="36" CornerRadius="18" EarRadius="8"
                                                   IsHitTestVisible="False">
                                 <controls:NotchChrome.Effect>
-                                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="5" Direction="270" Opacity="0.38" />
+                                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.55" />
                                 </controls:NotchChrome.Effect>
                             </controls:NotchChrome>
 
-                            <controls:NotchChrome Fill="#0C0C0F" BorderBrush="#14FFFFFF"
+                            <controls:NotchChrome Fill="#0C0C0F" BorderBrush="#1FFFFFFF"
                                                   Shape="{Binding SelectedIslandShape}"
                                                   Width="280" Height="36" CornerRadius="18" EarRadius="8" />
 
@@ -1115,5 +1254,6 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+        </Grid>
     </Grid>
 </Window>

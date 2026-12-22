@@ -20,6 +20,16 @@ public sealed class ExpandingNavTabButton : Button
         nameof(IsActive), typeof(bool), typeof(ExpandingNavTabButton),
         new PropertyMetadata(false, OnVisualStatePropertyChanged));
 
+    public static readonly DependencyProperty SuppressActiveLabelProperty = DependencyProperty.Register(
+        nameof(SuppressActiveLabel), typeof(bool), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(false, OnVisualStatePropertyChanged));
+
+    public static readonly DependencyProperty ShowBadgeDotProperty = DependencyProperty.Register(
+        nameof(ShowBadgeDot), typeof(bool), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(false));
+
+    public event Action<ExpandingNavTabButton>? HoverStateChanged;
+
     private Border? _labelHost;
     private TextBlock? _labelText;
     private TranslateTransform? _labelSlide;
@@ -43,6 +53,18 @@ public sealed class ExpandingNavTabButton : Button
     {
         get => (bool)GetValue(IsActiveProperty);
         set => SetValue(IsActiveProperty, value);
+    }
+
+    public bool SuppressActiveLabel
+    {
+        get => (bool)GetValue(SuppressActiveLabelProperty);
+        set => SetValue(SuppressActiveLabelProperty, value);
+    }
+
+    public bool ShowBadgeDot
+    {
+        get => (bool)GetValue(ShowBadgeDotProperty);
+        set => SetValue(ShowBadgeDotProperty, value);
     }
 
     static ExpandingNavTabButton()
@@ -77,12 +99,14 @@ public sealed class ExpandingNavTabButton : Button
     {
         base.OnMouseEnter(e);
         UpdateRevealState(snap: false);
+        HoverStateChanged?.Invoke(this);
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
         UpdateRevealState(snap: false);
+        HoverStateChanged?.Invoke(this);
     }
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -125,7 +149,7 @@ public sealed class ExpandingNavTabButton : Button
 
         _labelText.Margin = showIcon ? new Thickness(8, 0, 4, 0) : new Thickness(4, 0, 4, 0);
 
-        bool showLabel = (IsActive || IsMouseOver) && !string.IsNullOrEmpty(Label);
+        bool showLabel = (IsMouseOver || (IsActive && !SuppressActiveLabel)) && !string.IsNullOrEmpty(Label);
         double targetWidth = 0.0;
         if (showLabel)
         {

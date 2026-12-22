@@ -678,18 +678,18 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Static 40 DIP Top Navigation Bar (6 main tabs total: 4 left + 2 right) -->
+                    <!-- Static 40 DIP Top Navigation Bar (6 unified tabs in left capsule | Settings) -->
                     <Grid Grid.Row="0">
-                        <!-- Left Capsule: 4 Primary Tabs (40px height, half-height radius 20, padding 4) -->
+                        <!-- Left Capsule: 6 ExpandingNavTabButton Tabs (40px height, half-height radius 20, padding 4,0) -->
                         <Border Background="{StaticResource NavTrackBgBrush}"
                                 BorderBrush="{StaticResource HairlineBrush}"
                                 BorderThickness="1"
                                 Height="40"
                                 CornerRadius="20"
-                                Padding="4"
+                                Padding="4,0"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <controls:ExpandingNavTabButton x:Name="BtnNow"
                                                                 Click="TabButton_Click"
                                                                 Tag="Now"
@@ -710,6 +710,7 @@
                                 </controls:ExpandingNavTabButton>
 
                                 <controls:ExpandingNavTabButton x:Name="BtnClipboard"
+                                                                Margin="8,0,0,0"
                                                                 Click="TabButton_Click"
                                                                 Tag="Clipboard"
                                                                 ToolTip="Clipboard"
@@ -728,7 +729,32 @@
                                     </controls:ExpandingNavTabButton.Style>
                                 </controls:ExpandingNavTabButton>
 
+                                <controls:ExpandingNavTabButton x:Name="BtnLocalSend"
+                                                                Margin="8,0,0,0"
+                                                                Click="TabButton_Click"
+                                                                Tag="LocalSend"
+                                                                ToolTip="LocalSend (LAN)"
+                                                                Label="LocalSend"
+                                                                IconData="{StaticResource IconTransfer}">
+                                    <controls:ExpandingNavTabButton.Style>
+                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
+                                               BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
+                                            <Setter Property="IsActive" Value="False" />
+                                            <Setter Property="ShowBadgeDot" Value="True" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.LocalSend}">
+                                                    <Setter Property="IsActive" Value="True" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding LocalSendTab.Peers.Count}" Value="0">
+                                                    <Setter Property="ShowBadgeDot" Value="False" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </controls:ExpandingNavTabButton.Style>
+                                </controls:ExpandingNavTabButton>
+
                                 <controls:ExpandingNavTabButton x:Name="BtnFileTray"
+                                                                Margin="8,0,0,0"
                                                                 Click="TabButton_Click"
                                                                 Tag="FileTray"
                                                                 ToolTip="File Tray"
@@ -748,6 +774,7 @@
                                 </controls:ExpandingNavTabButton>
 
                                 <controls:ExpandingNavTabButton x:Name="BtnNotes"
+                                                                Margin="8,0,0,0"
                                                                 Click="TabButton_Click"
                                                                 Tag="Notes"
                                                                 ToolTip="Ghi chú"
@@ -765,52 +792,31 @@
                                         </Style>
                                     </controls:ExpandingNavTabButton.Style>
                                 </controls:ExpandingNavTabButton>
+
+                                <controls:ExpandingNavTabButton x:Name="BtnCapture"
+                                                                Margin="8,0,0,0"
+                                                                Click="TabButton_Click"
+                                                                Tag="Capture"
+                                                                ToolTip="Chụp &amp; Quay màn hình"
+                                                                Label="Capture"
+                                                                IconData="{StaticResource IconCamera}">
+                                    <controls:ExpandingNavTabButton.Style>
+                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
+                                               BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
+                                            <Setter Property="IsActive" Value="False" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Capture}">
+                                                    <Setter Property="IsActive" Value="True" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </controls:ExpandingNavTabButton.Style>
+                                </controls:ExpandingNavTabButton>
                             </StackPanel>
                         </Border>
 
-                        <!-- Right Circular Utility Actions (32x32 half-height radius 16; LocalSend, Capture | Settings) -->
+                        <!-- Right Utility Action (Hairline | Settings) -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Grid>
-                                <Button x:Name="BtnLocalSend" Click="TabButton_Click" Tag="LocalSend" ToolTip="LocalSend (LAN)">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.LocalSend}">
-                                                    <Setter Property="Background" Value="{StaticResource NavActiveBgBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                    <Path Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
-                                </Button>
-                                <Ellipse Width="8" Height="8" Fill="{StaticResource DoneFgBrush}"
-                                         HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding LocalSendTab.Peers.Count}" Value="0">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                            </Grid>
-
-                            <Button x:Name="BtnCapture" Margin="8,0,0,0" Click="TabButton_Click" Tag="Capture" ToolTip="Chụp &amp; Quay màn hình">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Capture}">
-                                                <Setter Property="Background" Value="{StaticResource NavActiveBgBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
-                            </Button>
-
                             <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="8,0" VerticalAlignment="Center" />
 
                             <Button x:Name="BtnSettings" Style="{StaticResource UtilityCircleButtonStyle}"

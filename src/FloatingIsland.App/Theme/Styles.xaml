@@ -671,39 +671,55 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:ExpandingNavTabButton}">
-                    <Border x:Name="PART_Pill"
-                            Background="Transparent"
-                            CornerRadius="16"
-                            Height="32"
-                            Padding="8,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path x:Name="PART_Icon"
-                                  Data="{TemplateBinding IconData}"
-                                  Style="{StaticResource LucideIconPathStyle}"
-                                  Width="16"
-                                  Height="16"
-                                  Stroke="{StaticResource TextSecondaryBrush}"
-                                  VerticalAlignment="Center" />
-                            <Border x:Name="PART_LabelHost"
-                                    ClipToBounds="True"
-                                    Width="0"
-                                    Opacity="0"
-                                    VerticalAlignment="Center">
-                                <TextBlock x:Name="PART_Label"
-                                           Text="{TemplateBinding Label}"
-                                           Style="{StaticResource BaseTextStyle}"
-                                           FontSize="12"
-                                           FontWeight="Medium"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           VerticalAlignment="Center"
-                                           TextWrapping="NoWrap">
-                                    <TextBlock.RenderTransform>
-                                        <TranslateTransform x:Name="PART_LabelSlide" X="-4" />
-                                    </TextBlock.RenderTransform>
-                                </TextBlock>
-                            </Border>
-                        </StackPanel>
-                    </Border>
+                    <Grid Height="32">
+                        <Border x:Name="PART_Pill"
+                                Background="Transparent"
+                                CornerRadius="16"
+                                Height="32"
+                                Padding="8,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path x:Name="PART_Icon"
+                                      Data="{TemplateBinding IconData}"
+                                      Style="{StaticResource LucideIconPathStyle}"
+                                      Width="16"
+                                      Height="16"
+                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      VerticalAlignment="Center" />
+                                <Border x:Name="PART_LabelHost"
+                                        ClipToBounds="True"
+                                        Width="0"
+                                        Opacity="0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="PART_Label"
+                                               Text="{TemplateBinding Label}"
+                                               Style="{StaticResource BaseTextStyle}"
+                                               FontSize="12"
+                                               FontWeight="Medium"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="NoWrap">
+                                        <TextBlock.RenderTransform>
+                                            <TranslateTransform x:Name="PART_LabelSlide" X="-4" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <Ellipse x:Name="PART_BadgeDot"
+                                 Width="8"
+                                 Height="8"
+                                 Fill="{StaticResource DoneFgBrush}"
+                                 HorizontalAlignment="Left"
+                                 VerticalAlignment="Top"
+                                 Margin="24,0,0,0"
+                                 IsHitTestVisible="False"
+                                 Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ShowBadgeDot" Value="True">
+                            <Setter TargetName="PART_BadgeDot" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
