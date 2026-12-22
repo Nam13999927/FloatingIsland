@@ -26,6 +26,7 @@ public sealed class AppSettings
     public bool GameModeManualEnabled { get; set; } = false;
     public bool Use24HourClock { get; set; } = true;
     public bool ShowClockSeconds { get; set; } = false;
+    public bool ShowClockDateOnPill { get; set; } = false;
     public double AnimationSpeed { get; set; } = 1.0;
     public string Language { get; set; } = "vi";
     public string? SelectedMonitorDeviceName { get; set; }

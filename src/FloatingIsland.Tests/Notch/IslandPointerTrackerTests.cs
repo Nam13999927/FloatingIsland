@@ -132,4 +132,41 @@ public sealed class IslandPointerTrackerTests
         Assert.False(IslandPointerTracker.IsPointInteractive(242, 1, shellRect, dragStrip, true));
         Assert.False(IslandPointerTracker.IsPointInteractive(50, 100, shellRect, dragStrip, false));
     }
+
+    [Fact]
+    public void Evaluate_PillHoverMargin6Dip_TriggersInside6AndNotOutside()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var pillRect = new LogicalRect(284, 8, 132, 36); // Left=284, Right=416, Bottom=44
+
+        Assert.True(tracker.Evaluate(new IslandPointerInput(278, 20, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0));
+        Assert.True(tracker.Evaluate(new IslandPointerInput(422, 50, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0));
+        Assert.False(tracker.Evaluate(new IslandPointerInput(277, 20, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0));
+        Assert.False(tracker.Evaluate(new IslandPointerInput(350, 51, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0));
+    }
+
+    [Fact]
+    public void Evaluate_IncomingApprovalHysteresis14Dip_MatchesKeepOpenMargin()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var incomingRect = new LogicalRect(160, 8, 380, 96); // Right=540, Bottom=104
+
+        Assert.True(tracker.Evaluate(new IslandPointerInput(553, 50, 700, NotchVisualState.IncomingApproval, incomingRect, incomingRect, false, false), t0));
+        Assert.False(tracker.Evaluate(new IslandPointerInput(555, 50, 700, NotchVisualState.IncomingApproval, incomingRect, incomingRect, false, false), t0));
+    }
+
+    [Fact]
+    public void Evaluate_AfterSuppressHoverUntilExit_StaysFalseUntilCursorLeavesAndReenters()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var pillRect = new LogicalRect(284, 8, 132, 36);
+
+        tracker.SuppressHoverUntilExit();
+        Assert.False(tracker.Evaluate(new IslandPointerInput(350, 20, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0));
+        Assert.False(tracker.Evaluate(new IslandPointerInput(100, 100, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(25)));
+        Assert.True(tracker.Evaluate(new IslandPointerInput(350, 20, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(50)));
+    }
 }

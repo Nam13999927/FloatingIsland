@@ -193,4 +193,21 @@ public sealed class NotchStateMachineTests
 
         Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(autoGame, t0));
     }
+
+    [Fact]
+    public void Evaluate_IncomingApproval_SurvivesWindowMoveAndSuppressesHoverExpand()
+    {
+        var sm = new NotchStateMachine();
+        var t0 = DateTimeOffset.UtcNow;
+
+        var snapshot = CreateSnapshot(
+            hasMaximizedWindow: true,
+            isWindowMovingOrResizing: true,
+            isPointerInsideNotch: true,
+            isPinnedOpen: true) with { HasIncomingApproval = true };
+
+        Assert.Equal(NotchVisualState.IncomingApproval, sm.Evaluate(snapshot, t0));
+        Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(snapshot with { IsGameModeManual = true }, t0));
+        Assert.Equal(NotchVisualState.DropToSend, sm.Evaluate(snapshot with { IsWindowMovingOrResizing = false, IsDragOverDropZone = true }, t0));
+    }
 }

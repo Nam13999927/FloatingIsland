@@ -32,16 +32,23 @@ public sealed class NotchStateMachine
             }
             : NotchVisualState.FullPill;
 
+        if (snapshot.IsDragOverDropZone && !snapshot.IsWindowMovingOrResizing)
+        {
+            CurrentState = NotchVisualState.DropToSend;
+            return CurrentState;
+        }
+
+        if (snapshot.HasIncomingApproval)
+        {
+            _lastExpandedActivityAt = DateTimeOffset.MinValue;
+            CurrentState = NotchVisualState.IncomingApproval;
+            return CurrentState;
+        }
+
         if (snapshot.IsWindowMovingOrResizing)
         {
             _lastExpandedActivityAt = DateTimeOffset.MinValue;
             CurrentState = restingState;
-            return CurrentState;
-        }
-
-        if (snapshot.IsDragOverDropZone)
-        {
-            CurrentState = NotchVisualState.DropToSend;
             return CurrentState;
         }
 

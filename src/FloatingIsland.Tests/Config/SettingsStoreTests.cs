@@ -29,6 +29,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.AdaptiveSpectrumColors);
         Assert.True(settings.HideOnExclusiveFullscreen);
         Assert.False(settings.GameModeManualEnabled);
+        Assert.False(settings.ShowClockDateOnPill);
         Assert.Equal(53317, settings.LocalSendPort);
         Assert.True(settings.LocalSendEnabled);
         Assert.False(settings.AutoAcceptTrustedFingerprints);
@@ -45,6 +46,7 @@ public sealed class SettingsStoreTests : IDisposable
             HideOnExclusiveFullscreen = false,
             Use24HourClock = false,
             ShowClockSeconds = true,
+            ShowClockDateOnPill = true,
             AnimationSpeed = 1.35,
             Language = "en",
             SelectedMonitorDeviceName = @"\\.\DISPLAY2",
@@ -63,6 +65,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.HideOnExclusiveFullscreen);
         Assert.False(loaded.Use24HourClock);
         Assert.True(loaded.ShowClockSeconds);
+        Assert.True(loaded.ShowClockDateOnPill);
         Assert.Equal(1.35, loaded.AnimationSpeed);
         Assert.Equal("en", loaded.Language);
         Assert.Equal(@"\\.\DISPLAY2", loaded.SelectedMonitorDeviceName);
@@ -101,6 +104,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.ShowCopyToastOnIsland);
         Assert.True(settings.LyricsSyncEnabled);
         Assert.True(settings.AdaptiveSpectrumColors);
+        Assert.False(settings.ShowClockDateOnPill);
     }
 
     public void Dispose()

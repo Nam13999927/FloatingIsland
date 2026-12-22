@@ -9,7 +9,8 @@ public enum NotchVisualState
     UltraThinStrip,
     FullPill,
     Expanded,
-    DropToSend
+    DropToSend,
+    IncomingApproval
 }
 
 public sealed record NotchEnvironmentSnapshot(
@@ -25,4 +26,5 @@ public sealed record NotchEnvironmentSnapshot(
     bool HasActiveTransfer,
     bool HasTransientToast = false,
     bool HasInterruptiveToast = false,
-    bool IsGameModeManual = false);
+    bool IsGameModeManual = false,
+    bool HasIncomingApproval = false);

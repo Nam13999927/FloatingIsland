@@ -39,4 +39,27 @@ public sealed class SpringScalarTests
         Assert.False(double.IsNaN(spring.Velocity));
         Assert.InRange(spring.Value, -50.0, 300.0);
     }
+
+    [Fact]
+    public void Step_IslandPreset_ConvergesAround420MsWithMildOvershoot()
+    {
+        var spring = new SpringScalar(0.0, SpringScalar.IslandStiffness, SpringScalar.IslandDamping)
+        {
+            Target = 400.0
+        };
+
+        double maxVal = 0.0;
+        int settledStep = -1;
+        for (int i = 1; i <= 60; i++)
+        {
+            spring.Step(1.0 / 60.0);
+            if (spring.Value > maxVal) maxVal = spring.Value;
+            if (settledStep == -1 && Math.Abs(spring.Value - 400.0) < 2.0 && Math.Abs(spring.Velocity) < 20.0)
+                settledStep = i;
+        }
+
+        Assert.InRange(maxVal - 400.0, 3.0, 8.0); // mild ~1.1% overshoot (4-6px on 400px jump)
+        Assert.InRange(settledStep, 18, 34); // ~300-566ms
+        Assert.InRange(spring.Value, 399.5, 400.5);
+    }
 }

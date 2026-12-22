@@ -2,6 +2,9 @@ namespace FloatingIsland.Core.Animation;
 
 public sealed class SpringScalar
 {
+    public const double IslandStiffness = 280.0;
+    public const double IslandDamping = 26.0;
+
     private const double MaxStepDt = 0.05;
     private const double MaxSubStepDt = 0.008;
     private const double SettleEpsilon = 0.05;
