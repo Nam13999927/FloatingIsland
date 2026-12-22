@@ -12,15 +12,15 @@ public sealed class ModernToggleSwitch : ToggleButton
 {
     private static readonly SolidColorBrush CheckedTrackBrush = CreateFrozen(0x4F, 0x7C, 0xFF);
     private static readonly SolidColorBrush UncheckedTrackBrush = CreateFrozen(0x2A, 0x2C, 0x36);
-    private static readonly SolidColorBrush ThumbBrush = CreateFrozen(0xF4, 0xF4, 0xF7);
+    private static readonly SolidColorBrush ThumbBrush = CreateFrozen(0xFF, 0xFF, 0xFF);
 
     private Border? _track;
     private TranslateTransform? _thumbShift;
 
     public ModernToggleSwitch()
     {
-        Width = 38;
-        Height = 21;
+        Width = 40;
+        Height = 24;
         Cursor = Cursors.Hand;
         FocusVisualStyle = null;
         Background = Brushes.Transparent;
@@ -38,20 +38,20 @@ public sealed class ModernToggleSwitch : ToggleButton
         _thumbShift = new TranslateTransform(0, 0);
         var thumb = new Ellipse
         {
-            Width = 15,
-            Height = 15,
+            Width = 16,
+            Height = 16,
             Fill = ThumbBrush,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(3, 0, 0, 0),
+            Margin = new Thickness(4, 0, 0, 0),
             RenderTransform = _thumbShift
         };
 
         _track = new Border
         {
-            Width = 38,
-            Height = 21,
-            CornerRadius = new CornerRadius(10.5),
+            Width = 40,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
             Background = UncheckedTrackBrush,
             Child = thumb
         };
@@ -68,7 +68,7 @@ public sealed class ModernToggleSwitch : ToggleButton
             return;
 
         _track.Background = isChecked ? CheckedTrackBrush : UncheckedTrackBrush;
-        double targetX = isChecked ? 17.0 : 0.0;
+        double targetX = isChecked ? 16.0 : 0.0;
 
         if (snap)
         {

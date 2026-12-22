@@ -123,7 +123,7 @@ public sealed class ExpandingNavTabButton : Button
         if (_labelHost is null || _labelText is null)
             return;
 
-        _labelText.Margin = showIcon ? new Thickness(6, 0, 2, 0) : new Thickness(2, 0, 2, 0);
+        _labelText.Margin = showIcon ? new Thickness(8, 0, 4, 0) : new Thickness(4, 0, 4, 0);
 
         bool showLabel = (IsActive || IsMouseOver) && !string.IsNullOrEmpty(Label);
         double targetWidth = 0.0;
@@ -134,7 +134,7 @@ public sealed class ExpandingNavTabButton : Button
         }
 
         double targetOpacity = showLabel ? 1.0 : 0.0;
-        double targetSlideX = showLabel ? 0.0 : -6.0;
+        double targetSlideX = showLabel ? 0.0 : -4.0;
 
         if (snap)
         {

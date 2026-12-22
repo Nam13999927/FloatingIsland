@@ -19,11 +19,10 @@ public sealed class SegmentedControl : ContentControl
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnStateChanged));
 
     private static readonly SolidColorBrush TrackBg = CreateFrozen(0x18, 0x18, 0x1E);
-    private static readonly SolidColorBrush TrackRim = CreateFrozen(0x14, 0xFF, 0xFF, 0xFF);
-    private static readonly SolidColorBrush ActiveBg = CreateFrozen(0x36, 0x36, 0x3F);
-    private static readonly SolidColorBrush HoverBg = CreateFrozen(0x23, 0x23, 0x2C);
-    private static readonly SolidColorBrush ActiveFg = CreateFrozen(0xF4, 0xF4, 0xF7);
-    private static readonly SolidColorBrush IdleFg = CreateFrozen(0x9A, 0x9A, 0xA8);
+    private static readonly SolidColorBrush ActiveBg = CreateFrozen(0x38, 0x38, 0x44);
+    private static readonly SolidColorBrush HoverBg = CreateFrozen(0x22, 0x22, 0x2B);
+    private static readonly SolidColorBrush ActiveFg = CreateFrozen(0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush IdleFg = CreateFrozen(0x99, 0xFF, 0xFF, 0xFF);
 
     private readonly UniformGrid _grid;
     private readonly Border _rootBorder;
@@ -53,10 +52,9 @@ public sealed class SegmentedControl : ContentControl
         {
             Height = 32,
             Background = TrackBg,
-            BorderBrush = TrackRim,
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(16),
-            Padding = new Thickness(3),
+            Padding = new Thickness(4),
             SnapsToDevicePixels = true,
             UseLayoutRounding = true,
             Child = _grid
@@ -91,7 +89,7 @@ public sealed class SegmentedControl : ContentControl
             var text = new TextBlock
             {
                 Text = opt.Label,
-                FontSize = 11.5,
+                FontSize = 12,
                 FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Medium,
                 Foreground = isSelected ? ActiveFg : IdleFg,
                 HorizontalAlignment = HorizontalAlignment.Center,

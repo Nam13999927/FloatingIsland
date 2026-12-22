@@ -4,12 +4,12 @@
     <!-- Typography -->
     <FontFamily x:Key="AppFontFamily">pack://application:,,,/Assets/Fonts/#Inter, Segoe UI Variable Display, Segoe UI</FontFamily>
 
-    <!-- Obsidian Palette & Elevation -->
+    <!-- Obsidian Palette & Elevation (unified across Island, Settings, and secondary windows) -->
     <Color x:Key="NotchBgColor">#0C0C0F</Color>
     <Color x:Key="ShellRimColor">#14FFFFFF</Color>
     <Color x:Key="SidebarBgColor">#131318</Color>
     <Color x:Key="CardBgColor">#1A1A21</Color>
-    <Color x:Key="MediaCardBgColor">#1A1A1E</Color>
+    <Color x:Key="MediaCardBgColor">#1A1A21</Color>
     <Color x:Key="CardHoverBgColor">#22222B</Color>
     <Color x:Key="CardSelectedBgColor">#262836</Color>
     <Color x:Key="NavTrackBgColor">#18181E</Color>
@@ -18,30 +18,31 @@
     <Color x:Key="UtilityCircleBgColor">#1D1D22</Color>
     <Color x:Key="UtilityCircleHoverBgColor">#2B2B33</Color>
     <Color x:Key="InputBgColor">#111116</Color>
-    <Color x:Key="SettingsBgColor">#0B0C10</Color>
-    <Color x:Key="SettingsSidebarColor">#0E0F14</Color>
-    <Color x:Key="SettingsCardColor">#13141B</Color>
+    <Color x:Key="SettingsBgColor">#0C0C0F</Color>
+    <Color x:Key="SettingsSidebarColor">#131318</Color>
+    <Color x:Key="SettingsCardColor">#1A1A21</Color>
 
     <Color x:Key="HairlineColor">#12FFFFFF</Color>
     <Color x:Key="DashedBorderColor">#2AFFFFFF</Color>
-    <Color x:Key="DashedHoverColor">#60A5FA</Color>
+    <Color x:Key="DashedHoverColor">#4F7CFF</Color>
 
-    <Color x:Key="TextPrimaryColor">#F2FFFFFF</Color>
+    <!-- Text Opacity Scale: 100% / 60% / 40% white -->
+    <Color x:Key="TextPrimaryColor">#FFFFFFFF</Color>
     <Color x:Key="TextSecondaryColor">#99FFFFFF</Color>
-    <Color x:Key="TextMutedColor">#6E6E7D</Color>
+    <Color x:Key="TextMutedColor">#66FFFFFF</Color>
 
-    <!-- Semantic Accents -->
+    <!-- Semantic Accents (one accent per state) -->
     <Color x:Key="AccentPrimaryColor">#4F7CFF</Color>
     <Color x:Key="AccentGreenColor">#22C55E</Color>
     <Color x:Key="AccentAmberColor">#F59E0B</Color>
     <Color x:Key="AccentRedColor">#EF4444</Color>
     <Color x:Key="AccentBlueColor">#4F7CFF</Color>
 
-    <Color x:Key="WorkingBgColor">#252A4A</Color>
-    <Color x:Key="WorkingFgColor">#93A3FF</Color>
-    <Color x:Key="DoneBgColor">#132E20</Color>
+    <Color x:Key="WorkingBgColor">#264F7CFF</Color>
+    <Color x:Key="WorkingFgColor">#4F7CFF</Color>
+    <Color x:Key="DoneBgColor">#2622C55E</Color>
     <Color x:Key="DoneFgColor">#4ADE80</Color>
-    <Color x:Key="DangerBgColor">#3A171C</Color>
+    <Color x:Key="DangerBgColor">#26EF4444</Color>
     <Color x:Key="DangerFgColor">#F87171</Color>
 
     <!-- Brushes -->
@@ -84,7 +85,8 @@
     <SolidColorBrush x:Key="DangerFgBrush" Color="{StaticResource DangerFgColor}" />
 
     <!-- Radii -->
+    <CornerRadius x:Key="PanelCornerRadius">28</CornerRadius>
     <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
-    <CornerRadius x:Key="PillCornerRadius">18</CornerRadius>
+    <CornerRadius x:Key="PillCornerRadius">16</CornerRadius>
 
 </ResourceDictionary>
