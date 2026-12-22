@@ -42,6 +42,6 @@ public sealed class PillLayoutMathTests
 
         var (w4, h4) = PillLayoutMath.ComputeDropToSendSize(4);
         Assert.Equal(620.0, w4);
-        Assert.Equal(244.0, h4);
+        Assert.Equal(252.0, h4);
     }
 }

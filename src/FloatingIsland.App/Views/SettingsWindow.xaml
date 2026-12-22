@@ -273,7 +273,7 @@
                                                   Shape="{Binding SelectedIslandShape}"
                                                   Width="280" Height="36" CornerRadius="18" EarRadius="8" />
 
-                            <Grid Width="280" Height="36" Margin="16,0">
+                            <Grid Height="36" Margin="16,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="24" />
                                     <ColumnDefinition Width="8" />

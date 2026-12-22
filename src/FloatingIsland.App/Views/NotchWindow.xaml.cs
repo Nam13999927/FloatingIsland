@@ -149,6 +149,7 @@ public partial class NotchWindow : Window
 
         SyncShellShape();
         UpdateActiveTabContent();
+        RebuildMultiPeerWrapPanel();
         ApplyVisualState(_viewModel.EvaluateState(), snap: true);
     }
 
@@ -412,6 +413,7 @@ public partial class NotchWindow : Window
             _pointerTracker.SuppressHoverUntilExit();
             _viewModel.IsPinnedOpen = false;
             _viewModel.IsPointerInsideNotch = false;
+            _viewModel.ResetCollapseDelay();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         });
     }
@@ -455,8 +457,86 @@ public partial class NotchWindow : Window
 
     private void OnPeersCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        RebuildMultiPeerWrapPanel();
         if (_viewModel.VisualState == NotchVisualState.DropToSend)
             ApplyVisualState(NotchVisualState.DropToSend, snap: false, forceTargetUpdate: true);
+    }
+
+    private void RebuildMultiPeerWrapPanel()
+    {
+        MultiPeerWrapPanel.Children.Clear();
+        if (_viewModel.LocalSendTab.Peers.Count < 2)
+            return;
+
+        MultiPeerWrapPanel.Children.Add(CreateDropTile("Khay file", "IconBookmark", "AccentPrimaryBrush", null, DropToTray_Drop));
+        foreach (var peer in _viewModel.LocalSendTab.Peers)
+        {
+            MultiPeerWrapPanel.Children.Add(CreateDropTile(peer.Alias, "IconSmartphone", "DoneFgBrush", peer, DropToPeer_Drop));
+        }
+    }
+
+    private Border CreateDropTile(string label, string iconResourceKey, string strokeResourceKey, object? tag, DragEventHandler dropHandler)
+    {
+        var border = new Border
+        {
+            Width = 140,
+            Height = 106,
+            Margin = new Thickness(4),
+            Background = (Brush)FindResource("CardBgBrush"),
+            BorderBrush = (Brush)FindResource("DashedBorderBrush"),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(12),
+            AllowDrop = true,
+            Tag = tag
+        };
+        border.Drop += dropHandler;
+        border.DragOver += DropTarget_DragOver;
+        border.DragEnter += DropTile_DragEnter;
+        border.DragLeave += DropTile_DragLeave;
+
+        var grid = new Grid();
+        var dashedRect = new System.Windows.Shapes.Rectangle
+        {
+            RadiusX = 12,
+            RadiusY = 12,
+            StrokeThickness = 1.5,
+            StrokeDashArray = new DoubleCollection { 4, 3 },
+            IsHitTestVisible = false
+        };
+        dashedRect.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding("BorderBrush") { Source = border });
+
+        var stack = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(8)
+        };
+        var icon = new System.Windows.Shapes.Path
+        {
+            Data = (Geometry)FindResource(iconResourceKey),
+            Style = (Style)FindResource("LucideIconPathStyle"),
+            Width = 24,
+            Height = 24,
+            Stroke = (Brush)FindResource(strokeResourceKey),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var text = new TextBlock
+        {
+            Text = label,
+            Style = (Style)FindResource("BaseTextStyle"),
+            FontSize = 12,
+            FontWeight = FontWeights.Medium,
+            Margin = new Thickness(0, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+
+        stack.Children.Add(icon);
+        stack.Children.Add(text);
+        grid.Children.Add(dashedRect);
+        grid.Children.Add(stack);
+        border.Child = grid;
+        return border;
     }
 
     public void ApplyWindowStateReading(WindowStateReading reading)
@@ -671,7 +751,7 @@ public partial class NotchWindow : Window
 
             case NotchVisualState.IncomingApproval:
                 w = 380.0;
-                h = (_viewModel.IncomingApproval.IsAwaitingDecision && _viewModel.IncomingApproval.IsTextOnly) ? 156.0 : 96.0;
+                h = (_viewModel.IncomingApproval.IsAwaitingDecision && _viewModel.IncomingApproval.IsTextOnly) ? 172.0 : 96.0;
                 topOffset = pillTop;
                 corner = 24.0;
                 ear = isPill ? 0.0 : 12.0;
@@ -822,14 +902,16 @@ public partial class NotchWindow : Window
     {
         if (e.Key == Key.Escape)
         {
-            if (_viewModel.VisualState == NotchVisualState.IncomingApproval)
-            {
-                _pointerTracker.SuppressHoverUntilExit();
-                _viewModel.IncomingApproval.DismissCommand.Execute(null);
-            }
+            bool wasIncoming = _viewModel.VisualState == NotchVisualState.IncomingApproval;
             _viewModel.IsPinnedOpen = false;
             _viewModel.IsPointerInsideNotch = false;
             _viewModel.IsDragOverDropZone = false;
+            if (wasIncoming)
+            {
+                _pointerTracker.SuppressHoverUntilExit();
+                _viewModel.ResetCollapseDelay();
+                _viewModel.IncomingApproval.DismissCommand.Execute(null);
+            }
             Keyboard.ClearFocus();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false);
             e.Handled = true;
@@ -946,13 +1028,17 @@ public partial class NotchWindow : Window
         }
         else
         {
+            _viewModel.IsPinnedOpen = false;
+            _viewModel.IsPointerInsideNotch = false;
+            _pointerTracker.SuppressHoverUntilExit();
             if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
             {
                 _viewModel.LocalSendTab.AddPathsToTray(files);
-                _viewModel.IsPinnedOpen = false;
-                _viewModel.IsPointerInsideNotch = false;
-                _pointerTracker.SuppressHoverUntilExit();
                 _viewModel.ShowTransientToast("Chưa có thiết bị LAN", "Đã giữ tệp ở Khay file", "Check", TimeSpan.FromMilliseconds(2500));
+            }
+            else if (e.Data.GetDataPresent(DataFormats.UnicodeText))
+            {
+                _viewModel.ShowTransientToast("Chưa có thiết bị LAN", "Không thể gửi văn bản lúc này", "Copy", TimeSpan.FromMilliseconds(2500));
             }
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         }

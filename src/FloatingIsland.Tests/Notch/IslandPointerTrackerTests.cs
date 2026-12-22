@@ -169,4 +169,17 @@ public sealed class IslandPointerTrackerTests
         Assert.False(tracker.Evaluate(new IslandPointerInput(100, 100, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(25)));
         Assert.True(tracker.Evaluate(new IslandPointerInput(350, 20, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(50)));
     }
+
+    [Fact]
+    public void Evaluate_AfterSuppressHoverUntilExit_SuppressesExpandedStateTooUntilCursorLeaves()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var expandedRect = new LogicalRect(40, 8, 620, 276);
+
+        tracker.SuppressHoverUntilExit();
+        Assert.False(tracker.Evaluate(new IslandPointerInput(350, 60, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false), t0));
+        Assert.False(tracker.Evaluate(new IslandPointerInput(10, 350, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false), t0.AddMilliseconds(25)));
+        Assert.True(tracker.Evaluate(new IslandPointerInput(350, 60, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false), t0.AddMilliseconds(50)));
+    }
 }

@@ -53,6 +53,6 @@ public static class PillLayoutMath
             return (width, 136.0);
         }
 
-        return (620.0, 244.0);
+        return (620.0, 252.0);
     }
 }

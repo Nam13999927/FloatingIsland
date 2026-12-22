@@ -68,6 +68,12 @@ public sealed partial class NotchViewModel : ObservableObject
         IncomingApproval = incomingApproval ?? new IncomingPopupViewModel();
         _showClockDateOnPill = _settings.ShowClockDateOnPill;
 
+        IncomingApproval.RequestClosePopup += () =>
+        {
+            IsPinnedOpen = false;
+            IsPointerInsideNotch = false;
+            _stateMachine.ResetCollapseDelay();
+        };
         IncomingApproval.StateChanged += () =>
         {
             EvaluateState();
@@ -76,6 +82,8 @@ public sealed partial class NotchViewModel : ObservableObject
         IncomingApproval.TextCopiedToastRequested += (title, sub) =>
             ShowTransientToast(title, sub, "Check", TimeSpan.FromMilliseconds(2500));
     }
+
+    public void ResetCollapseDelay() => _stateMachine.ResetCollapseDelay();
 
     public void SyncVisualSettings()
     {

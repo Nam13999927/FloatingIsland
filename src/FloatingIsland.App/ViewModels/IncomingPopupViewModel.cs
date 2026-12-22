@@ -212,8 +212,8 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         IsAwaitingDecision = false;
         IsTransferring = false;
         IsCompleted = false;
-        StateChanged?.Invoke();
         RequestClosePopup?.Invoke();
+        StateChanged?.Invoke();
     }
 
     private static bool TrySetClipboardText(string text)

@@ -144,11 +144,15 @@
                                 <Image Source="{Binding NowTab.AlbumArt}" Stretch="UniformToFill" />
                             </Grid>
                         </Border>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
-                            <TextBlock Text="{Binding NowTab.MediaTitle}" Style="{StaticResource BaseTextStyle}"
+                        <Grid Grid.Column="2" VerticalAlignment="Center" ClipToBounds="True">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding NowTab.MediaTitle}" Style="{StaticResource BaseTextStyle}"
                                        Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                       FontSize="13" MaxWidth="148" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding NowTab.MediaArtist}"
+                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding NowTab.MediaArtist}"
                                        Margin="6,0,0,0" MaxWidth="74" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
@@ -164,7 +168,7 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                        </StackPanel>
+                        </Grid>
                         <controls:SpectrumBars x:Name="OuterSpectrumBars"
                                                Grid.Column="4"
                                                Width="24" Height="14"
@@ -174,9 +178,9 @@
                     </Grid>
 
                     <!-- Mode: Transient Toast (200-340 x 36, 2.5s auto-return) -->
-                    <StackPanel x:Name="PillToastHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
+                    <Grid x:Name="PillToastHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ActiveOuterMode}" Value="{x:Static notch:OuterPillMode.TransientToast}">
@@ -184,8 +188,13 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </StackPanel.Style>
-                        <Border Width="20" Height="20" CornerRadius="10" Background="#22222A" Margin="0,0,8,0">
+                        </Grid.Style>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Background="#22222A" Margin="0,0,8,0">
                             <Grid>
                                 <Path Data="{StaticResource IconCopy}" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path.Style>
@@ -215,13 +224,29 @@
                                 </Path>
                             </Grid>
                         </Border>
-                        <TextBlock Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
+                        <TextBlock Grid.Column="1" Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                   FontSize="13" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding ToastSubtitle}" Style="{StaticResource BaseTextStyle}"
-                                   Foreground="{StaticResource TextSecondaryBrush}" FontWeight="Regular" FontSize="12"
-                                   Margin="7,0,0,0" MaxWidth="172" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </StackPanel>
+                                   FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding ToastSubtitle}"
+                                   Margin="7,0,0,0" MaxWidth="168" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                    <Setter Property="FontWeight" Value="Regular" />
+                                    <Setter Property="FontSize" Value="12" />
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ToastSubtitle}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ToastSubtitle}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
 
                     <!-- Mode: AI Working (168-220 x 36) -->
                     <StackPanel x:Name="PillAgentHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -332,7 +357,7 @@
                                 BorderThickness="1"
                                 Height="36"
                                 CornerRadius="18"
-                                Padding="4"
+                                Padding="3"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
@@ -546,58 +571,12 @@
                                 </Style.Triggers>
                             </Style>
                         </ScrollViewer.Style>
-                        <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Border Width="140" Height="106" Margin="4" Background="{StaticResource CardBgBrush}"
-                                    BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
-                                    AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver"
-                                    DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
-                                <Grid>
-                                    <Rectangle RadiusX="12" RadiusY="12"
-                                               Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
-                                               StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                        <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="24" Height="24" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
-                                        <TextBlock Text="Khay file" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="Medium"
-                                                   Margin="0,8,0,0" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                            <ItemsControl ItemsSource="{Binding LocalSendTab.Peers}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Width="140" Height="106" Margin="4" Background="{StaticResource CardBgBrush}"
-                                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
-                                                AllowDrop="True" Drop="DropToPeer_Drop" DragOver="DropTarget_DragOver"
-                                                DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave" Tag="{Binding}">
-                                            <Grid>
-                                                <Rectangle RadiusX="12" RadiusY="12"
-                                                           Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
-                                                           StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
-                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
-                                                    <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
-                                                          Width="24" Height="24" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}"
-                                                               FontSize="12" FontWeight="Medium" Margin="0,8,0,0"
-                                                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </WrapPanel>
+                        <WrapPanel x:Name="MultiPeerWrapPanel" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </ScrollViewer>
                 </Grid>
 
-                <!-- 5. Unified Incoming Approval View (380x96 file/progress/done, 380x156 text preview) -->
-                <Grid x:Name="IncomingApprovalView" Visibility="Collapsed" Margin="14"
+                <!-- 5. Unified Incoming Approval View (380x96 file/progress/done, 380x172 text preview) -->
+                <Grid x:Name="IncomingApprovalView" Visibility="Collapsed" Margin="14,10"
                       DataContext="{Binding IncomingApproval}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -632,7 +611,7 @@
                     </Grid>
 
                     <!-- Optional 3-line text preview -->
-                    <Border Grid.Row="1" Margin="0,8,0,0" Background="{StaticResource CardBgBrush}" CornerRadius="10" Padding="10,7">
+                    <Border Grid.Row="1" Margin="0,8,0,8" Background="{StaticResource CardBgBrush}" CornerRadius="10" Padding="10,7">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Visibility" Value="Collapsed" />

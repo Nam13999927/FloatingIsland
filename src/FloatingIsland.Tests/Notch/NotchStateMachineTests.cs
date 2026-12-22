@@ -210,4 +210,27 @@ public sealed class NotchStateMachineTests
         Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(snapshot with { IsGameModeManual = true }, t0));
         Assert.Equal(NotchVisualState.DropToSend, sm.Evaluate(snapshot with { IsWindowMovingOrResizing = false, IsDragOverDropZone = true }, t0));
     }
+
+    [Fact]
+    public void Evaluate_DismissingIncomingApproval_NeverTriggersExpandedCollapseDelay()
+    {
+        var sm = new NotchStateMachine(TimeSpan.FromMilliseconds(300));
+        var t0 = DateTimeOffset.UtcNow;
+
+        Assert.Equal(
+            NotchVisualState.IncomingApproval,
+            sm.Evaluate(CreateSnapshot(isPointerInsideNotch: true) with { HasIncomingApproval = true }, t0));
+
+        // Immediately after dismissal with pointer cleared, must drop straight to resting FullPill (not Expanded)
+        Assert.Equal(
+            NotchVisualState.FullPill,
+            sm.Evaluate(CreateSnapshot(isPointerInsideNotch: false) with { HasIncomingApproval = false }, t0.AddMilliseconds(10)));
+
+        // Even if ResetCollapseDelay is called after an accidental Expanded transition
+        sm.Evaluate(CreateSnapshot(isPointerInsideNotch: true), t0.AddMilliseconds(20));
+        sm.ResetCollapseDelay();
+        Assert.Equal(
+            NotchVisualState.FullPill,
+            sm.Evaluate(CreateSnapshot(isPointerInsideNotch: false), t0.AddMilliseconds(30)));
+    }
 }

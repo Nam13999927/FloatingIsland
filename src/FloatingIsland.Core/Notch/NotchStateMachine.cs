@@ -9,6 +9,11 @@ public sealed class NotchStateMachine
 
     public NotchVisualState CurrentState { get; private set; } = NotchVisualState.FullPill;
 
+    public void ResetCollapseDelay()
+    {
+        _lastExpandedActivityAt = DateTimeOffset.MinValue;
+    }
+
     public NotchStateMachine(TimeSpan? collapseDelay = null)
     {
         _collapseDelay = collapseDelay ?? TimeSpan.FromMilliseconds(300);

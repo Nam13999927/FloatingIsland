@@ -100,7 +100,14 @@ public sealed class IslandPointerTracker
             double bottom = union.Bottom + 14.0;
             // Top edge locked to Y = 0 so ceiling hover (including Pill mode TopOffset > 0) never drops out
             var keepOpenRect = new LogicalRect(left, 0.0, Math.Max(0, right - left), Math.Max(0, bottom));
-            return keepOpenRect.Contains(x, y);
+            bool inside = keepOpenRect.Contains(x, y);
+            if (_suppressHoverUntilExit)
+            {
+                if (!inside)
+                    _suppressHoverUntilExit = false;
+                return false;
+            }
+            return inside;
         }
 
         if (input.CurrentState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip)
