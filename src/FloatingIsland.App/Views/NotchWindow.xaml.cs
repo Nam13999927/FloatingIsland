@@ -31,6 +31,7 @@ public partial class NotchWindow : Window
     private readonly DispatcherTimer _clockTimer;
 
     private readonly NowTabView _nowTabView;
+    private readonly FileTrayTabView _fileTrayTabView;
     private readonly LocalSendTabView _localSendTabView;
     private readonly FrameworkElement _clipboardTabView;
     private readonly FrameworkElement _notesTabView;
@@ -66,13 +67,18 @@ public partial class NotchWindow : Window
         InitializeComponent();
 
         _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
+        _fileTrayTabView = new FileTrayTabView { DataContext = _viewModel.LocalSendTab };
+        _fileTrayTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
+        _fileTrayTabView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
         _localSendTabView = new LocalSendTabView { DataContext = _viewModel.LocalSendTab };
         _localSendTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
+        _localSendTabView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
 
         if (_viewModel.ClipboardTab is not null)
         {
             var clipView = new ClipboardTabView { DataContext = _viewModel.ClipboardTab };
             clipView.InternalDragStateChanged += active => IsInternalDragActive = active;
+            clipView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
             _clipboardTabView = clipView;
         }
         else
@@ -102,6 +108,7 @@ public partial class NotchWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ToastStateChanged += OnToastStateChanged;
         _viewModel.NowTab.PropertyChanged += OnNowTabPropertyChanged;
+        _viewModel.NowTab.LayoutHeightHintChanged += OnNowTabLayoutHeightHintChanged;
 
         RegisterSpringChannels();
 
@@ -252,6 +259,7 @@ public partial class NotchWindow : Window
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
         SyncShellShape();
         _viewModel.NowTab.UpdateClock();
+        _viewModel.NowTab.RefreshVisualPreferences();
         PositionFixedCanvasOnMonitor();
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
     }
@@ -309,6 +317,15 @@ public partial class NotchWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true));
+    }
+
+    private void OnNowTabLayoutHeightHintChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_viewModel.VisualState == NotchVisualState.Expanded && _viewModel.ActiveTab == NotchTabKind.Now)
+                ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
+        });
     }
 
     private void OnNowTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -734,7 +751,7 @@ public partial class NotchWindow : Window
         {
             NotchTabKind.Now => _nowTabView,
             NotchTabKind.Clipboard => _clipboardTabView,
-            NotchTabKind.FileTray => _localSendTabView, // Replaced by FileTrayTabView in Task 7
+            NotchTabKind.FileTray => _fileTrayTabView,
             NotchTabKind.Notes => _notesTabView,
             NotchTabKind.LocalSend => _localSendTabView,
             NotchTabKind.Screenshot => _screenshotPreview,
@@ -749,6 +766,7 @@ public partial class NotchWindow : Window
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.ToastStateChanged -= OnToastStateChanged;
         _viewModel.NowTab.PropertyChanged -= OnNowTabPropertyChanged;
+        _viewModel.NowTab.LayoutHeightHintChanged -= OnNowTabLayoutHeightHintChanged;
         _hwndSource?.RemoveHook(WndProc);
         _clipboardMonitor?.Dispose();
         _pointerTimer.Stop();

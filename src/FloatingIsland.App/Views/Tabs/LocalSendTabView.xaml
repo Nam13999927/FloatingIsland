@@ -1,175 +1,140 @@
 <UserControl x:Class="FloatingIsland.App.Views.Tabs.LocalSendTabView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="14,4,14,14">
+    <Grid Margin="4,2,4,12">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Server Status + Refresh -->
+        <!-- Row 0: Server Status + Refresh -->
         <Grid Grid.Row="0" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#17171C" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10,6">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource AccentGreenBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasServerWarning}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource AccentAmberBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding ServerBannerText}" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Border>
-            <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource IconCircleButtonStyle}"
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="{StaticResource DoneFgBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasServerWarning}" Value="True">
+                                    <Setter Property="Fill" Value="{StaticResource AccentAmberBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Text="{Binding ServerBannerText}" Style="{StaticResource CaptionTextStyle}"
+                           Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}"
                     Command="{Binding RefreshDiscoveryCommand}" ToolTip="Quét lại thiết bị LAN">
-                <Path Data="{StaticResource IconRefresh}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource IconRefresh}" Style="{StaticResource LucideIconPathStyle}" Width="11" Height="11"
+                          Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                    <TextBlock Text="Quét lại" VerticalAlignment="Center" />
+                </StackPanel>
             </Button>
         </Grid>
 
-        <!-- Main split: Peers & Quick Text (Left) | File Tray (Right) -->
-        <Grid Grid.Row="1">
+        <!-- Row 1: Quick Text / Choose File Bar -->
+        <Grid Grid.Row="1" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.35*" />
-                <ColumnDefinition Width="10" />
-                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-
-            <!-- LAN Devices -->
-            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <TextBlock Text="Thiết bị LocalSend v2 trên LAN" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
-                            <ItemsControl ItemsSource="{Binding Peers}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="#202027" CornerRadius="10" Padding="8,6" Margin="0,0,0,6">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource SubtitleTextStyle}" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding IpAddress}" Style="{StaticResource CaptionTextStyle}" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Style="{StaticResource IconCircleButtonStyle}" Width="24" Height="24" ToolTip="Gửi tệp"
-                                                            Command="{Binding DataContext.SendFilesToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            CommandParameter="{Binding}">
-                                                        <Path Data="{StaticResource IconFile}" Style="{StaticResource LucideIconPathStyle}" Width="11" Height="11" />
-                                                    </Button>
-                                                    <Button Style="{StaticResource IconCircleButtonStyle}" Width="24" Height="24" Margin="4,0,0,0" ToolTip="Gửi thư mục"
-                                                            Command="{Binding DataContext.SendFolderToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            CommandParameter="{Binding}">
-                                                        <Path Data="{StaticResource IconFolder}" Style="{StaticResource LucideIconPathStyle}" Width="11" Height="11" />
-                                                    </Button>
-                                                    <Button Style="{StaticResource IconCircleButtonStyle}" Width="24" Height="24" Margin="4,0,0,0" ToolTip="Gửi chữ / khay tạm"
-                                                            Command="{Binding DataContext.SendTextToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            CommandParameter="{Binding}">
-                                                        <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}" Width="11" Height="11" Stroke="{StaticResource AccentBlueBrush}" />
-                                                    </Button>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="Mở app LocalSend trên iPhone cùng Wi-Fi để thấy thiết bị."
-                                       TextWrapping="Wrap">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Peers.Count}" Value="0">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                    </ScrollViewer>
-
-                    <!-- Quick text box -->
-                    <TextBox Grid.Row="1" Margin="0,6,0,0"
-                             Text="{Binding TextToSend, UpdateSourceTrigger=PropertyChanged}"
-                             Background="#111115" Foreground="{StaticResource TextPrimaryBrush}"
-                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1"
-                             Padding="8,5" FontSize="11.5"
-                             ToolTip="Nhập văn bản rồi bấm nút Gửi xanh cạnh iPhone" />
-                </Grid>
-            </Border>
-
-            <!-- File Tray -->
-            <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="10"
-                    AllowDrop="True" Drop="FileTray_Drop" DragOver="FileTray_DragOver">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <Grid Grid.Row="0" Margin="0,0,0,6">
-                        <TextBlock Text="File Tray (giữ tạm)" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
-                        <Button HorizontalAlignment="Right" Style="{StaticResource IconCircleButtonStyle}" Width="22" Height="22"
-                                Command="{Binding ClearTrayCommand}" ToolTip="Xóa khay">
-                            <Path Data="{StaticResource IconTrash}" Style="{StaticResource LucideIconPathStyle}" Width="10" Height="10" />
-                        </Button>
-                    </Grid>
-
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding TrayItems}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#202027" CornerRadius="8" Padding="6,4" Margin="0,0,0,4"
-                                            PreviewMouseLeftButtonDown="TrayItem_PreviewMouseLeftButtonDown"
-                                            MouseMove="TrayItem_MouseMove" Cursor="Hand"
-                                            ToolTip="Kéo ra ngoài để thả vào app khác">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Style="{StaticResource CaptionTextStyle}"
-                                                       Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <Button Grid.Column="1" Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                                    Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}">
-                                                <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="9" Height="9" />
-                                            </Button>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-
-                    <TextBlock Grid.Row="2" Text="Kéo tệp vào đây để ghim hoặc kéo ra app khác"
-                               Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                </Grid>
-            </Border>
+            <TextBox Grid.Column="0" Text="{Binding TextToSend, UpdateSourceTrigger=PropertyChanged}"
+                     Style="{StaticResource DarkTextBoxStyle}" Padding="10,6" FontSize="11.5"
+                     ToolTip="Nhập hoặc dán chữ để gửi qua LocalSend" />
+            <Button Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource PillActionButtonStyle}"
+                    Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent" Foreground="#FFFFFF"
+                    Padding="12,6" Content="Gửi chữ" Command="{Binding SendQuickTextCommand}" />
+            <Button Grid.Column="2" Margin="6,0,0,0" Style="{StaticResource PillActionButtonStyle}"
+                    Padding="12,6" Content="Chọn tệp" Command="{Binding BrowseAndSendFilesCommand}" />
         </Grid>
 
-        <!-- Active Transfer Footer -->
-        <Border Grid.Row="2" Margin="0,8,0,0" Background="#17171C" CornerRadius="10" Padding="10,6">
+        <!-- Row 2: Selectable LAN Devices -->
+        <Border Grid.Row="2" Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="10,8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="Thiết bị cùng mạng LAN" Style="{StaticResource CaptionTextStyle}"
+                           Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" Margin="2,0,0,6" />
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Peers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="PeerRow" Background="Transparent" CornerRadius="10" Padding="8,7" Margin="0,0,0,4"
+                                        Cursor="Hand" MouseLeftButtonUp="PeerRow_Click" Tag="{Binding}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Background="{StaticResource CardHoverBgBrush}" Margin="0,0,10,0">
+                                            <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
+                                                  Width="14" Height="14" Stroke="{StaticResource DoneFgBrush}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Alias}" Style="{StaticResource SubtitleTextStyle}"
+                                                       Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding IpAddress, StringFormat={}{0} · Online}"
+                                                       Style="{StaticResource CaptionTextStyle}" FontSize="10" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource SubtleActionPillStyle}" Padding="8,4" Content="Khay"
+                                                    ToolTip="Gửi cả File Tray"
+                                                    Command="{Binding DataContext.SendTrayToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource SubtleActionPillStyle}" Padding="8,4" Margin="2,0,0,0" Content="Thư mục"
+                                                    Command="{Binding DataContext.SendFolderToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource PillActionButtonStyle}" Padding="10,4" Margin="4,0,0,0" Content="Gửi tệp"
+                                                    Command="{Binding DataContext.SendFilesToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="PeerRow" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="PeerRow" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <TextBlock Grid.Row="1" Text="Mở app LocalSend trên iPhone cùng Wi-Fi để thấy thiết bị."
+                           TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasPeers}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <!-- Row 3: Active Transfer Footer -->
+        <Border Grid.Row="3" Margin="0,8,0,0" Background="{StaticResource CardBgBrush}" CornerRadius="10" Padding="10,7">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Visible" />
@@ -186,11 +151,13 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                    <TextBlock Text="{Binding ActiveTransferLabel}" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextPrimaryBrush}" />
-                    <ProgressBar Height="3" Margin="0,4,0,0" Minimum="0" Maximum="100" Value="{Binding ActiveProgressPercent, Mode=OneWay}"
-                                 Background="#26FFFFFF" Foreground="{StaticResource AccentBlueBrush}" BorderThickness="0" />
+                    <TextBlock Text="{Binding ActiveTransferLabel}" Style="{StaticResource CaptionTextStyle}"
+                               Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                    <ProgressBar Height="3" Margin="0,5,0,0" Minimum="0" Maximum="100"
+                                 Value="{Binding ActiveProgressPercent, Mode=OneWay}"
+                                 Background="#26FFFFFF" Foreground="{StaticResource AccentPrimaryBrush}" BorderThickness="0" />
                 </StackPanel>
-                <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource PillActionButtonStyle}" Padding="8,3"
+                <Button Grid.Column="1" Margin="10,0,0,0" Style="{StaticResource SubtleActionPillStyle}"
                         Content="Hủy" Command="{Binding CancelActiveTransferCommand}">
                     <Button.Visibility>
                         <Binding Path="IsSending">

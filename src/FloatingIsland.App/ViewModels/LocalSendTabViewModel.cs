@@ -20,11 +20,19 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
     [ObservableProperty] private bool _isSending;
     [ObservableProperty] private double _activeProgressPercent;
     [ObservableProperty] private string _activeTransferLabel = string.Empty;
+    [ObservableProperty] private LocalSendPeer? _selectedPeer;
+    [ObservableProperty] private bool _hasPeers;
+    [ObservableProperty] private int _trayItemCount;
+    [ObservableProperty] private bool _hasTrayItems;
+    [ObservableProperty] private string _traySummaryText = "0 tệp";
 
     private CancellationTokenSource? _activeSendCts;
 
     public ObservableCollection<LocalSendPeer> Peers { get; } = new();
     public ObservableCollection<FileTrayItem> TrayItems { get; } = new();
+
+    public event Action<Action<LocalSendPeer>>? PeerPickerRequested;
+    public event Action<string, string>? TransferCompletedToast;
 
     public LocalSendTabViewModel(
         PeerRegistry peerRegistry,
@@ -60,9 +68,24 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
     {
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
+            var prevFingerprint = SelectedPeer?.Fingerprint;
             Peers.Clear();
             foreach (var p in _peerRegistry.GetPeers())
                 Peers.Add(p);
+
+            HasPeers = Peers.Count > 0;
+            if (Peers.Count == 1)
+            {
+                SelectedPeer = Peers[0];
+            }
+            else if (prevFingerprint is not null)
+            {
+                SelectedPeer = Peers.FirstOrDefault(p => string.Equals(p.Fingerprint, prevFingerprint, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                SelectedPeer = null;
+            }
         });
     }
 
@@ -73,11 +96,86 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
             TrayItems.Clear();
             foreach (var item in _fileTrayStore.Items)
                 TrayItems.Add(item);
+
+            TrayItemCount = TrayItems.Count;
+            HasTrayItems = TrayItemCount > 0;
+            TraySummaryText = TrayItemCount == 1 ? "1 tệp" : $"{TrayItemCount} tệp";
+        });
+    }
+
+    private void ResolvePeerAndRun(Action<LocalSendPeer> action)
+    {
+        if (SelectedPeer is not null)
+        {
+            action(SelectedPeer);
+            return;
+        }
+
+        if (Peers.Count == 1)
+        {
+            SelectedPeer = Peers[0];
+            action(Peers[0]);
+            return;
+        }
+
+        if (Peers.Count == 0)
+        {
+            ActiveTransferLabel = "Chưa thấy thiết bị LocalSend trên LAN.";
+            return;
+        }
+
+        PeerPickerRequested?.Invoke(picked =>
+        {
+            SelectedPeer = picked;
+            action(picked);
         });
     }
 
     [RelayCommand]
+    private void SelectPeer(LocalSendPeer? peer) => SelectedPeer = peer;
+
+    [RelayCommand]
     private Task RefreshDiscoveryAsync() => _discoveryService.AnnounceAsync();
+
+    [RelayCommand]
+    private void AddFilesViaDialog()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Multiselect = true,
+            Title = "Thêm tệp vào File Tray"
+        };
+        if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0)
+            AddPathsToTray(dlg.FileNames);
+    }
+
+    [RelayCommand]
+    private void SendQuickText()
+    {
+        if (string.IsNullOrWhiteSpace(TextToSend))
+        {
+            SendAllTray();
+            return;
+        }
+        ResolvePeerAndRun(peer => _ = SendTextToPeerAsync(peer));
+    }
+
+    [RelayCommand]
+    private void BrowseAndSendFiles()
+    {
+        ResolvePeerAndRun(peer => _ = SendFilesToPeerAsync(peer));
+    }
+
+    [RelayCommand]
+    private void SendAllTray()
+    {
+        if (TrayItems.Count == 0)
+        {
+            ActiveTransferLabel = "File Tray đang trống.";
+            return;
+        }
+        ResolvePeerAndRun(peer => _ = SendTrayToPeerAsync(peer));
+    }
 
     [RelayCommand]
     private async Task SendFilesToPeerAsync(LocalSendPeer? peer)
@@ -92,9 +190,7 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
         };
 
         if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0)
-        {
             await SendPathsInternalAsync(peer, dlg.FileNames);
-        }
     }
 
     [RelayCommand]
@@ -109,9 +205,7 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
         };
 
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
-        {
             await SendPathsInternalAsync(peer, new[] { dlg.FolderName });
-        }
     }
 
     [RelayCommand]
@@ -136,6 +230,7 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
 
         var result = await _client.SendTextAsync(peer, text, null, _activeSendCts.Token);
         IsSending = false;
+        ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
         ActiveTransferLabel = result.Status switch
         {
             TransferStatus.Completed => $"Đã gửi văn bản tới {peer.Alias}",
@@ -144,7 +239,10 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
             _ => $"Lỗi gửi: {result.ErrorMessage}"
         };
         if (result.Status == TransferStatus.Completed)
+        {
             TextToSend = string.Empty;
+            TransferCompletedToast?.Invoke("Đã gửi", $"Văn bản → {peer.Alias}");
+        }
     }
 
     [RelayCommand]
@@ -172,6 +270,59 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
 
     public void AddPathsToTray(IEnumerable<string> paths) => _fileTrayStore.AddPaths(paths);
 
+    public async Task<string> QuickSendTextAsync(string text, LocalSendPeer? targetPeer = null)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return "Không có nội dung để gửi.";
+
+        var peer = targetPeer ?? SelectedPeer ?? (Peers.Count == 1 ? Peers[0] : null);
+        if (peer is null)
+        {
+            return Peers.Count == 0
+                ? "Chưa thấy thiết bị LocalSend trên LAN."
+                : "Chọn thiết bị nhận từ danh sách.";
+        }
+
+        _activeSendCts?.Cancel();
+        _activeSendCts = new CancellationTokenSource();
+        IsSending = true;
+        ActiveTransferLabel = $"Đang gửi văn bản tới {peer.Alias}...";
+        ActiveProgressPercent = 25;
+
+        var result = await _client.SendTextAsync(peer, text, null, _activeSendCts.Token);
+        IsSending = false;
+        ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
+
+        var msg = result.Status switch
+        {
+            TransferStatus.Completed => $"Đã gửi tới {peer.Alias}",
+            TransferStatus.Rejected => $"{peer.Alias} đã từ chối",
+            TransferStatus.Cancelled => "Đã hủy gửi",
+            _ => $"Lỗi gửi: {result.ErrorMessage}"
+        };
+        ActiveTransferLabel = msg;
+        if (result.Status == TransferStatus.Completed)
+            TransferCompletedToast?.Invoke("Đã gửi", $"Văn bản → {peer.Alias}");
+        return msg;
+    }
+
+    public async Task<string> QuickSendFilesAsync(IReadOnlyList<string> paths, LocalSendPeer? targetPeer = null)
+    {
+        if (paths is null || paths.Count == 0)
+            return "Không có tệp để gửi.";
+
+        var peer = targetPeer ?? SelectedPeer ?? (Peers.Count == 1 ? Peers[0] : null);
+        if (peer is null)
+        {
+            return Peers.Count == 0
+                ? "Chưa thấy thiết bị LocalSend trên LAN."
+                : "Chọn thiết bị nhận từ danh sách.";
+        }
+
+        await SendPathsInternalAsync(peer, paths);
+        return ActiveTransferLabel;
+    }
+
     public async Task SendPathsInternalAsync(LocalSendPeer peer, IReadOnlyList<string> paths)
     {
         _activeSendCts?.Cancel();
@@ -197,9 +348,18 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
         var result = await _client.SendFilesAsync(peer, paths, progress, _activeSendCts.Token);
         IsSending = false;
         ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
-        if (result.Status == TransferStatus.Rejected)
+        if (result.Status == TransferStatus.Completed)
+        {
+            string label = paths.Count == 1 ? System.IO.Path.GetFileName(paths[0]) : $"{paths.Count} tệp";
+            TransferCompletedToast?.Invoke("Đã gửi", $"{label} → {peer.Alias}");
+        }
+        else if (result.Status == TransferStatus.Rejected)
+        {
             ActiveTransferLabel = $"{peer.Alias} đã từ chối nhận tệp";
+        }
         else if (result.Status == TransferStatus.Failed)
+        {
             ActiveTransferLabel = $"Lỗi gửi: {result.ErrorMessage}";
+        }
     }
 }

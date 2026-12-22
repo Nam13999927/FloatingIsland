@@ -1,0 +1,144 @@
+<UserControl x:Class="FloatingIsland.App.Views.Tabs.FileTrayTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AllowDrop="True"
+             DragOver="Root_DragOver"
+             Drop="Root_Drop">
+    <Grid Margin="4,2,4,12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="132" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Sidebar -->
+        <Border Grid.Column="0" Style="{StaticResource SidebarPanelStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="File Tray" Style="{StaticResource CaptionTextStyle}"
+                           Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" Margin="4,2,0,4" />
+                <TextBlock Grid.Row="1" Text="{Binding TraySummaryText}" Style="{StaticResource TitleTextStyle}"
+                           FontSize="15" Margin="4,0,0,12" />
+
+                <StackPanel Grid.Row="2">
+                    <Button Style="{StaticResource PillActionButtonStyle}"
+                            Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
+                            Foreground="#FFFFFF" Padding="10,6" Margin="0,0,0,6"
+                            Content="Gửi tất cả" Command="{Binding SendAllTrayCommand}" />
+                    <Button Style="{StaticResource SubtleActionPillStyle}" HorizontalAlignment="Center"
+                            Content="Xóa khay" Command="{Binding ClearTrayCommand}" />
+                </StackPanel>
+
+                <TextBlock Grid.Row="3" Text="Không nhân bản tệp gốc" Style="{StaticResource CaptionTextStyle}"
+                           FontSize="9.5" TextWrapping="Wrap" Margin="4,0,2,2" />
+            </Grid>
+        </Border>
+
+        <!-- Right Pane: Draggable File Tiles + Dashed Add Slot -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="2,0,2,8">
+                <TextBlock Text="Kéo tệp ra ngoài để thả vào app khác" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ActiveTransferLabel}" Style="{StaticResource CaptionTextStyle}"
+                           Foreground="{StaticResource DoneFgBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           MaxWidth="180" TextTrimming="CharacterEllipsis" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <WrapPanel>
+                    <ItemsControl ItemsSource="{Binding TrayItems}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Tile" Width="118" Height="84" Margin="0,0,8,8"
+                                        Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="10,8"
+                                        Cursor="Hand"
+                                        PreviewMouseLeftButtonDown="TrayTile_PreviewMouseLeftButtonDown"
+                                        MouseMove="TrayTile_MouseMove"
+                                        ToolTip="{Binding FullPath}">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <Grid Grid.Row="0">
+                                            <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource CardHoverBgBrush}">
+                                                <Path Data="{StaticResource IconFile}" Style="{StaticResource LucideIconPathStyle}"
+                                                      Width="13" Height="13" Stroke="{StaticResource AccentPrimaryBrush}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                    Style="{StaticResource NavIconButtonStyle}" Width="18" Height="18" Opacity="0"
+                                                    Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" ToolTip="Gỡ khỏi khay">
+                                                <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="9" Height="9" />
+                                            </Button>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="1" Text="{Binding DisplayName}" Style="{StaticResource CaptionTextStyle}"
+                                                   Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
+                                                   VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Tile" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="RemoveBtn" Property="Opacity" Value="1" />
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Dashed Add / Drop Slot -->
+                    <Button x:Name="AddSlotButton" Width="118" Height="84" Margin="0,0,8,8"
+                            Command="{Binding AddFilesViaDialogCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Grid>
+                                    <Rectangle RadiusX="12" RadiusY="12"
+                                               Fill="{StaticResource CardBgBrush}"
+                                               Stroke="{StaticResource DashedBorderBrush}"
+                                               StrokeThickness="1.3"
+                                               StrokeDashArray="4 3"
+                                               x:Name="DashRect" />
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6">
+                                        <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}"
+                                              Width="14" Height="14" Stroke="{StaticResource TextSecondaryBrush}"
+                                              HorizontalAlignment="Center" />
+                                        <TextBlock Text="Thêm tệp" Style="{StaticResource CaptionTextStyle}"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"
+                                                   Margin="0,5,0,0" HorizontalAlignment="Center" />
+                                        <TextBlock Text="hoặc thả vào đây" Style="{StaticResource CaptionTextStyle}"
+                                                   FontSize="9.5" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="DashRect" Property="Stroke" Value="{StaticResource DashedHoverBrush}" />
+                                        <Setter TargetName="DashRect" Property="Fill" Value="{StaticResource CardHoverBgBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </WrapPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>
