@@ -248,11 +248,13 @@ public sealed class UpdateSystemTests : IDisposable
         Assert.False(timer.Tick(t0.AddSeconds(2), isPaused: false));
         Assert.Equal(TimeSpan.FromSeconds(4), timer.Remaining);
 
-        // Hover for 10s -> still 4s remaining (paused!)
+        // Hover starts at t=2 (freezes at 4s) and stays hovered for 10s -> still 4s remaining!
+        Assert.False(timer.Tick(t0.AddSeconds(2), isPaused: true));
         Assert.False(timer.Tick(t0.AddSeconds(12), isPaused: true));
         Assert.Equal(TimeSpan.FromSeconds(4), timer.Remaining);
 
-        // Leave hover and advance 3s -> 1s remaining (NOT reset to 6s!)
+        // Leave hover at t=12 and advance 3s -> 1s remaining (NOT reset to 6s!)
+        Assert.False(timer.Tick(t0.AddSeconds(12), isPaused: false));
         Assert.False(timer.Tick(t0.AddSeconds(15), isPaused: false));
         Assert.Equal(TimeSpan.FromSeconds(1), timer.Remaining);
 
@@ -305,6 +307,74 @@ public sealed class UpdateSystemTests : IDisposable
     {
         Assert.True(InstallTypeDetector.MatchesInnoInstallLocation(@"C:\Users\Test\AppData\Local\Programs\FloatingIsland\", @"C:\Users\Test\AppData\Local\Programs\FloatingIsland"));
         Assert.False(InstallTypeDetector.MatchesInnoInstallLocation(@"C:\Other\Dir", @"C:\Users\Test\AppData\Local\Programs\FloatingIsland"));
+        Assert.Equal(@"D:\", InstallTypeDetector.NormalizeDir(@"D:\"));
+        Assert.True(InstallTypeDetector.IsProtectedProgramFilesPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FloatingIsland")));
+        Assert.False(InstallTypeDetector.IsProtectedProgramFilesPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "FloatingIsland")));
+    }
+
+    [Fact]
+    public void UpdateBackupCleanupService_RejectsUnsafeFolderNamesAndMismatchedSessionId()
+    {
+        Assert.True(UpdateBackupCleanupService.IsSafeBackupPath(@"C:\Temp\FloatingIsland_backup_v1.9.9_abc123", "abc123"));
+        Assert.False(UpdateBackupCleanupService.IsSafeBackupPath(@"C:\", "abc123"));
+        Assert.False(UpdateBackupCleanupService.IsSafeBackupPath(@"C:\Temp\my_backup_v1_folder", "abc123"));
+        Assert.False(UpdateBackupCleanupService.IsSafeBackupPath(@"C:\Temp\FloatingIsland_backup_v1.9.9_other", "abc123"));
+    }
+
+    [Fact]
+    public void UpdateSupervisorLauncher_Quote_HandlesTrailingBackslashesAndEmbeddedQuotes()
+    {
+        Assert.Equal("\"\"", UpdateSupervisorLauncher.Quote(string.Empty));
+        Assert.Equal("\"D:\\\\\"", UpdateSupervisorLauncher.Quote(@"D:\"));
+        Assert.Equal("\"C:\\My App\\\\\"", UpdateSupervisorLauncher.Quote(@"C:\My App\"));
+        Assert.Equal("\"a\\\\\\\"b\"", UpdateSupervisorLauncher.Quote("a\\\"b"));
+    }
+
+    [Fact]
+    public async Task GitHubUpdateService_Rejects404OrOversizedChecksums()
+    {
+        var release = new UpdateReleaseInfo(
+            "2.0.0", new SemVer(2, 0, 0), "v2.0.0", "https://github.com/test",
+            "", "FloatingIsland-v2.0.0-Setup.exe", "https://github.com/a/Setup.exe",
+            null, null, "https://github.com/a/SHA256SUMS.txt");
+
+        using (var svc404 = new GitHubUpdateService(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)), allowCustomDownloadHostForTests: true))
+        {
+            var r = await svc404.DownloadAndVerifyAsync(release, UpdateInstallKind.InnoPerUser, Path.Combine(_tempRoot, "cs404"));
+            Assert.False(r.Success);
+            Assert.Contains("404", r.ErrorMessage);
+        }
+
+        using (var svcBig = new GitHubUpdateService(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(new string('x', 70_000))
+        }), allowCustomDownloadHostForTests: true))
+        {
+            var r = await svcBig.DownloadAndVerifyAsync(release, UpdateInstallKind.InnoPerUser, Path.Combine(_tempRoot, "csbig"));
+            Assert.False(r.Success);
+            Assert.Contains("64 KB", r.ErrorMessage);
+        }
+    }
+
+    [Fact]
+    public void ToastCountdownTimer_UnpausedToPausedTransition_DeductsElapsedSliceBeforeFreezing()
+    {
+        var timer = new ToastCountdownTimer();
+        var t0 = DateTimeOffset.UtcNow;
+        timer.Start(TimeSpan.FromSeconds(6), t0);
+
+        // Immediately hover after 2s without an intermediate unpaused tick
+        Assert.False(timer.Tick(t0.AddSeconds(2), isPaused: true));
+        Assert.Equal(TimeSpan.FromSeconds(4), timer.Remaining);
+
+        // Stay hovered for 10s -> frozen at 4s
+        Assert.False(timer.Tick(t0.AddSeconds(12), isPaused: true));
+        Assert.Equal(TimeSpan.FromSeconds(4), timer.Remaining);
+
+        // Resume and tick 4s -> expires
+        Assert.False(timer.Tick(t0.AddSeconds(13), isPaused: false));
+        Assert.Equal(TimeSpan.FromSeconds(4), timer.Remaining);
+        Assert.True(timer.Tick(t0.AddSeconds(17), isPaused: false));
     }
 
     private static HttpResponseMessage OkJson(string json) =>

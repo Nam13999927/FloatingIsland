@@ -315,6 +315,8 @@ public partial class App : Application
         {
             if (_settingsWindow is { IsVisible: true })
             {
+                if (_settingsWindow.WindowState == WindowState.Minimized)
+                    _settingsWindow.WindowState = WindowState.Normal;
                 if (targetSection.HasValue && _settingsVm is not null)
                     _settingsVm.ActiveSection = targetSection.Value;
                 _settingsWindow.Activate();

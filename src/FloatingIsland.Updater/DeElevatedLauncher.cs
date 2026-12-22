@@ -17,6 +17,7 @@ internal static class DeElevatedLauncher
     private const int SecurityImpersonation = 2;
     private const int TokenPrimary = 1;
     private const uint LOGON_WITH_PROFILE = 0x00000001;
+    private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO
@@ -83,6 +84,12 @@ internal static class DeElevatedLauncher
         ref STARTUPINFO lpStartupInfo,
         out PROCESS_INFORMATION lpProcessInformation);
 
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool CreateEnvironmentBlock(out IntPtr lpEnvironment, IntPtr hToken, bool bInherit);
+
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool DestroyEnvironmentBlock(IntPtr lpEnvironment);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
@@ -146,6 +153,7 @@ internal static class DeElevatedLauncher
         IntPtr shellProc = IntPtr.Zero;
         IntPtr shellToken = IntPtr.Zero;
         IntPtr primaryToken = IntPtr.Zero;
+        IntPtr envBlock = IntPtr.Zero;
 
         try
         {
@@ -186,6 +194,17 @@ internal static class DeElevatedLauncher
                 }
             }
 
+            uint creationFlags = 0;
+            if (CreateEnvironmentBlock(out envBlock, primaryToken, false))
+            {
+                creationFlags |= CREATE_UNICODE_ENVIRONMENT;
+            }
+            else
+            {
+                envBlock = IntPtr.Zero;
+                log($"De-elevate: CreateEnvironmentBlock failed err={Marshal.GetLastWin32Error()}; continuing with null environment.");
+            }
+
             var si = new STARTUPINFO
             {
                 cb = Marshal.SizeOf<STARTUPINFO>(),
@@ -197,8 +216,8 @@ internal static class DeElevatedLauncher
                 LOGON_WITH_PROFILE,
                 exePath,
                 cmdLine,
-                0,
-                IntPtr.Zero,
+                creationFlags,
+                envBlock,
                 workingDir,
                 ref si,
                 out var pi);
@@ -221,6 +240,7 @@ internal static class DeElevatedLauncher
         }
         finally
         {
+            if (envBlock != IntPtr.Zero) DestroyEnvironmentBlock(envBlock);
             if (primaryToken != IntPtr.Zero) CloseHandle(primaryToken);
             if (shellToken != IntPtr.Zero) CloseHandle(shellToken);
             if (shellProc != IntPtr.Zero) CloseHandle(shellProc);

@@ -190,6 +190,7 @@ public sealed partial class NotchViewModel : ObservableObject
         _toastClickAction = clickAction;
         HasActionableToast = clickAction is not null;
         HasDismissibleToast = isDismissible;
+        IsHoveringActionableToast = false;
         _toastTimer.Start(duration ?? TimeSpan.FromMilliseconds(2500), nowOverride ?? DateTimeOffset.UtcNow);
         HasActiveToast = true;
         EvaluateState();
@@ -258,7 +259,7 @@ public sealed partial class NotchViewModel : ObservableObject
         {
             if (HasActiveToast)
             {
-                bool paused = HasActionableToast && IsHoveringActionableToast;
+                bool paused = (HasActionableToast || HasDismissibleToast) && IsHoveringActionableToast;
                 if (_toastTimer.Tick(now, isPaused: paused))
                 {
                     HasActiveToast = false;

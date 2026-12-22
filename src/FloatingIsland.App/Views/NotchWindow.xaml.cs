@@ -741,14 +741,15 @@ public partial class NotchWindow : Window
         if (_viewModel.CaptureTab is not null)
             _viewModel.CaptureTab.IsResultCardHovering = isInside && _viewModel.VisualState == NotchVisualState.CaptureResult;
 
+        bool isInteractiveToast = _viewModel.HasActionableToast || _viewModel.HasDismissibleToast;
         bool suppressFullPillHoverExpand = _viewModel.VisualState == NotchVisualState.FullPill &&
             (_viewModel.ActiveOuterMode == OuterPillMode.Recording ||
-             (_viewModel.ActiveOuterMode == OuterPillMode.TransientToast && _viewModel.HasActionableToast));
+             (_viewModel.ActiveOuterMode == OuterPillMode.TransientToast && isInteractiveToast));
 
         _viewModel.IsHoveringActionableToast = isInside &&
             _viewModel.VisualState == NotchVisualState.FullPill &&
             _viewModel.ActiveOuterMode == OuterPillMode.TransientToast &&
-            _viewModel.HasActionableToast;
+            isInteractiveToast;
 
         var currentRect = GetCurrentShellRect();
         double trailingGuard = ContentHost.Padding.Right + 32.0;

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FloatingIsland.Core.Updates;
 
 namespace FloatingIsland.Platform.Updates;
@@ -8,9 +9,10 @@ public sealed record PendingBackupCleanupInfo(
     string BackupPath,
     string ExpectedVersion,
     string SessionId,
-    string CreatedUtc);
+    string CreatedUtc,
+    bool RequiresElevation = false);
 
-public static class UpdateBackupCleanupService
+public static partial class UpdateBackupCleanupService
 {
     public const string MarkerFileName = "pending-backup-cleanup.json";
 
@@ -27,7 +29,7 @@ public static class UpdateBackupCleanupService
         {
             string json = File.ReadAllText(path);
             var info = JsonSerializer.Deserialize<PendingBackupCleanupInfo>(json);
-            if (info is null || string.IsNullOrWhiteSpace(info.BackupPath))
+            if (info is null || string.IsNullOrWhiteSpace(info.BackupPath) || string.IsNullOrWhiteSpace(info.SessionId))
                 return false;
 
             if (!SemVer.TryParse(info.ExpectedVersion, out var expected))
@@ -38,21 +40,41 @@ public static class UpdateBackupCleanupService
                 return false;
 
             string fullBackup = Path.GetFullPath(info.BackupPath);
-            string folderName = Path.GetFileName(fullBackup.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            // Safety guard: only ever delete folders created by our updater backup naming scheme.
-            if (!folderName.Contains("_backup_v", StringComparison.OrdinalIgnoreCase))
+            if (!IsSafeBackupPath(fullBackup, info.SessionId))
                 return false;
+
+            // For elevated per-machine updates, backups live under %ProgramData%\FloatingIslandUpdater\backups\
+            // and are purged automatically by the next elevated updater run. Drop the marker so we don't retry forever.
+            if (info.RequiresElevation)
+            {
+                try
+                {
+                    if (Directory.Exists(fullBackup))
+                        DeleteDirectorySafe(fullBackup);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    TryDeleteFile(path);
+                    return false;
+                }
+                TryDeleteFile(path);
+                return true;
+            }
 
             if (Directory.Exists(fullBackup))
             {
-                foreach (string file in Directory.GetFiles(fullBackup, "*", SearchOption.AllDirectories))
+                try
                 {
-                    try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+                    DeleteDirectorySafe(fullBackup);
                 }
-                Directory.Delete(fullBackup, recursive: true);
+                catch (UnauthorizedAccessException)
+                {
+                    TryDeleteFile(path);
+                    return false;
+                }
             }
 
-            File.Delete(path);
+            TryDeleteFile(path);
             return true;
         }
         catch
@@ -60,4 +82,53 @@ public static class UpdateBackupCleanupService
             return false;
         }
     }
+
+    internal static bool IsSafeBackupPath(string fullBackupPath, string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(fullBackupPath) || string.IsNullOrWhiteSpace(sessionId))
+            return false;
+
+        string trimmed = fullBackupPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string? root = Path.GetPathRoot(fullBackupPath);
+        if (!string.IsNullOrEmpty(root) && string.Equals(trimmed, root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string folderName = Path.GetFileName(trimmed);
+        if (!BackupFolderRegex().IsMatch(folderName))
+            return false;
+
+        if (!folderName.EndsWith("_" + sessionId, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (Directory.Exists(fullBackupPath))
+        {
+            var attrs = File.GetAttributes(fullBackupPath);
+            if ((attrs & FileAttributes.ReparsePoint) != 0)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static void DeleteDirectorySafe(string fullBackup)
+    {
+        foreach (string file in Directory.GetFiles(fullBackup, "*", SearchOption.AllDirectories))
+        {
+            try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+        }
+        Directory.Delete(fullBackup, recursive: true);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch { }
+    }
+
+    [GeneratedRegex(@"^[A-Za-z0-9._-]+_backup_v[0-9]+\.[0-9]+\.[0-9]+_[A-Za-z0-9-]+$")]
+    private static partial Regex BackupFolderRegex();
 }

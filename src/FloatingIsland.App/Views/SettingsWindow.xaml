@@ -1326,6 +1326,7 @@
                                 </StackPanel>
                                 <Button Grid.Column="2" Style="{StaticResource PillActionButtonStyle}"
                                         Content="Kiểm tra cập nhật" VerticalAlignment="Center"
+                                        IsEnabled="{Binding CanCheckForUpdates}"
                                         Command="{Binding CheckForUpdatesCommand}" />
                             </Grid>
 
@@ -1441,6 +1442,7 @@
                                             Content="Cập nhật ngay" Command="{Binding StartUpdateCommand}" />
                                     <Button Style="{StaticResource PillActionButtonStyle}"
                                             Margin="0,0,8,0"
+                                            IsEnabled="{Binding CanSkipUpdate}"
                                             Content="Bỏ qua bản này" Command="{Binding SkipUpdateCommand}" />
                                     <Button Style="{StaticResource PillActionButtonStyle}"
                                             Content="Xem trên GitHub" Command="{Binding OpenUpdateReleasePageCommand}" />

@@ -77,7 +77,10 @@ if (Test-Path $SetupExePath) {
     $h = (Get-FileHash -Path $SetupExePath -Algorithm SHA256).Hash.ToLowerInvariant()
     $SumLines += "$h  $(Split-Path -Leaf $SetupExePath)"
 }
-if ((-not $SkipZip) -and (Test-Path $ZipPath)) {
+if (-not $SkipZip) {
+    if (-not (Test-Path $ZipPath)) {
+        throw "Expected portable zip not found at $ZipPath (refusing to write partial SHA256SUMS.txt)"
+    }
     $h = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $SumLines += "$h  $(Split-Path -Leaf $ZipPath)"
 }

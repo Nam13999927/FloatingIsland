@@ -21,6 +21,8 @@ public sealed class UpdateCoordinator : IDisposable
     private readonly object _singleFlightGate = new();
     private CancellationTokenSource? _downloadCts;
     private bool _isUpdateSessionActive;
+    private bool _isChecking;
+    private bool _initialCheckCompleted;
     private string? _activeSessionId;
     private bool _disposed;
 
@@ -121,6 +123,8 @@ public sealed class UpdateCoordinator : IDisposable
     {
         if (_settings.AutoCheckUpdates)
         {
+            if (!_initialCheckCompleted && !_initialCheckTimer.IsEnabled)
+                _initialCheckTimer.Start();
             if (!_periodicCheckTimer.IsEnabled)
                 _periodicCheckTimer.Start();
         }
@@ -133,8 +137,12 @@ public sealed class UpdateCoordinator : IDisposable
 
     public async Task CheckForUpdatesAsync(bool isManual)
     {
-        if (_disposed || _isUpdateSessionActive)
-            return;
+        lock (_singleFlightGate)
+        {
+            if (_disposed || _isUpdateSessionActive || _isChecking)
+                return;
+            _isChecking = true;
+        }
 
         if (isManual)
         {
@@ -144,46 +152,56 @@ public sealed class UpdateCoordinator : IDisposable
             RaiseStateChanged();
         }
 
-        var result = await _updateService.CheckForUpdatesAsync(CurrentVersion);
-        _settings.LastUpdateCheckUtc = result.CheckedAtUtc;
-        try { _settingsStore.Save(_settings); } catch { }
-
-        if (result.Outcome == UpdateCheckOutcome.FailedSilently)
+        try
         {
-            if (isManual)
+            var result = await _updateService.CheckForUpdatesAsync(CurrentVersion);
+            _initialCheckCompleted = true;
+
+            if (result.Outcome == UpdateCheckOutcome.FailedSilently)
             {
-                Status = AvailableRelease is not null ? UpdateStatusState.Available : UpdateStatusState.UpToDate;
-                StatusMessage = "Không thể kết nối GitHub lúc này. Vui lòng thử lại sau.";
-                RaiseStateChanged();
+                if (isManual)
+                {
+                    Status = AvailableRelease is not null ? UpdateStatusState.Available : UpdateStatusState.UpToDate;
+                    StatusMessage = "Không thể kết nối GitHub lúc này. Vui lòng thử lại sau.";
+                    RaiseStateChanged();
+                }
+                return;
             }
-            return;
-        }
 
-        if (result.Outcome == UpdateCheckOutcome.UpToDate || result.Release is null)
-        {
-            AvailableRelease = null;
-            _toastQueue.Clear();
-            Status = UpdateStatusState.UpToDate;
-            StatusMessage = "Bạn đang dùng phiên bản mới nhất.";
+            _settings.LastUpdateCheckUtc = result.CheckedAtUtc;
+            try { _settingsStore.Save(_settings); } catch { }
+
+            if (result.Outcome == UpdateCheckOutcome.UpToDate || result.Release is null)
+            {
+                AvailableRelease = null;
+                _toastQueue.Clear();
+                Status = UpdateStatusState.UpToDate;
+                StatusMessage = "Bạn đang dùng phiên bản mới nhất.";
+                ErrorMessage = string.Empty;
+                RaiseStateChanged();
+                return;
+            }
+
+            AvailableRelease = result.Release;
+            Status = UpdateStatusState.Available;
+            StatusMessage = string.Empty;
             ErrorMessage = string.Empty;
+
+            bool isSkipped = string.Equals(_settings.SkippedUpdateVersion, result.Release.Version, StringComparison.OrdinalIgnoreCase);
+            bool alreadyNotified = string.Equals(_settings.LastNotifiedUpdateVersion, result.Release.Version, StringComparison.OrdinalIgnoreCase);
+
+            if (!isSkipped && !alreadyNotified)
+            {
+                _toastQueue.Enqueue(result.Release.Version, DateTimeOffset.UtcNow);
+            }
+
             RaiseStateChanged();
-            return;
         }
-
-        AvailableRelease = result.Release;
-        Status = UpdateStatusState.Available;
-        StatusMessage = string.Empty;
-        ErrorMessage = string.Empty;
-
-        bool isSkipped = string.Equals(_settings.SkippedUpdateVersion, result.Release.Version, StringComparison.OrdinalIgnoreCase);
-        bool alreadyNotified = string.Equals(_settings.LastNotifiedUpdateVersion, result.Release.Version, StringComparison.OrdinalIgnoreCase);
-
-        if (!isSkipped && !alreadyNotified)
+        finally
         {
-            _toastQueue.Enqueue(result.Release.Version, DateTimeOffset.UtcNow);
+            lock (_singleFlightGate)
+                _isChecking = false;
         }
-
-        RaiseStateChanged();
     }
 
     public void TryFlushPendingToast(
@@ -258,7 +276,10 @@ public sealed class UpdateCoordinator : IDisposable
 
     public void CancelDownload()
     {
-        try { _downloadCts?.Cancel(); } catch { }
+        CancellationTokenSource? cts;
+        lock (_singleFlightGate)
+            cts = _downloadCts;
+        try { cts?.Cancel(); } catch { }
     }
 
     public async Task StartUpdateAsync()
@@ -267,16 +288,20 @@ public sealed class UpdateCoordinator : IDisposable
             return;
 
         string sessionId;
+        var cts = new CancellationTokenSource();
         lock (_singleFlightGate)
         {
-            if (_isUpdateSessionActive)
+            if (_disposed || _isUpdateSessionActive)
+            {
+                cts.Dispose();
                 return;
+            }
             _isUpdateSessionActive = true;
             sessionId = Guid.NewGuid().ToString("N")[..12];
             _activeSessionId = sessionId;
+            _downloadCts = cts;
         }
 
-        _downloadCts = new CancellationTokenSource();
         LastDownloadedZipPath = null;
         ErrorMessage = string.Empty;
         DownloadProgress = 0;
@@ -297,7 +322,7 @@ public sealed class UpdateCoordinator : IDisposable
                 InstallInfo.Kind,
                 destinationDir: null,
                 progress: progress,
-                ct: _downloadCts.Token);
+                ct: cts.Token);
 
             if (!downloadResult.Success || string.IsNullOrWhiteSpace(downloadResult.FilePath) || string.IsNullOrWhiteSpace(downloadResult.VerifiedSha256))
             {
@@ -309,8 +334,18 @@ public sealed class UpdateCoordinator : IDisposable
                 return;
             }
 
+            if (_disposed)
+            {
+                ReleaseSingleFlight(sessionId);
+                return;
+            }
+
             if (InstallInfo.Kind == UpdateInstallKind.Portable)
                 LastDownloadedZipPath = downloadResult.FilePath;
+
+            Status = UpdateStatusState.Verifying;
+            StatusMessage = "Đang kiểm tra toàn vẹn tệp cập nhật...";
+            RaiseStateChanged();
 
             Status = InstallInfo.RequiresElevation ? UpdateStatusState.WaitingForUac : UpdateStatusState.WaitingForHelper;
             StatusMessage = InstallInfo.RequiresElevation
@@ -336,7 +371,6 @@ public sealed class UpdateCoordinator : IDisposable
                 return;
             }
 
-            // Helper aborted, UAC cancelled, died, or timed out — keep app running and show clear error!
             Status = UpdateStatusState.Error;
             StatusMessage = string.Empty;
             ErrorMessage = supervisorResult.Status switch
@@ -361,8 +395,12 @@ public sealed class UpdateCoordinator : IDisposable
         }
         finally
         {
-            _downloadCts?.Dispose();
-            _downloadCts = null;
+            lock (_singleFlightGate)
+            {
+                if (ReferenceEquals(_downloadCts, cts))
+                    _downloadCts = null;
+            }
+            cts.Dispose();
         }
     }
 
@@ -388,13 +426,17 @@ public sealed class UpdateCoordinator : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        CancellationTokenSource? cts;
+        lock (_singleFlightGate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            cts = _downloadCts;
+        }
         _initialCheckTimer.Stop();
         _periodicCheckTimer.Stop();
-        try { _downloadCts?.Cancel(); } catch { }
-        _downloadCts?.Dispose();
+        try { cts?.Cancel(); } catch { }
         _updateService.Dispose();
     }
 }

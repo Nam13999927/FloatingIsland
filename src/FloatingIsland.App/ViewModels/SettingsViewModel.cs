@@ -160,7 +160,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsCheckingUpdate => _updateCoordinator?.Status == UpdateStatusState.Checking;
     public bool IsDownloadingUpdate => _updateCoordinator?.Status == UpdateStatusState.Downloading;
     public bool IsUpdatingNow => _updateCoordinator?.IsUpdating ?? false;
+    public bool CanCheckForUpdates => !IsCheckingUpdate && !IsUpdatingNow;
     public bool CanStartUpdate => HasUpdateAvailable && !IsUpdatingNow;
+    public bool CanSkipUpdate => HasUpdateAvailable && !IsUpdatingNow;
     public bool RequiresUacWarning => _updateCoordinator?.RequiresUacWarning ?? false;
     public bool ShowUpdateStatusMessage => !string.IsNullOrWhiteSpace(UpdateStatusMessage);
     public bool ShowUpdateErrorMessage => !string.IsNullOrWhiteSpace(UpdateErrorMessage);
@@ -730,7 +732,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsCheckingUpdate));
         OnPropertyChanged(nameof(IsDownloadingUpdate));
         OnPropertyChanged(nameof(IsUpdatingNow));
+        OnPropertyChanged(nameof(CanCheckForUpdates));
         OnPropertyChanged(nameof(CanStartUpdate));
+        OnPropertyChanged(nameof(CanSkipUpdate));
         OnPropertyChanged(nameof(RequiresUacWarning));
         OnPropertyChanged(nameof(ShowUpdateStatusMessage));
         OnPropertyChanged(nameof(ShowUpdateErrorMessage));

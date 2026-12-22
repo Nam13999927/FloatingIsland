@@ -185,9 +185,10 @@ public sealed class GitHubUpdateService : IDisposable
 
         try
         {
-            // 1. Download mandatory SHA256SUMS.txt first
+            // 1. Download mandatory SHA256SUMS.txt first (capped at 64 KB)
+            const int MaxChecksumsBytes = 65_536;
             string checksumsText;
-            using (var csResp = await _http.GetAsync(release.ChecksumsAssetUrl, ct).ConfigureAwait(false))
+            using (var csResp = await _http.GetAsync(release.ChecksumsAssetUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
                 if (!csResp.IsSuccessStatusCode)
                 {
@@ -195,7 +196,39 @@ public sealed class GitHubUpdateService : IDisposable
                         false, false, null, null,
                         $"Không tải được tệp {ChecksumsFileName} (HTTP {(int)csResp.StatusCode}). Đã hủy cài đặt.");
                 }
-                checksumsText = await csResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+                string? finalCsUrl = csResp.RequestMessage?.RequestUri?.AbsoluteUri;
+                if (!string.IsNullOrWhiteSpace(finalCsUrl) && !IsAllowedDownloadUrl(finalCsUrl))
+                {
+                    return new VerifiedDownloadResult(
+                        false, false, null, null,
+                        $"Đường dẫn chuyển hướng của {ChecksumsFileName} không hợp lệ. Đã hủy cài đặt.");
+                }
+
+                if (csResp.Content.Headers.ContentLength is long csLen && csLen > MaxChecksumsBytes)
+                {
+                    return new VerifiedDownloadResult(
+                        false, false, null, null,
+                        $"Tệp {ChecksumsFileName} vượt quá giới hạn kích thước cho phép (64 KB). Đã hủy cài đặt.");
+                }
+
+                await using var csStream = await csResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                using var ms = new MemoryStream();
+                byte[] csBuf = new byte[4096];
+                int csTotal = 0;
+                int csRead;
+                while ((csRead = await csStream.ReadAsync(csBuf, ct).ConfigureAwait(false)) > 0)
+                {
+                    csTotal += csRead;
+                    if (csTotal > MaxChecksumsBytes)
+                    {
+                        return new VerifiedDownloadResult(
+                            false, false, null, null,
+                            $"Tệp {ChecksumsFileName} vượt quá giới hạn kích thước cho phép (64 KB). Đã hủy cài đặt.");
+                    }
+                    ms.Write(csBuf, 0, csRead);
+                }
+                checksumsText = System.Text.Encoding.UTF8.GetString(ms.ToArray());
             }
 
             if (!Sha256SumsParser.TryGetHashForAsset(checksumsText, assetName, out string expectedSha256))
@@ -219,15 +252,41 @@ public sealed class GitHubUpdateService : IDisposable
                         $"Tải bản cập nhật thất bại (HTTP {(int)resp.StatusCode}).");
                 }
 
+                string? finalAssetUrl = resp.RequestMessage?.RequestUri?.AbsoluteUri;
+                if (!string.IsNullOrWhiteSpace(finalAssetUrl) && !IsAllowedDownloadUrl(finalAssetUrl))
+                {
+                    return new VerifiedDownloadResult(
+                        false, false, null, null,
+                        "Đường dẫn chuyển hướng tải tệp không hợp lệ (chỉ chấp nhận HTTPS từ GitHub).");
+                }
+
                 long? totalBytes = resp.Content.Headers.ContentLength;
+                var readTimeout = TimeSpan.FromSeconds(45);
                 await using var netStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await using (var fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
                 {
                     byte[] buffer = new byte[81920];
                     long received = 0;
                     int read;
-                    while ((read = await netStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    while (true)
                     {
+                        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        readCts.CancelAfter(readTimeout);
+                        try
+                        {
+                            read = await netStream.ReadAsync(buffer, readCts.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                        {
+                            TryDeleteFile(partPath);
+                            return new VerifiedDownloadResult(
+                                false, false, null, null,
+                                "Kết nối tải bản cập nhật bị gián đoạn quá lâu (timeout). Vui lòng thử lại.");
+                        }
+
+                        if (read <= 0)
+                            break;
+
                         await fs.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                         received += read;
                         if (totalBytes.HasValue && totalBytes.Value > 0)

@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
@@ -13,6 +15,7 @@ namespace FloatingIsland.Updater;
 internal sealed class UpdaterOptions
 {
     public string Mode { get; set; } = string.Empty;
+    public string InstallScope { get; set; } = "CurrentUser";
     public string SessionId { get; set; } = string.Empty;
     public int AppPid { get; set; }
     public string AppExe { get; set; } = string.Empty;
@@ -23,6 +26,7 @@ internal sealed class UpdaterOptions
     public string OldVersion { get; set; } = string.Empty;
     public string MutexName { get; set; } = @"Local\FloatingIsland.SingleInstance";
     public string SignalFile { get; set; } = string.Empty;
+    public string CancelFile { get; set; } = string.Empty;
     public string LogFile { get; set; } = string.Empty;
     public string SetupLogFile { get; set; } = string.Empty;
     public int WaitTimeoutSec { get; set; } = 25;
@@ -46,19 +50,21 @@ internal sealed class UpdaterOptions
             switch (key.ToLowerInvariant())
             {
                 case "--mode": opts.Mode = val; break;
+                case "--install-scope": opts.InstallScope = val; break;
                 case "--session-id": opts.SessionId = val; break;
                 case "--app-pid":
                     if (!int.TryParse(val, out int pid) || pid <= 0) { error = "Invalid --app-pid"; return false; }
                     opts.AppPid = pid;
                     break;
                 case "--app-exe": opts.AppExe = Path.GetFullPath(val); break;
-                case "--app-dir": opts.AppDir = Path.GetFullPath(val).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); break;
+                case "--app-dir": opts.AppDir = NormalizeDir(val); break;
                 case "--package": opts.PackagePath = Path.GetFullPath(val); break;
                 case "--expected-sha256": opts.ExpectedSha256 = val.Trim().ToLowerInvariant(); break;
                 case "--expected-version": opts.ExpectedVersion = NormalizeSemVer(val); break;
                 case "--old-version": opts.OldVersion = NormalizeSemVer(val); break;
                 case "--mutex-name": opts.MutexName = val; break;
                 case "--signal-file": opts.SignalFile = Path.GetFullPath(val); break;
+                case "--cancel-file": opts.CancelFile = Path.GetFullPath(val); break;
                 case "--log-file": opts.LogFile = Path.GetFullPath(val); break;
                 case "--setup-log-file": opts.SetupLogFile = Path.GetFullPath(val); break;
                 case "--pending-cleanup-file": opts.PendingCleanupFile = Path.GetFullPath(val); break;
@@ -94,15 +100,21 @@ internal sealed class UpdaterOptions
         }
 
         if (string.IsNullOrWhiteSpace(opts.SetupLogFile))
-        {
             opts.SetupLogFile = Path.Combine(Path.GetDirectoryName(opts.LogFile) ?? Path.GetTempPath(), $"setup-v{opts.ExpectedVersion}-{opts.SessionId}.log");
-        }
         if (string.IsNullOrWhiteSpace(opts.PendingCleanupFile))
-        {
             opts.PendingCleanupFile = Path.Combine(Path.GetDirectoryName(opts.LogFile) ?? Path.GetTempPath(), "pending-backup-cleanup.json");
-        }
 
         return true;
+    }
+
+    private static string NormalizeDir(string path)
+    {
+        string full = Path.GetFullPath(path);
+        string? root = Path.GetPathRoot(full);
+        if (!string.IsNullOrEmpty(root) &&
+            string.Equals(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            return root;
+        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
     public static string NormalizeSemVer(string raw)
@@ -129,6 +141,8 @@ internal sealed class UpdaterOptions
 internal static class Program
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint MB_OK = 0x00000000;
+    private const uint MB_ICONERROR = 0x00000010;
     private static string _logPath = string.Empty;
     private static readonly object _logLock = new object();
 
@@ -141,11 +155,15 @@ internal static class Program
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
     [STAThread]
     private static int Main(string[] args)
     {
         if (!UpdaterOptions.TryParse(args, out var opts, out string parseError))
         {
+            TryWriteFallbackLog(parseError);
             return 2;
         }
 
@@ -160,36 +178,33 @@ internal static class Program
             return 3;
         }
 
-        Log($"=== FloatingIsland.Updater started (session={opts.SessionId}, mode={opts.Mode}, old={opts.OldVersion}, expected={opts.ExpectedVersion}, elevated={DeElevatedLauncher.IsProcessElevated()}) ===");
+        bool isElevated = DeElevatedLauncher.IsProcessElevated();
+        bool isInno = string.Equals(opts.Mode, "InnoSetup", StringComparison.OrdinalIgnoreCase);
+
+        Log($"=== FloatingIsland.Updater started (session={opts.SessionId}, mode={opts.Mode}, scope={opts.InstallScope}, old={opts.OldVersion}, expected={opts.ExpectedVersion}, elevated={isElevated}) ===");
         Log($"AppPid={opts.AppPid} AppDir='{opts.AppDir}' AppExe='{opts.AppExe}'");
         Log($"Package='{opts.PackagePath}' Mutex='{opts.MutexName}'");
 
         bool appWasSignaledToClose = false;
         string backupDir = string.Empty;
         bool backupCreated = false;
-        bool isInno = string.Equals(opts.Mode, "InnoSetup", StringComparison.OrdinalIgnoreCase);
+        bool rollbackAttempted = false;
+        FileStream? lockedPackageStream = null;
+        string? secureTempDir = null;
 
         try
         {
-            // Step 1: Re-verify SHA-256 of the downloaded package BEFORE asking the app to close.
-            Log("Step 1: Re-verifying package SHA-256...");
-            if (!File.Exists(opts.PackagePath))
+            // Step 1: Close TOCTOU — lock or copy package into an admin-only directory BEFORE hashing, and hold until install completes.
+            Log("Step 1: Locking/securing package and verifying SHA-256...");
+            if (!AcquireVerifiedPackage(opts, isElevated, out string safePackagePath, out lockedPackageStream, out secureTempDir, out string verifyErr))
             {
-                Log($"ERROR: Package not found at '{opts.PackagePath}'");
-                WriteSignalAtomic(opts.SignalFile, "ABORT:PACKAGE_MISSING");
+                Log($"ERROR: {verifyErr}");
+                WriteSignalAtomic(opts.SignalFile, verifyErr.Contains("missing") ? "ABORT:PACKAGE_MISSING" : "ABORT:SHA256_MISMATCH");
                 return 10;
             }
+            Log($"SHA-256 OK & locked: {opts.ExpectedSha256} (exec='{safePackagePath}')");
 
-            string actualHash = ComputeSha256Hex(opts.PackagePath);
-            if (!string.Equals(actualHash, opts.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                Log($"ERROR: SHA-256 mismatch! expected={opts.ExpectedSha256} actual={actualHash}");
-                WriteSignalAtomic(opts.SignalFile, "ABORT:SHA256_MISMATCH");
-                return 10;
-            }
-            Log($"SHA-256 OK: {actualHash}");
-
-            // Step 2: Write-access preflight for Portable (and parent dir for backup).
+            // Step 2: Preflight write-access checks & backup directory selection.
             string parentDir = Path.GetDirectoryName(opts.AppDir) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(parentDir) || !Directory.Exists(opts.AppDir))
             {
@@ -198,26 +213,38 @@ internal static class Program
                 return 11;
             }
 
+            string backupParentDir = (isInno && isElevated)
+                ? GetAdminBackupsRoot()
+                : parentDir;
+
+            if (isInno && isElevated)
+            {
+                EnsureAdminRestrictedDirectory(backupParentDir);
+            }
+
             if (!isInno)
             {
                 Log("Step 2: Preflight write probe for Portable mode...");
-                if (!CanWriteToDirectory(opts.AppDir) || !CanWriteToDirectory(parentDir))
+                if (!CanWriteToDirectory(opts.AppDir) || !CanWriteToDirectory(backupParentDir))
                 {
-                    Log($"ERROR: Write access denied on '{opts.AppDir}' or parent '{parentDir}'. Leaving files untouched.");
+                    Log($"ERROR: Write access denied on '{opts.AppDir}' or parent '{backupParentDir}'. Leaving files untouched.");
                     WriteSignalAtomic(opts.SignalFile, "ABORT:WRITE_DENIED");
                     return 11;
                 }
                 Log("Write probe OK.");
             }
-            else
+            else if (!CanWriteToDirectory(backupParentDir))
             {
-                // Verify Inno backup parent dir is writable before closing app.
-                if (!CanWriteToDirectory(parentDir))
-                {
-                    Log($"ERROR: Cannot create backup in '{parentDir}'.");
-                    WriteSignalAtomic(opts.SignalFile, "ABORT:WRITE_DENIED");
-                    return 11;
-                }
+                Log($"ERROR: Cannot create backup in '{backupParentDir}'.");
+                WriteSignalAtomic(opts.SignalFile, "ABORT:WRITE_DENIED");
+                return 11;
+            }
+
+            if (IsCancelled(opts.CancelFile))
+            {
+                Log("ABORT: Cancel flag detected before CLOSE_APP.");
+                WriteSignalAtomic(opts.SignalFile, "ABORT:CANCELLED_BY_APP");
+                return 14;
             }
 
             // Step 3: Signal app to close ONLY after verification & preflight passed.
@@ -227,67 +254,114 @@ internal static class Program
 
             // Step 4: Wait for main PID, ALL child processes inside AppDir, AND Mutex cleanup.
             Log($"Step 4: Waiting for app PID {opts.AppPid}, child processes in AppDir, and mutex '{opts.MutexName}' (timeout={opts.WaitTimeoutSec}s)...");
-            if (!WaitForProcessesAndMutexClear(opts.AppPid, opts.AppDir, opts.MutexName, TimeSpan.FromSeconds(opts.WaitTimeoutSec)))
+            bool waitOk = WaitForProcessesAndMutexClear(opts.AppPid, opts.AppDir, opts.MutexName, opts.CancelFile, TimeSpan.FromSeconds(opts.WaitTimeoutSec), out bool wasCancelled);
+            if (wasCancelled)
+            {
+                Log("ERROR: Cancel flag detected while waiting for app exit. Aborting without touching files.");
+                if (!IsProcessRunning(opts.AppPid))
+                    RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "cancelled-relaunch", opts.LogFile, backupDir);
+                return 14;
+            }
+            if (!waitOk)
             {
                 Log("ERROR: Timeout waiting for app/child processes/mutex to clear. Aborting without touching files.");
                 if (!IsProcessRunning(opts.AppPid))
-                {
-                    RelaunchAfterWait(opts.AppExe, opts.AppDir, opts.MutexName, "abort-timeout-relaunch");
-                }
+                    RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "abort-timeout-relaunch", opts.LogFile, backupDir);
                 return 12;
             }
             Log("All app processes exited and mutex is clear.");
 
-            // Step 5: Full backup of AppDir (BOTH InnoSetup and Portable).
-            string folderName = Path.GetFileName(opts.AppDir);
-            string safeOldVer = string.IsNullOrWhiteSpace(opts.OldVersion) ? "unknown" : SanitizePathToken(opts.OldVersion);
-            backupDir = Path.Combine(parentDir, $"{folderName}_backup_v{safeOldVer}_{opts.SessionId}");
+            if (IsCancelled(opts.CancelFile))
+            {
+                Log("ERROR: Cancel flag detected before backup/mutation. Aborting without touching files.");
+                RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "cancelled-before-backup-relaunch", opts.LogFile, backupDir);
+                return 14;
+            }
+
+            // Step 5: Full backup of AppDir (per-machine elevated Inno backups live under %ProgramData%\FloatingIslandUpdater\backups\).
+            string folderName = Path.GetFileName(opts.AppDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrWhiteSpace(folderName))
+                folderName = "FloatingIsland";
+            string safeOldVer = string.IsNullOrWhiteSpace(opts.OldVersion) ? "0.0.0" : SanitizePathToken(opts.OldVersion);
+            backupDir = Path.Combine(backupParentDir, $"{folderName}_backup_v{safeOldVer}_{opts.SessionId}");
             Log($"Step 5: Creating full backup at '{backupDir}'...");
 
-            if (isInno)
+            try
             {
-                CopyDirectoryRecursive(opts.AppDir, backupDir);
-                backupCreated = true;
-                Log("Inno full backup copy complete.");
+                if (isInno)
+                {
+                    CopyDirectoryRecursive(opts.AppDir, backupDir);
+                    backupCreated = true;
+                    Log("Inno full backup copy complete.");
+                }
+                else
+                {
+                    Directory.Move(opts.AppDir, backupDir);
+                    backupCreated = true;
+                    Log("Portable atomic backup move complete.");
+                }
             }
-            else
+            catch (Exception bex)
             {
-                Directory.Move(opts.AppDir, backupDir);
-                backupCreated = true;
-                Log("Portable atomic backup move complete.");
+                Log($"ERROR: Backup failed at '{backupDir}': {bex.GetType().Name}: {bex.Message}");
+                if (isInno && Directory.Exists(backupDir))
+                    TryDeleteDirectory(backupDir);
+                RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "backup-failed-relaunch", opts.LogFile, backupDir);
+                return 13;
             }
 
-            // Step 6: Execute install (InnoSetup) or staging extract + swap (Portable).
+            // Step 6: Execute install (InnoSetup) or staging extract + swap (Portable) strictly from the locked/secured package.
             if (isInno)
             {
-                bool ok = RunInnoInstall(opts, out string failReason);
+                bool ok = RunInnoInstall(opts, safePackagePath, out string failReason);
                 if (!ok)
                 {
                     Log($"ERROR: Inno install failed: {failReason}. Setup log: '{opts.SetupLogFile}'. Backup: '{backupDir}'");
-                    RestoreInnoBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
-                    RelaunchAfterWait(opts.AppExe, opts.AppDir, opts.MutexName, "inno-rollback-relaunch");
+                    rollbackAttempted = true;
+                    bool rolledBack = RestoreInnoBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
+                    if (!rolledBack)
+                        NotifyUserFatal($"Cập nhật thất bại ({failReason}) và khôi phục gặp lỗi.\nBản sao lưu: {backupDir}\nLog: {opts.LogFile}");
+                    RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "inno-rollback-relaunch", opts.LogFile, backupDir);
                     return 20;
                 }
             }
             else
             {
-                bool ok = RunPortableSwap(opts, parentDir, out string failReason);
+                bool ok = RunPortableSwap(opts, parentDir, lockedPackageStream, safePackagePath, out string failReason);
                 if (!ok)
                 {
                     Log($"ERROR: Portable swap failed: {failReason}. Backup: '{backupDir}'");
-                    RestorePortableBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
-                    RelaunchAfterWait(opts.AppExe, opts.AppDir, opts.MutexName, "portable-rollback-relaunch");
+                    rollbackAttempted = true;
+                    bool rolledBack = RestorePortableBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
+                    if (!rolledBack)
+                        NotifyUserFatal($"Cập nhật portable thất bại ({failReason}) và khôi phục gặp lỗi.\nBản sao lưu: {backupDir}\nLog: {opts.LogFile}");
+                    RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "portable-rollback-relaunch", opts.LogFile, backupDir);
                     return 20;
                 }
             }
 
+            // Release lock/secure temp copy now that install/extract succeeded.
+            lockedPackageStream?.Dispose();
+            lockedPackageStream = null;
+            if (!string.IsNullOrEmpty(secureTempDir))
+            {
+                TryDeleteDirectory(secureTempDir!);
+                secureTempDir = null;
+            }
+
+            // If elevated, clean up any OLDER backup folders from previous successful updates in %ProgramData%\FloatingIslandUpdater\backups\.
+            if (isInno && isElevated)
+            {
+                CleanupOldAdminBackups(backupParentDir, backupDir);
+            }
+
             // Step 7: Write deferred backup cleanup marker (deleted ONLY after new version boots cleanly).
-            WritePendingCleanupMarker(opts.PendingCleanupFile, backupDir, opts.ExpectedVersion, opts.SessionId);
+            WritePendingCleanupMarker(opts.PendingCleanupFile, backupDir, opts.ExpectedVersion, opts.SessionId, requiresElevation: isInno && isElevated);
             Log($"Deferred backup cleanup marker written to '{opts.PendingCleanupFile}' (backup kept at '{backupDir}').");
 
-            // Step 8: Relaunch new app (de-elevated if helper is elevated!) after confirming mutex clear.
+            // Step 8: Relaunch new app (de-elevated with target user's environment block if helper is elevated!).
             Log("Step 8: Launching updated application...");
-            bool launched = RelaunchAfterWait(opts.AppExe, opts.AppDir, opts.MutexName, "success-launch");
+            bool launched = RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "success-launch", opts.LogFile, backupDir);
             if (!launched)
             {
                 Log("ERROR: Failed to launch updated application.");
@@ -306,42 +380,162 @@ internal static class Program
                 return 30;
             }
 
-            if (backupCreated && !string.IsNullOrWhiteSpace(backupDir) && Directory.Exists(backupDir))
+            if (backupCreated && !rollbackAttempted && !string.IsNullOrWhiteSpace(backupDir) && Directory.Exists(backupDir))
             {
                 try
                 {
-                    if (isInno)
-                        RestoreInnoBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
-                    else
-                        RestorePortableBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
+                    bool rolledBack = isInno
+                        ? RestoreInnoBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion)
+                        : RestorePortableBackup(backupDir, opts.AppDir, opts.AppExe, opts.OldVersion);
+                    if (!rolledBack)
+                        NotifyUserFatal($"Cập nhật gặp lỗi nghiêm trọng: {ex.Message}\nBản sao lưu: {backupDir}\nLog: {opts.LogFile}");
                 }
                 catch (Exception rex)
                 {
                     Log($"FATAL: Rollback threw exception: {rex.GetType().Name}: {rex.Message}");
+                    NotifyUserFatal($"Cập nhật và khôi phục đều gặp lỗi.\nBản sao lưu: {backupDir}\nLog: {opts.LogFile}");
                 }
             }
 
             if (!IsProcessRunning(opts.AppPid))
             {
-                RelaunchAfterWait(opts.AppExe, opts.AppDir, opts.MutexName, "fatal-rollback-relaunch");
+                RelaunchWithNotify(opts.AppExe, opts.AppDir, opts.MutexName, "fatal-rollback-relaunch", opts.LogFile, backupDir);
             }
             return 31;
         }
+        finally
+        {
+            try { lockedPackageStream?.Dispose(); } catch { }
+            if (!string.IsNullOrEmpty(secureTempDir))
+                TryDeleteDirectory(secureTempDir!);
+        }
     }
 
-    private static bool RunInnoInstall(UpdaterOptions opts, out string failReason)
+    private static bool AcquireVerifiedPackage(
+        UpdaterOptions opts,
+        bool isElevated,
+        out string safePackagePath,
+        out FileStream? lockedStream,
+        out string? secureDirToClean,
+        out string error)
+    {
+        safePackagePath = opts.PackagePath;
+        lockedStream = null;
+        secureDirToClean = null;
+        error = string.Empty;
+
+        if (!File.Exists(opts.PackagePath))
+        {
+            error = $"Package missing at '{opts.PackagePath}'";
+            return false;
+        }
+
+        if (isElevated)
+        {
+            // Elevated mode: copy into an Administrators/SYSTEM-only directory FIRST, then hash & execute strictly from there!
+            secureDirToClean = Path.Combine(GetAdminUpdaterRoot(), $"secure-{opts.SessionId}");
+            EnsureAdminRestrictedDirectory(secureDirToClean);
+            string dest = Path.Combine(secureDirToClean, Path.GetFileName(opts.PackagePath));
+            File.Copy(opts.PackagePath, dest, overwrite: true);
+
+            string actualHash = ComputeSha256HexFromFile(dest);
+            if (!string.Equals(actualHash, opts.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDeleteDirectory(secureDirToClean);
+                secureDirToClean = null;
+                error = $"SHA-256 mismatch on secured copy! expected={opts.ExpectedSha256} actual={actualHash}";
+                return false;
+            }
+
+            safePackagePath = dest;
+            lockedStream = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return true;
+        }
+        else
+        {
+            // Standard mode: open read-only lock (FileShare.Read) FIRST, hash directly from locked stream, hold lock until done.
+            var fs = new FileStream(opts.PackagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            string actualHash = ComputeSha256HexFromStream(fs);
+            if (!string.Equals(actualHash, opts.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                fs.Dispose();
+                error = $"SHA-256 mismatch! expected={opts.ExpectedSha256} actual={actualHash}";
+                return false;
+            }
+
+            fs.Position = 0;
+            lockedStream = fs;
+            safePackagePath = opts.PackagePath;
+            return true;
+        }
+    }
+
+    private static string GetAdminUpdaterRoot() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FloatingIslandUpdater");
+
+    private static string GetAdminBackupsRoot() =>
+        Path.Combine(GetAdminUpdaterRoot(), "backups");
+
+    private static void EnsureAdminRestrictedDirectory(string dir)
+    {
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        security.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+
+        if (!Directory.Exists(dir))
+            Directory.CreateDirectory(dir, security);
+        else
+            Directory.SetAccessControl(dir, security);
+    }
+
+    private static void CleanupOldAdminBackups(string backupsRoot, string currentBackupDir)
+    {
+        try
+        {
+            if (!Directory.Exists(backupsRoot))
+                return;
+            string normCurrent = Path.GetFullPath(currentBackupDir).TrimEnd(Path.DirectorySeparatorChar);
+            foreach (string sub in Directory.GetDirectories(backupsRoot))
+            {
+                string normSub = Path.GetFullPath(sub).TrimEnd(Path.DirectorySeparatorChar);
+                if (string.Equals(normSub, normCurrent, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string name = Path.GetFileName(normSub);
+                if (!name.Contains("_backup_v"))
+                    continue;
+                if ((File.GetAttributes(normSub) & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                Log($"Cleaning up previous admin backup: '{normSub}'");
+                TryDeleteDirectory(normSub);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"WARNING: Failed purging old admin backups: {ex.Message}");
+        }
+    }
+
+    private static bool RunInnoInstall(UpdaterOptions opts, string safePackagePath, out string failReason)
     {
         failReason = string.Empty;
-        string args = $"/SILENT /CLOSEAPPLICATIONS /NORESTART /SUPPRESSMSGBOXES /LOG=\"{opts.SetupLogFile}\" /DIR=\"{opts.AppDir}\"";
+        string scopeFlag = string.Equals(opts.InstallScope, "AllUsers", StringComparison.OrdinalIgnoreCase)
+            ? "/ALLUSERS"
+            : "/CURRENTUSER";
+        string args = $"/SILENT {scopeFlag} /CLOSEAPPLICATIONS /NORESTART /SUPPRESSMSGBOXES /LOG=\"{opts.SetupLogFile}\" /DIR=\"{opts.AppDir}\"";
         Log($"Starting Setup.exe after app exit and mutex clear. Args: {args}");
 
         var psi = new ProcessStartInfo
         {
-            FileName = opts.PackagePath,
+            FileName = safePackagePath,
             Arguments = args,
             UseShellExecute = false,
             CreateNoWindow = true,
-            WorkingDirectory = Path.GetDirectoryName(opts.PackagePath) ?? Path.GetTempPath()
+            WorkingDirectory = Path.GetDirectoryName(safePackagePath) ?? Path.GetTempPath()
         };
 
         using var proc = Process.Start(psi);
@@ -384,7 +578,7 @@ internal static class Program
         return true;
     }
 
-    private static bool RunPortableSwap(UpdaterOptions opts, string parentDir, out string failReason)
+    private static bool RunPortableSwap(UpdaterOptions opts, string parentDir, FileStream? lockedStream, string safePackagePath, out string failReason)
     {
         failReason = string.Empty;
         string stagingDir = Path.Combine(parentDir, $".fi_staging_{opts.SessionId}");
@@ -392,11 +586,21 @@ internal static class Program
         {
             if (Directory.Exists(stagingDir))
                 Directory.Delete(stagingDir, true);
+            Directory.CreateDirectory(stagingDir);
 
-            Log($"Extracting portable zip '{opts.PackagePath}' -> '{stagingDir}'...");
-            ZipFile.ExtractToDirectory(opts.PackagePath, stagingDir);
+            Log($"Extracting portable zip '{safePackagePath}' -> '{stagingDir}' (with Zip Slip validation)...");
+            if (lockedStream is not null)
+            {
+                lockedStream.Position = 0;
+                using var archive = new ZipArchive(lockedStream, ZipArchiveMode.Read, leaveOpen: true);
+                ExtractZipSafe(archive, stagingDir);
+            }
+            else
+            {
+                using var archive = ZipFile.OpenRead(safePackagePath);
+                ExtractZipSafe(archive, stagingDir);
+            }
 
-            // Handle zips that wrap files inside a single top-level folder
             string exeName = Path.GetFileName(opts.AppExe);
             string extractedExe = Path.Combine(stagingDir, exeName);
             string effectiveSourceDir = stagingDir;
@@ -441,50 +645,105 @@ internal static class Program
         }
     }
 
-    private static void RestorePortableBackup(string backupDir, string appDir, string appExe, string oldVersion)
+    private static void ExtractZipSafe(ZipArchive archive, string destinationDir)
+    {
+        string fullDestPrefix = Path.GetFullPath(destinationDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var entry in archive.Entries)
+        {
+            string destPath = Path.GetFullPath(Path.Combine(destinationDir, entry.FullName));
+            if (!destPath.StartsWith(fullDestPrefix, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(destPath, fullDestPrefix.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Zip Slip blocked for entry '{entry.FullName}'");
+            }
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(destPath);
+                continue;
+            }
+
+            string? entryDir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(entryDir))
+                Directory.CreateDirectory(entryDir);
+            entry.ExtractToFile(destPath, overwrite: true);
+        }
+    }
+
+    private static bool RestorePortableBackup(string backupDir, string appDir, string appExe, string oldVersion)
     {
         Log($"ROLLBACK (Portable): restoring '{backupDir}' -> '{appDir}' (expected old v{oldVersion})");
         if (!Directory.Exists(backupDir))
         {
             Log($"CRITICAL: Backup directory missing at '{backupDir}'");
-            return;
+            return false;
         }
 
-        if (Directory.Exists(appDir))
+        try
         {
-            TryDeleteDirectory(appDir);
-        }
+            if (Directory.Exists(appDir))
+                TryDeleteDirectory(appDir);
 
-        Directory.Move(backupDir, appDir);
-        string restoredVer = File.Exists(appExe) ? ReadFileVersionNormalized(appExe) : "MISSING";
-        Log($"ROLLBACK (Portable) complete. Restored FileVersion='{restoredVer}'.");
+            if (!Directory.Exists(appDir))
+            {
+                Directory.Move(backupDir, appDir);
+            }
+            else
+            {
+                // Fallback if a stray locked file prevented deleting appDir outright
+                Log($"WARNING: Could not remove partial '{appDir}'; falling back to in-place copy restore.");
+                TryDeleteDirectoryContents(appDir);
+                CopyDirectoryRecursive(backupDir, appDir);
+            }
+
+            string restoredVer = File.Exists(appExe) ? ReadFileVersionNormalized(appExe) : "MISSING";
+            Log($"ROLLBACK (Portable) complete. Restored FileVersion='{restoredVer}'.");
+            return File.Exists(appExe) && string.Equals(restoredVer, oldVersion, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex)
+        {
+            Log($"CRITICAL: Portable rollback failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
     }
 
-    private static void RestoreInnoBackup(string backupDir, string appDir, string appExe, string oldVersion)
+    private static bool RestoreInnoBackup(string backupDir, string appDir, string appExe, string oldVersion)
     {
         Log($"ROLLBACK (InnoSetup): restoring '{backupDir}' -> '{appDir}' (expected old v{oldVersion})");
         if (!Directory.Exists(backupDir))
         {
             Log($"CRITICAL: Backup directory missing at '{backupDir}'");
-            return;
+            return false;
         }
 
-        if (Directory.Exists(appDir))
+        try
         {
-            TryDeleteDirectoryContents(appDir);
-        }
-        else
-        {
-            Directory.CreateDirectory(appDir);
-        }
+            if (Directory.Exists(appDir))
+                TryDeleteDirectoryContents(appDir);
+            else
+                Directory.CreateDirectory(appDir);
 
-        CopyDirectoryRecursive(backupDir, appDir);
-        string restoredVer = File.Exists(appExe) ? ReadFileVersionNormalized(appExe) : "MISSING";
-        Log($"ROLLBACK (InnoSetup) complete. Restored FileVersion='{restoredVer}'. Backup retained at '{backupDir}'.");
+            CopyDirectoryRecursive(backupDir, appDir);
+            string restoredVer = File.Exists(appExe) ? ReadFileVersionNormalized(appExe) : "MISSING";
+            Log($"ROLLBACK (InnoSetup) complete. Restored FileVersion='{restoredVer}'. Backup retained at '{backupDir}'.");
+            return File.Exists(appExe) && string.Equals(restoredVer, oldVersion, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex)
+        {
+            Log($"CRITICAL: Inno rollback failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
     }
 
-    private static bool WaitForProcessesAndMutexClear(int appPid, string appDir, string mutexName, TimeSpan timeout)
+    private static bool WaitForProcessesAndMutexClear(
+        int appPid,
+        string appDir,
+        string mutexName,
+        string cancelFile,
+        TimeSpan timeout,
+        out bool wasCancelled)
     {
+        wasCancelled = false;
         var deadline = DateTime.UtcNow + timeout;
         string normalizedDirPrefix = appDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         int selfPid = Process.GetCurrentProcess().Id;
@@ -493,14 +752,18 @@ internal static class Program
 
         while (DateTime.UtcNow < deadline)
         {
+            if (IsCancelled(cancelFile))
+            {
+                wasCancelled = true;
+                return false;
+            }
+
             bool mainRunning = IsProcessRunning(appPid);
             var dirChildren = FindProcessesRunningFromDir(normalizedDirPrefix, selfPid, appPid);
             bool mutexExists = DoesMutexExist(mutexName);
 
             if (!mainRunning && dirChildren.Count == 0 && !mutexExists)
-            {
                 return true;
-            }
 
             if (!mainRunning && dirChildren.Count > 0 && !loggedChildWait)
             {
@@ -522,27 +785,44 @@ internal static class Program
         return false;
     }
 
-    private static bool RelaunchAfterWait(string appExe, string appDir, string mutexName, string reason)
+    private static bool RelaunchWithNotify(string appExe, string appDir, string mutexName, string reason, string logFile, string backupDir)
     {
-        // Ensure mutex is gone so the newly launched app doesn't self-exit on SingleInstance check.
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
         while (DateTime.UtcNow < deadline && DoesMutexExist(mutexName))
-        {
             Thread.Sleep(150);
-        }
 
         if (DoesMutexExist(mutexName))
-        {
             Log($"WARNING ({reason}): mutex '{mutexName}' still exists after 10s wait; attempting launch anyway.");
-        }
 
         if (!File.Exists(appExe))
         {
             Log($"ERROR ({reason}): executable missing at '{appExe}'");
+            NotifyUserFatal($"Không tìm thấy FloatingIsland.exe sau khi cập nhật.\nBản sao lưu: {backupDir}\nLog: {logFile}");
             return false;
         }
 
-        return DeElevatedLauncher.LaunchAsUser(appExe, appDir, msg => Log($"[{reason}] {msg}"));
+        bool ok = DeElevatedLauncher.LaunchAsUser(appExe, appDir, msg => Log($"[{reason}] {msg}"));
+        if (!ok)
+        {
+            NotifyUserFatal($"Không thể tự mở lại FloatingIsland (quyền user thường).\nVui lòng mở thủ công: {appExe}\nLog: {logFile}");
+        }
+        return ok;
+    }
+
+    private static void NotifyUserFatal(string message)
+    {
+        try
+        {
+            if (Environment.UserInteractive)
+                MessageBoxW(IntPtr.Zero, message, "FloatingIsland Updater", MB_OK | MB_ICONERROR);
+        }
+        catch { }
+    }
+
+    private static bool IsCancelled(string cancelFile)
+    {
+        try { return !string.IsNullOrWhiteSpace(cancelFile) && File.Exists(cancelFile); }
+        catch { return false; }
     }
 
     private static bool DoesMutexExist(string mutexName)
@@ -598,14 +878,9 @@ internal static class Program
                         continue;
 
                     if (exePath!.StartsWith(normalizedDirPrefix, StringComparison.OrdinalIgnoreCase))
-                    {
                         results.Add($"{Path.GetFileName(exePath)}(pid={proc.Id})");
-                    }
                 }
-                catch
-                {
-                    // Process exited or access denied
-                }
+                catch { }
             }
         }
         return results;
@@ -630,11 +905,17 @@ internal static class Program
         }
     }
 
-    private static string ComputeSha256Hex(string filePath)
+    private static string ComputeSha256HexFromFile(string filePath)
+    {
+        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return ComputeSha256HexFromStream(fs);
+    }
+
+    private static string ComputeSha256HexFromStream(Stream stream)
     {
         using var sha = SHA256.Create();
-        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        byte[] hash = sha.ComputeHash(fs);
+        stream.Position = 0;
+        byte[] hash = sha.ComputeHash(stream);
         var sb = new StringBuilder(hash.Length * 2);
         foreach (byte b in hash)
             sb.Append(b.ToString("x2"));
@@ -676,6 +957,10 @@ internal static class Program
         foreach (string file in Directory.GetFiles(sourceDir))
         {
             string dest = Path.Combine(targetDir, Path.GetFileName(file));
+            if (File.Exists(dest))
+            {
+                try { File.SetAttributes(dest, FileAttributes.Normal); } catch { }
+            }
             File.Copy(file, dest, overwrite: true);
         }
         foreach (string subDir in Directory.GetDirectories(sourceDir))
@@ -729,13 +1014,14 @@ internal static class Program
         File.Move(tmp, signalFile);
     }
 
-    private static void WritePendingCleanupMarker(string path, string backupPath, string expectedVersion, string sessionId)
+    private static void WritePendingCleanupMarker(string path, string backupPath, string expectedVersion, string sessionId, bool requiresElevation)
     {
         string escapedBackup = EscapeJson(backupPath);
         string escapedVer = EscapeJson(expectedVersion);
         string escapedSid = EscapeJson(sessionId);
         string utc = DateTime.UtcNow.ToString("O");
-        string json = $"{{\"BackupPath\":\"{escapedBackup}\",\"ExpectedVersion\":\"{escapedVer}\",\"SessionId\":\"{escapedSid}\",\"CreatedUtc\":\"{utc}\"}}";
+        string elev = requiresElevation ? "true" : "false";
+        string json = $"{{\"BackupPath\":\"{escapedBackup}\",\"ExpectedVersion\":\"{escapedVer}\",\"SessionId\":\"{escapedSid}\",\"CreatedUtc\":\"{utc}\",\"RequiresElevation\":{elev}}}";
         Directory.CreateDirectory(Path.GetDirectoryName(path) ?? Path.GetTempPath());
         File.WriteAllText(path, json, new UTF8Encoding(false));
     }
@@ -747,9 +1033,7 @@ internal static class Program
     {
         var sb = new StringBuilder(raw.Length);
         foreach (char c in raw)
-        {
             sb.Append(char.IsLetterOrDigit(c) || c == '.' || c == '-' ? c : '_');
-        }
         return sb.ToString();
     }
 
@@ -761,13 +1045,20 @@ internal static class Program
                 return;
             string line = $"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss.fffZ}] {message}{Environment.NewLine}";
             lock (_logLock)
-            {
                 File.AppendAllText(_logPath, line, new UTF8Encoding(false));
-            }
         }
-        catch
+        catch { }
+    }
+
+    private static void TryWriteFallbackLog(string message)
+    {
+        try
         {
-            // Never crash on log failure
+            string dir = Path.Combine(Path.GetTempPath(), "FloatingIslandUpdate");
+            Directory.CreateDirectory(dir);
+            string fallback = Path.Combine(dir, "updater-arg-error.log");
+            File.AppendAllText(fallback, $"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss.fffZ}] {message}{Environment.NewLine}", new UTF8Encoding(false));
         }
+        catch { }
     }
 }

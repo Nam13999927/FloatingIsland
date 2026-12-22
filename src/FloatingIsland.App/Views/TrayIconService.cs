@@ -234,7 +234,7 @@ public sealed class TrayIconService : IDisposable
     {
         if (msg == WM_TRAYICON)
         {
-            int mouseMsg = lParam.ToInt32();
+            int mouseMsg = (int)(lParam.ToInt64() & 0xFFFF);
             if (mouseMsg == WM_LBUTTONUP)
             {
                 ToggleNotchRequested?.Invoke();

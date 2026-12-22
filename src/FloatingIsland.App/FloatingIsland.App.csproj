@@ -23,7 +23,7 @@
     <MSBuild Projects="..\FloatingIsland.Updater\FloatingIsland.Updater.csproj"
              Targets="Build"
              Properties="Configuration=$(Configuration)"
-             RemoveProperties="RuntimeIdentifier;SelfContained" />
+             RemoveProperties="RuntimeIdentifier;SelfContained;OutputPath;OutDir;BaseOutputPath" />
     <PropertyGroup>
       <HookOutputDir>..\FloatingIsland.Hook\bin\$(Configuration)\net8.0\</HookOutputDir>
       <UpdaterOutputDir>..\FloatingIsland.Updater\bin\$(Configuration)\net48\</UpdaterOutputDir>

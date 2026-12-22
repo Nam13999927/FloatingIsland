@@ -113,10 +113,19 @@ public sealed class MicPrivacyService : IDisposable
 
                 if (activeDevices.Count > 0)
                 {
-                    bool allMuted = activeDevices.All(d => d.AudioEndpointVolume.Mute);
+                    var muteStates = new List<bool>();
+                    foreach (var d in activeDevices)
+                    {
+                        try { muteStates.Add(d.AudioEndpointVolume.Mute); }
+                        catch { }
+                    }
+                    bool allMuted = muteStates.Count > 0 && muteStates.All(m => m);
                     bool next = !allMuted;
                     foreach (var d in activeDevices)
-                        d.AudioEndpointVolume.Mute = next;
+                    {
+                        try { d.AudioEndpointVolume.Mute = next; }
+                        catch { }
+                    }
 
                     lock (_gate) _isMuted = next;
                     StateChanged?.Invoke();
@@ -308,7 +317,7 @@ public sealed class MicPrivacyService : IDisposable
             var sessions = device.AudioSessionManager.Sessions;
             for (int i = 0; i < sessions.Count; i++)
             {
-                var session = sessions[i];
+                using var session = sessions[i];
                 if (session.State != AudioSessionState.AudioSessionStateActive)
                     continue;
 
@@ -344,7 +353,7 @@ public sealed class MicPrivacyService : IDisposable
 
         try
         {
-            if (!string.IsNullOrWhiteSpace(session.DisplayName))
+            if (!string.IsNullOrWhiteSpace(session.DisplayName) && !session.DisplayName.StartsWith('@'))
                 return session.DisplayName;
         }
         catch

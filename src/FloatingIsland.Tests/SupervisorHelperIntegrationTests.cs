@@ -16,10 +16,13 @@ public sealed class SupervisorHelperIntegrationTests : IDisposable
     {
         _root = Path.Combine(Path.GetTempPath(), $"fi-sup-tests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_root);
-        _updaterSource = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..", "..", "..", "..",
-            "FloatingIsland.Updater", "bin", "Release", "net48", "FloatingIsland.Updater.exe"));
+        string debugPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "FloatingIsland.Updater", "bin", "Debug", "net48", "FloatingIsland.Updater.exe"));
+        string releasePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "FloatingIsland.Updater", "bin", "Release", "net48", "FloatingIsland.Updater.exe"));
+#if DEBUG
+        _updaterSource = File.Exists(debugPath) ? debugPath : releasePath;
+#else
+        _updaterSource = File.Exists(releasePath) ? releasePath : debugPath;
+#endif
     }
 
     public void Dispose()
@@ -259,6 +262,86 @@ public sealed class SupervisorHelperIntegrationTests : IDisposable
 
         var res = await waitTask;
         Assert.Equal(SupervisorLaunchStatus.HelperExitedUnexpectedly, res.Status);
+    }
+
+    [Fact]
+    public async Task Helper_CancelFlagBeforeCloseApp_AbortsWithoutClosingOrMutating()
+    {
+        string caseDir = Path.Combine(_root, "cancel-flag");
+        string appDir = Path.Combine(caseDir, "App");
+        string tempDir = Path.Combine(caseDir, "Temp");
+        Directory.CreateDirectory(appDir);
+        Directory.CreateDirectory(tempDir);
+
+        string appExe = Path.Combine(appDir, "FloatingIsland.exe");
+        string pkg = Path.Combine(caseDir, "Setup.exe");
+        File.WriteAllText(appExe, "old-app");
+        File.WriteAllText(pkg, "valid-payload");
+        string sha = await GitHubUpdateService.ComputeSha256HexAsync(pkg);
+
+        string sessionId = "cancelsid1";
+        string signalFile = Path.Combine(tempDir, $"signal-{sessionId}.txt");
+        string cancelFile = Path.Combine(tempDir, $"cancel-{sessionId}.flag");
+        string logFile = Path.Combine(tempDir, $"update-{sessionId}.log");
+        File.WriteAllText(cancelFile, "CANCEL");
+
+        // Launch the compiled helper directly with cancel flag already raised (simulating timeout race before CLOSE_APP).
+        string args = string.Join(" ",
+            "--mode", "InnoSetup",
+            "--install-scope", "CurrentUser",
+            "--session-id", sessionId,
+            "--app-pid", Environment.ProcessId.ToString(),
+            "--app-exe", UpdateSupervisorLauncher.Quote(appExe),
+            "--app-dir", UpdateSupervisorLauncher.Quote(appDir),
+            "--package", UpdateSupervisorLauncher.Quote(pkg),
+            "--expected-sha256", sha,
+            "--expected-version", "2.0.0",
+            "--old-version", "1.9.9",
+            "--mutex-name", UpdateSupervisorLauncher.Quote($"Local\\FI.Test.{Guid.NewGuid():N}"),
+            "--signal-file", UpdateSupervisorLauncher.Quote(signalFile),
+            "--cancel-file", UpdateSupervisorLauncher.Quote(cancelFile),
+            "--log-file", UpdateSupervisorLauncher.Quote(logFile));
+
+        using var proc = Process.Start(new ProcessStartInfo(_updaterSource, args) { UseShellExecute = false, CreateNoWindow = true })!;
+        Assert.True(proc.WaitForExit(15000));
+        Assert.Equal(14, proc.ExitCode);
+        Assert.Equal("ABORT:CANCELLED_BY_APP", File.ReadAllText(signalFile).Trim());
+        Assert.Equal("old-app", File.ReadAllText(appExe));
+    }
+
+    [Fact]
+    public async Task Helper_ExpectedVersionMismatch_RollsBackAndRelaunchesOldApp()
+    {
+        string caseDir = Path.Combine(_root, "ver-mismatch");
+        string appDir = Path.Combine(caseDir, "App");
+        string tempDir = Path.Combine(caseDir, "Temp");
+        Directory.CreateDirectory(appDir);
+        Directory.CreateDirectory(tempDir);
+
+        string appExe = Path.Combine(appDir, "FloatingIsland.exe");
+        string wrongNewExe = Path.Combine(caseDir, "WrongVer.exe");
+        string setupExe = Path.Combine(caseDir, "MismatchSetup.exe");
+        string mutexName = $"Local\\FI.Test.{Guid.NewGuid():N}";
+        string markerOld = Path.Combine(caseDir, "old-back.txt");
+
+        BuildMiniExe(appExe, "1.9.9.0", $"System.IO.File.WriteAllText(@\"{markerOld}\", \"restored-1.9.9\");");
+        BuildMiniExe(wrongNewExe, "1.9.8.0", "return 0;");
+        BuildMiniExe(setupExe, "2.0.0.0", $"System.IO.File.Copy(@\"{wrongNewExe}\", @\"{appExe}\", true); return 0;");
+
+        string sha = await GitHubUpdateService.ComputeSha256HexAsync(setupExe);
+        int exitedPid = SpawnAndExitFast(Path.Combine(caseDir, "exited.exe"));
+        var info = new UpdateInstallLocationInfo(UpdateInstallKind.InnoPerUser, appDir, appExe, false);
+
+        var res = await UpdateSupervisorLauncher.LaunchAndWaitForCloseSignalAsync(
+            new SupervisorLaunchRequest(
+                Guid.NewGuid().ToString("N")[..10], info, setupExe, sha, "2.0.0", "1.9.9", exitedPid,
+                HelperSourcePath: _updaterSource, TempDir: tempDir, MutexName: mutexName,
+                HelperSignalTimeoutSeconds: 15, WaitTimeoutSeconds: 10, SetupTimeoutSeconds: 30));
+
+        Assert.Equal(SupervisorLaunchStatus.CloseAppSignaled, res.Status);
+        Assert.True(await WaitForFileAsync(markerOld, TimeSpan.FromSeconds(15)));
+        Assert.Equal("restored-1.9.9", File.ReadAllText(markerOld));
+        Assert.Contains("FileVersion mismatch", File.ReadAllText(res.LogFilePath));
     }
 
     private static int SpawnAndExitFast(string exePath)

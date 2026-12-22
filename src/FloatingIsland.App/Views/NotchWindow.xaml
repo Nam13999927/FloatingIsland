@@ -120,36 +120,6 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <!-- Dismiss button (×) shown on dismissible toasts (e.g. Update notification) -->
-                        <Button Grid.Column="3" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand"
-                                FocusVisualStyle="{x:Null}" ToolTip="Đóng thông báo"
-                                Click="DismissToastButton_Click" MouseLeftButtonUp="DismissToastButton_MouseLeftButtonUp">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="10">
-                                                    <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
-                                                          Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}" />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasDismissibleToast}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
                     </Grid>
 
                     <!-- Kiểu 1 Mic Privacy indicator (click to mute/unmute without expanding; 20x20 inline inside 24px strip) -->

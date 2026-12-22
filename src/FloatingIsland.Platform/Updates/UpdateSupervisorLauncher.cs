@@ -53,6 +53,7 @@ public static class UpdateSupervisorLauncher
         Directory.CreateDirectory(tempDir);
 
         string signalFile = Path.Combine(tempDir, $"signal-{request.SessionId}.txt");
+        string cancelFile = Path.Combine(tempDir, $"cancel-{request.SessionId}.flag");
         string logFile = Path.Combine(tempDir, $"update-{request.SessionId}.log");
         string setupLogFile = Path.Combine(tempDir, $"setup-v{request.ExpectedVersion}-{request.SessionId}.log");
         string pendingCleanupFile = Path.Combine(tempDir, "pending-backup-cleanup.json");
@@ -61,12 +62,8 @@ public static class UpdateSupervisorLauncher
             : request.HelperSourcePath;
         string copiedHelper = Path.Combine(tempDir, $"FloatingIsland.Updater-{request.SessionId}.exe");
 
-        try
-        {
-            if (File.Exists(signalFile))
-                File.Delete(signalFile);
-        }
-        catch { }
+        TryDeleteFile(signalFile);
+        TryDeleteFile(cancelFile);
 
         if (!File.Exists(sourceHelper))
         {
@@ -93,8 +90,10 @@ public static class UpdateSupervisorLauncher
         }
 
         string mode = request.InstallInfo.Kind == UpdateInstallKind.Portable ? "Portable" : "InnoSetup";
+        string installScope = request.InstallInfo.Kind == UpdateInstallKind.InnoPerMachine ? "AllUsers" : "CurrentUser";
         string args = string.Join(" ",
             "--mode", mode,
+            "--install-scope", installScope,
             "--session-id", Quote(request.SessionId),
             "--app-pid", request.AppPid.ToString(),
             "--app-exe", Quote(request.InstallInfo.AppExePath),
@@ -105,6 +104,7 @@ public static class UpdateSupervisorLauncher
             "--old-version", Quote(request.OldVersion),
             "--mutex-name", Quote(request.MutexName),
             "--signal-file", Quote(signalFile),
+            "--cancel-file", Quote(cancelFile),
             "--log-file", Quote(logFile),
             "--setup-log-file", Quote(setupLogFile),
             "--pending-cleanup-file", Quote(pendingCleanupFile),
@@ -126,6 +126,8 @@ public static class UpdateSupervisorLauncher
         Process? helperProc;
         try
         {
+            // Hold a read-only FileShare.Read lock while spawning to prevent write tampering between copy and launch.
+            using var helperReadLock = new FileStream(copiedHelper, FileMode.Open, FileAccess.Read, FileShare.Read);
             helperProc = Process.Start(psi);
         }
         catch (Win32Exception ex)
@@ -157,7 +159,7 @@ public static class UpdateSupervisorLauncher
 
         using (helperProc)
         {
-            return await WaitForSignalAsync(helperProc, request.SessionId, signalFile, logFile, TimeSpan.FromSeconds(request.HelperSignalTimeoutSeconds), ct)
+            return await WaitForSignalAsync(helperProc, request.SessionId, signalFile, logFile, TimeSpan.FromSeconds(request.HelperSignalTimeoutSeconds), cancelFile, ct)
                 .ConfigureAwait(false);
         }
     }
@@ -193,70 +195,103 @@ public static class UpdateSupervisorLauncher
         string signalFile,
         string logFile,
         TimeSpan timeout,
+        string? cancelFile = null,
         CancellationToken ct = default)
     {
         var deadline = DateTimeOffset.UtcNow + timeout;
 
-        while (DateTimeOffset.UtcNow < deadline)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-
-            string? signal = TryReadSignal(signalFile);
-            if (!string.IsNullOrWhiteSpace(signal))
+            while (DateTimeOffset.UtcNow < deadline)
             {
-                if (string.Equals(signal, "CLOSE_APP", StringComparison.OrdinalIgnoreCase))
-                {
-                    return new SupervisorLaunchResult(
-                        SupervisorLaunchStatus.CloseAppSignaled,
-                        sessionId,
-                        "CLOSE_APP",
-                        logFile,
-                        signalFile);
-                }
+                ct.ThrowIfCancellationRequested();
 
-                if (signal.StartsWith("ABORT:", StringComparison.OrdinalIgnoreCase))
-                {
-                    string reason = signal["ABORT:".Length..].Trim();
-                    return new SupervisorLaunchResult(
-                        SupervisorLaunchStatus.AbortedByHelper,
-                        sessionId,
-                        reason,
-                        logFile,
-                        signalFile);
-                }
-            }
-
-            bool exited = false;
-            try { exited = helperProc.HasExited; } catch { exited = true; }
-            if (exited)
-            {
-                // One final check in case helper wrote signal right before exiting.
-                signal = TryReadSignal(signalFile);
+                string? signal = TryReadSignal(signalFile);
                 if (!string.IsNullOrWhiteSpace(signal))
                 {
                     if (string.Equals(signal, "CLOSE_APP", StringComparison.OrdinalIgnoreCase))
-                        return new SupervisorLaunchResult(SupervisorLaunchStatus.CloseAppSignaled, sessionId, "CLOSE_APP", logFile, signalFile);
+                    {
+                        return new SupervisorLaunchResult(
+                            SupervisorLaunchStatus.CloseAppSignaled,
+                            sessionId,
+                            "CLOSE_APP",
+                            logFile,
+                            signalFile);
+                    }
+
                     if (signal.StartsWith("ABORT:", StringComparison.OrdinalIgnoreCase))
-                        return new SupervisorLaunchResult(SupervisorLaunchStatus.AbortedByHelper, sessionId, signal["ABORT:".Length..].Trim(), logFile, signalFile);
+                    {
+                        string reason = signal["ABORT:".Length..].Trim();
+                        return new SupervisorLaunchResult(
+                            SupervisorLaunchStatus.AbortedByHelper,
+                            sessionId,
+                            reason,
+                            logFile,
+                            signalFile);
+                    }
                 }
 
-                return new SupervisorLaunchResult(
-                    SupervisorLaunchStatus.HelperExitedUnexpectedly,
-                    sessionId,
-                    "Trình hỗ trợ cập nhật đã dừng đột ngột trước khi bắt đầu cài đặt. Đã hủy cập nhật.",
-                    logFile,
-                    signalFile);
-            }
+                bool exited = false;
+                try { exited = helperProc.HasExited; } catch { exited = true; }
+                if (exited)
+                {
+                    signal = TryReadSignal(signalFile);
+                    if (!string.IsNullOrWhiteSpace(signal))
+                    {
+                        if (string.Equals(signal, "CLOSE_APP", StringComparison.OrdinalIgnoreCase))
+                            return new SupervisorLaunchResult(SupervisorLaunchStatus.CloseAppSignaled, sessionId, "CLOSE_APP", logFile, signalFile);
+                        if (signal.StartsWith("ABORT:", StringComparison.OrdinalIgnoreCase))
+                            return new SupervisorLaunchResult(SupervisorLaunchStatus.AbortedByHelper, sessionId, signal["ABORT:".Length..].Trim(), logFile, signalFile);
+                    }
 
-            await Task.Delay(100, ct).ConfigureAwait(false);
+                    return new SupervisorLaunchResult(
+                        SupervisorLaunchStatus.HelperExitedUnexpectedly,
+                        sessionId,
+                        "Trình hỗ trợ cập nhật đã dừng đột ngột trước khi bắt đầu cài đặt. Đã hủy cập nhật.",
+                        logFile,
+                        signalFile);
+                }
+
+                await Task.Delay(100, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            CancelAndTerminateHelper(helperProc, cancelFile);
+            throw;
         }
 
+        // Timed out: signal cancel flag AND kill helper (best-effort if elevated) so it cannot mutate files later!
+        CancelAndTerminateHelper(helperProc, cancelFile);
         return new SupervisorLaunchResult(
             SupervisorLaunchStatus.TimedOutWaitingForHelper,
             sessionId,
             "Quá thời gian chờ trình hỗ trợ cập nhật phản hồi. Đã hủy cập nhật.",
             logFile,
             signalFile);
+    }
+
+    private static void CancelAndTerminateHelper(Process helperProc, string? cancelFile)
+    {
+        if (!string.IsNullOrWhiteSpace(cancelFile))
+        {
+            try
+            {
+                string tmp = cancelFile + ".tmp";
+                File.WriteAllText(tmp, "CANCEL");
+                if (File.Exists(cancelFile))
+                    File.Delete(cancelFile);
+                File.Move(tmp, cancelFile);
+            }
+            catch { }
+        }
+
+        try
+        {
+            if (!helperProc.HasExited)
+                helperProc.Kill();
+        }
+        catch { }
     }
 
     private static string? TryReadSignal(string signalFile)
@@ -273,7 +308,44 @@ public static class UpdateSupervisorLauncher
         }
     }
 
-    private static string Quote(string value) => $"\"{value.Replace("\"", "\\\"")}\"";
+    /// <summary>
+    /// Windows CommandLineToArgvW-compatible argument quoting (handles backslashes before quotes and trailing backslashes).
+    /// </summary>
+    internal static string Quote(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "\"\"";
+
+        var sb = new System.Text.StringBuilder(value.Length + 4);
+        sb.Append('"');
+        int backslashes = 0;
+        foreach (char c in value)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0)
+            sb.Append('\\', backslashes * 2);
+        sb.Append('"');
+        return sb.ToString();
+    }
 
     private static void TryDeleteFile(string path)
     {
