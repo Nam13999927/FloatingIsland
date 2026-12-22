@@ -62,6 +62,17 @@ public static class WindowActivationHelper
         NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, exStyle);
     }
 
+    public static void SetClickThroughToolWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        int exStyle = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+        exStyle |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE |
+                   NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
+        NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, exStyle);
+    }
+
     public static void SetWindowPositionPixels(IntPtr hwnd, int xPx, int yPx)
     {
         if (hwnd == IntPtr.Zero)

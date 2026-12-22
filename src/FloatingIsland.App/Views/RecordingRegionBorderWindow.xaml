@@ -1,0 +1,20 @@
+<Window x:Class="FloatingIsland.App.Views.RecordingRegionBorderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        IsHitTestVisible="False">
+    <Grid>
+        <Rectangle Stroke="{StaticResource AccentRedBrush}"
+                   StrokeThickness="2"
+                   StrokeDashArray="4 3"
+                   RadiusX="2"
+                   RadiusY="2"
+                   IsHitTestVisible="False" />
+    </Grid>
+</Window>

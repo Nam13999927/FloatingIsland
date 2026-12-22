@@ -1,0 +1,54 @@
+<Window x:Class="FloatingIsland.App.Views.RegionSelectWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Cursor="Cross"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        MouseMove="Window_MouseMove"
+        MouseLeftButtonUp="Window_MouseLeftButtonUp"
+        MouseRightButtonDown="Window_MouseRightButtonDown">
+    <Canvas x:Name="OverlayCanvas" Background="#01000000">
+        <!-- Dimmed mask with cutout geometry -->
+        <Path x:Name="DimMaskPath" Fill="#66000000" IsHitTestVisible="False" />
+
+        <!-- Selection frame -->
+        <Border x:Name="SelectionBorder"
+                Visibility="Collapsed"
+                BorderBrush="#F2FFFFFF"
+                BorderThickness="1.5"
+                Background="Transparent"
+                IsHitTestVisible="False" />
+
+        <!-- Dimension / hint pill badge -->
+        <Border x:Name="SizeBadge"
+                Visibility="Collapsed"
+                Background="#E60C0C0F"
+                BorderBrush="{StaticResource ShellRimBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="10,4"
+                IsHitTestVisible="False">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="SizeText"
+                           FontFamily="{StaticResource AppFontFamily}"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           Typography.NumeralAlignment="Tabular" />
+                <TextBlock x:Name="HintText"
+                           Visibility="Collapsed"
+                           Margin="8,0,0,0"
+                           FontFamily="{StaticResource AppFontFamily}"
+                           FontSize="11"
+                           FontWeight="Regular"
+                           Foreground="{StaticResource AccentAmberBrush}" />
+            </StackPanel>
+        </Border>
+    </Canvas>
+</Window>
