@@ -33,6 +33,8 @@ public partial class NotchWindow : Window
     private readonly IslandPointerTracker _pointerTracker = new(TimeSpan.FromMilliseconds(120));
     private readonly DispatcherTimer _pointerTimer;
     private readonly DispatcherTimer _clockTimer;
+    private readonly DispatcherTimer _displaySettleTimer;
+    private bool _isUpdatingWindowBounds;
 
     private readonly NowTabView _nowTabView;
     private readonly FileTrayTabView _fileTrayTabView;
@@ -153,6 +155,9 @@ public partial class NotchWindow : Window
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
         _clockTimer.Tick += OnClockTick;
         _clockTimer.Start();
+
+        _displaySettleTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+        _displaySettleTimer.Tick += OnDisplaySettleTick;
 
         SyncShellShape();
         UpdateActiveTabContent();
@@ -303,10 +308,11 @@ public partial class NotchWindow : Window
         {
             int screenX = unchecked((short)(lParam.ToInt64() & 0xFFFF));
             int screenY = unchecked((short)((lParam.ToInt64() >> 16) & 0xFFFF));
+            var (scaleX, _) = GetEffectiveDpiScale();
             var (dipX, dipY) = IslandPointerTracker.ScreenPixelsToCanvasDip(
                 screenX, screenY,
                 _cachedMonitor.Bounds.Left, _cachedMonitor.Bounds.Top,
-                _cachedMonitor.Bounds.Width, _cachedMonitor.DpiScale,
+                _cachedMonitor.Bounds.Width, scaleX,
                 FixedCanvasWidth);
 
             var shellRect = GetCurrentShellRect();
@@ -342,22 +348,67 @@ public partial class NotchWindow : Window
         UpdateContentClip();
     }
 
-    private void PositionFixedCanvasOnMonitor()
+    private (double ScaleX, double ScaleY) GetEffectiveDpiScale()
     {
-        double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
-        int widthPx = (int)Math.Round(FixedCanvasWidth * scale);
-        int xPx = _cachedMonitor.Bounds.Left + (_cachedMonitor.Bounds.Width - widthPx) / 2;
-        int yPx = _cachedMonitor.Bounds.Top;
-
         if (_hwnd != IntPtr.Zero)
         {
-            WindowActivationHelper.SetWindowPositionPixels(_hwnd, xPx, yPx);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            if (dpi.DpiScaleX > 0 && dpi.DpiScaleY > 0)
+                return (dpi.DpiScaleX, dpi.DpiScaleY);
         }
-        else
+
+        double fallback = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
+        return (fallback, fallback);
+    }
+
+    private void PositionFixedCanvasOnMonitor()
+    {
+        if (_isUpdatingWindowBounds)
+            return;
+
+        _isUpdatingWindowBounds = true;
+        try
         {
-            Left = xPx / scale;
-            Top = yPx / scale;
+            var (scaleX, scaleY) = GetEffectiveDpiScale();
+            var (xPx, yPx, widthPx, heightPx) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
+                _cachedMonitor.Bounds.Left,
+                _cachedMonitor.Bounds.Top,
+                _cachedMonitor.Bounds.Width,
+                scaleX,
+                scaleY,
+                FixedCanvasWidth,
+                FixedCanvasHeight);
+
+            if (Math.Abs(Width - FixedCanvasWidth) > 0.5)
+                Width = FixedCanvasWidth;
+            if (Math.Abs(Height - FixedCanvasHeight) > 0.5)
+                Height = FixedCanvasHeight;
+
+            if (_hwnd != IntPtr.Zero)
+            {
+                WindowActivationHelper.SetWindowBoundsPixels(_hwnd, xPx, yPx, widthPx, heightPx);
+            }
+            else
+            {
+                Left = xPx / scaleX;
+                Top = yPx / scaleY;
+            }
         }
+        finally
+        {
+            _isUpdatingWindowBounds = false;
+        }
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (_hwnd == IntPtr.Zero)
+            return;
+
+        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        PositionFixedCanvasOnMonitor();
+        ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -367,7 +418,19 @@ public partial class NotchWindow : Window
             _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
             PositionFixedCanvasOnMonitor();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+
+            // Re-sync once Windows finishes Win+P topology and Per-Monitor DPI transitions
+            _displaySettleTimer.Stop();
+            _displaySettleTimer.Start();
         });
+    }
+
+    private void OnDisplaySettleTick(object? sender, EventArgs e)
+    {
+        _displaySettleTimer.Stop();
+        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        PositionFixedCanvasOnMonitor();
+        ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -584,10 +647,11 @@ public partial class NotchWindow : Window
         if (!WindowActivationHelper.TryGetCursorScreenPosition(out int cx, out int cy))
             return;
 
+        var (scaleX, _) = GetEffectiveDpiScale();
         var (dipX, dipY) = IslandPointerTracker.ScreenPixelsToCanvasDip(
             cx, cy,
             _cachedMonitor.Bounds.Left, _cachedMonitor.Bounds.Top,
-            _cachedMonitor.Bounds.Width, _cachedMonitor.DpiScale,
+            _cachedMonitor.Bounds.Width, scaleX,
             FixedCanvasWidth);
 
         if (_viewModel.IsDragOverDropZone && !WindowActivationHelper.IsAnyMouseButtonDown())
@@ -685,7 +749,7 @@ public partial class NotchWindow : Window
 
         bool isPill = _settings.IslandShape == IslandShape.Pill;
         double pillTop = isPill ? 8.0 : 0.0;
-        double dpi = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
+        double dpi = GetEffectiveDpiScale().ScaleX;
 
         UltraThinView.Visibility = state == NotchVisualState.UltraThinStrip ? Visibility.Visible : Visibility.Collapsed;
         FullPillView.Visibility = state == NotchVisualState.FullPill ? Visibility.Visible : Visibility.Collapsed;
@@ -1134,6 +1198,8 @@ public partial class NotchWindow : Window
         _clipboardMonitor?.Dispose();
         _pointerTimer.Stop();
         _clockTimer.Stop();
+        _displaySettleTimer.Stop();
+        _displaySettleTimer.Tick -= OnDisplaySettleTick;
         _animator.Dispose();
         base.OnClosed(e);
     }

@@ -77,6 +77,21 @@ public static class WindowActivationHelper
             NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
     }
 
+    public static void SetWindowBoundsPixels(IntPtr hwnd, int xPx, int yPx, int widthPx, int heightPx)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        NativeMethods.SetWindowPos(
+            hwnd,
+            IntPtr.Zero,
+            xPx,
+            yPx,
+            widthPx,
+            heightPx,
+            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+    }
+
     public static void BringHwndToForeground(IntPtr hwnd)
     {
         if (hwnd != IntPtr.Zero)

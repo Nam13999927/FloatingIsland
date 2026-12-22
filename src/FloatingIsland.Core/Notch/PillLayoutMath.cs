@@ -61,4 +61,21 @@ public static class PillLayoutMath
 
         return (620.0, 252.0);
     }
+
+    public static (int XPx, int YPx, int WidthPx, int HeightPx) ComputeCanvasWindowBoundsPx(
+        int monitorLeftPx,
+        int monitorTopPx,
+        int monitorWidthPx,
+        double dpiScaleX,
+        double dpiScaleY,
+        double canvasWidthDip,
+        double canvasHeightDip)
+    {
+        double sx = dpiScaleX > 0 ? dpiScaleX : 1.0;
+        double sy = dpiScaleY > 0 ? dpiScaleY : 1.0;
+        int widthPx = Math.Max(1, (int)Math.Round(canvasWidthDip * sx));
+        int heightPx = Math.Max(1, (int)Math.Round(canvasHeightDip * sy));
+        int xPx = monitorLeftPx + (monitorWidthPx - widthPx) / 2;
+        return (xPx, monitorTopPx, widthPx, heightPx);
+    }
 }

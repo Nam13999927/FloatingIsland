@@ -71,4 +71,28 @@ public sealed class PillLayoutMathTests
         Assert.True(2 * PillLayoutMath.DropTileOuterHeight <= h8 - outerPad);
         Assert.True(4 * PillLayoutMath.DropTileOuterWidth <= w8 - outerPad - PillLayoutMath.DropScrollbarWidth);
     }
+
+    [Theory]
+    [InlineData(0, 0, 1920, 1.0, 610, 0, 700, 460)]
+    [InlineData(0, 0, 2560, 1.5, 755, 0, 1050, 690)]
+    [InlineData(0, 0, 2560, 1.75, 667, 0, 1225, 805)]
+    [InlineData(0, 0, 3840, 2.0, 1220, 0, 1400, 920)]
+    [InlineData(-1920, 100, 1920, 1.25, -1398, 100, 875, 575)]
+    public void ComputeCanvasWindowBoundsPx_ScalesPhysicalSizeAndCentersAcrossAllDpis(
+        int monLeft, int monTop, int monWidth, double dpi,
+        int expectedX, int expectedY, int expectedW, int expectedH)
+    {
+        var (x, y, w, h) = PillLayoutMath.ComputeCanvasWindowBoundsPx(monLeft, monTop, monWidth, dpi, dpi, 700.0, 460.0);
+
+        Assert.Equal(expectedX, x);
+        Assert.Equal(expectedY, y);
+        Assert.Equal(expectedW, w);
+        Assert.Equal(expectedH, h);
+
+        // Monitor horizontal center must map directly to canvas center (350 DIP)
+        int centerPx = monLeft + monWidth / 2;
+        var (dipX, dipY) = IslandPointerTracker.ScreenPixelsToCanvasDip(centerPx, monTop, monLeft, monTop, monWidth, dpi, 700.0);
+        Assert.Equal(350.0, dipX, precision: 2);
+        Assert.Equal(0.0, dipY, precision: 2);
+    }
 }
