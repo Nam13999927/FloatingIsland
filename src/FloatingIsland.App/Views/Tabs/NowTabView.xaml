@@ -10,37 +10,32 @@
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0">
-        <!-- CASE 1: HasMedia == true — Apple-style 2-column Media + Synced Lyrics -->
-        <Grid>
-            <Grid.Style>
-                <Style TargetType="Grid">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasMedia}" Value="True">
-                            <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Grid.Style>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+            <!-- CASE 1: HasMedia == true — 2-column Media + Synced Lyrics / AI Sessions -->
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasMedia}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
 
-            <Grid Grid.Row="0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="226" />
-                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="228" />
+                    <ColumnDefinition Width="12" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: CiiBoard Obsidian Media Card -->
+                <!-- Left: Obsidian Media Card -->
                 <Border Grid.Column="0"
                         Background="{StaticResource MediaCardBgBrush}"
-                        BorderBrush="#12FFFFFF"
+                        BorderBrush="{StaticResource HairlineBrush}"
                         BorderThickness="1"
                         CornerRadius="12"
-                        Padding="14"
+                        Padding="12"
                         VerticalAlignment="Center">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -51,15 +46,15 @@
 
                         <Grid Grid.Row="0" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="MediaHeader_MouseLeftButtonUp">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="50" />
+                                <ColumnDefinition Width="48" />
                                 <ColumnDefinition Width="12" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Width="50" Height="50" CornerRadius="12" Background="#23232C" ClipToBounds="True">
+                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}" ClipToBounds="True">
                                 <Grid>
                                     <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="18" Height="18" Stroke="{StaticResource TextMutedBrush}"
+                                          Width="16" Height="16" Stroke="{StaticResource TextMutedBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     <Image Source="{Binding AlbumArt}" Stretch="UniformToFill" />
                                 </Grid>
@@ -67,41 +62,56 @@
 
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding MediaTitle}" Style="{StaticResource TitleTextStyle}"
-                                           FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                           FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding MediaSubtitle}" Style="{StaticResource CaptionTextStyle}"
                                            Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
-                                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Grid>
 
                         <!-- Rounded Pill Timeline + Tabular Elapsed / Duration -->
-                        <StackPanel Grid.Row="1" Margin="0,16,0,14">
+                        <StackPanel Grid.Row="1" Margin="0,16,0,12">
                             <ProgressBar Style="{StaticResource RoundedProgressBarStyle}"
-                                         Height="5" Minimum="0" Maximum="100"
+                                         Height="4" Minimum="0" Maximum="100"
                                          Value="{Binding MediaProgressPercent, Mode=OneWay}" />
-                            <Grid Margin="0,6,0,0">
+                            <Grid Margin="0,8,0,0">
                                 <TextBlock Text="{Binding ElapsedTimeText}" Style="{StaticResource CaptionTextStyle}"
                                            Foreground="{StaticResource TextSecondaryBrush}"
-                                           FontSize="10.5" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Left" />
+                                           FontSize="11" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Left" />
                                 <TextBlock Text="{Binding DurationTimeText}" Style="{StaticResource CaptionTextStyle}"
                                            Foreground="{StaticResource TextSecondaryBrush}"
-                                           FontSize="10.5" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" />
+                                           FontSize="11" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" />
                             </Grid>
                         </StackPanel>
 
-                        <!-- Transport Controls (Double-chevron seek + crisp 42x42 white Play/Pause) -->
+                        <!-- Transport Controls (40x40 touch targets, half-height radius 20) -->
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button Style="{StaticResource NavIconButtonStyle}" Width="38" Height="38"
+                            <Button Style="{StaticResource NavIconButtonStyle}" Width="40" Height="40"
                                     Command="{Binding PreviousTrackCommand}" ToolTip="Bài trước">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="20">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
                                 <Path Data="{StaticResource IconRewind}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.6" />
+                                      Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
                             </Button>
 
-                            <Button Width="42" Height="42" Margin="14,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="40" Height="40" Margin="12,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
                                     Command="{Binding PlayPauseCommand}" ToolTip="Phát / Tạm dừng">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="#F4F4F7" CornerRadius="21">
+                                        <Border x:Name="Bd" Background="#FFFFFFFF" CornerRadius="20">
                                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -115,8 +125,9 @@
                                     </ControlTemplate>
                                 </Button.Template>
                                 <Grid>
-                                    <Path Data="{StaticResource IconPlay}" Width="15" Height="15" Stretch="Uniform"
-                                          Fill="#0C0C0F" Stroke="#0C0C0F" StrokeThickness="1.2"
+                                    <!-- Optical centering for play triangle -->
+                                    <Path Data="{StaticResource IconPlay}" Width="16" Height="16" Stretch="Uniform"
+                                          Fill="#0C0C0F" Stroke="#0C0C0F" StrokeThickness="1.75"
                                           StrokeLineJoin="Round" Margin="2,0,0,0"
                                           HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path.Style>
@@ -130,7 +141,7 @@
                                             </Style>
                                         </Path.Style>
                                     </Path>
-                                    <Path Data="{StaticResource IconPause}" Width="13.5" Height="13.5" Stretch="Uniform"
+                                    <Path Data="{StaticResource IconPause}" Width="16" Height="16" Stretch="Uniform"
                                           Fill="#0C0C0F" StrokeThickness="0"
                                           HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path.Style>
@@ -147,16 +158,31 @@
                                 </Grid>
                             </Button>
 
-                            <Button Style="{StaticResource NavIconButtonStyle}" Width="38" Height="38"
+                            <Button Style="{StaticResource NavIconButtonStyle}" Width="40" Height="40"
                                     Command="{Binding NextTrackCommand}" ToolTip="Bài tiếp">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="20">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
                                 <Path Data="{StaticResource IconFastForward}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.6" />
+                                      Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
                             </Button>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- Right: Synced Lyrics OR AI Sessions (replaces Lyrics when agent is Working / recently Done) -->
+                <!-- Right: Synced Lyrics OR AI Sessions -->
                 <Grid Grid.Column="2">
                     <!-- Lyrics Pane -->
                     <Grid>
@@ -175,14 +201,13 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="2,2,0,6">
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
                             <Path Data="{StaticResource IconLyrics}" Style="{StaticResource LucideIconPathStyle}"
-                                  Width="11" Height="11" Stroke="{StaticResource TextMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <TextBlock Text="Lyrics" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold"
+                                  Width="16" Height="16" Stroke="{StaticResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Lyrics" Style="{StaticResource SubtitleTextStyle}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
-                        <!-- Synced Lines ScrollViewer with Top/Bottom OpacityMask -->
                         <ScrollViewer x:Name="LyricsScrollViewer"
                                       Grid.Row="1"
                                       VerticalScrollBarVisibility="Hidden"
@@ -205,20 +230,20 @@
                                     </Style.Triggers>
                                 </Style>
                             </ScrollViewer.Style>
-                            <ItemsControl x:Name="LyricsItemsControl" ItemsSource="{Binding LyricLines}" Margin="2,42,4,42">
+                            <ItemsControl x:Name="LyricsItemsControl" ItemsSource="{Binding LyricLines}" Margin="0,40,4,40">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,4">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
-                                                    <Setter Property="FontSize" Value="11.5" />
+                                                    <Setter Property="FontSize" Value="11" />
                                                     <Setter Property="FontWeight" Value="Medium" />
                                                     <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                            <Setter Property="FontSize" Value="12.5" />
+                                                            <Setter Property="FontSize" Value="12" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
-                                                            <Setter Property="Foreground" Value="#FFFFFF" />
+                                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -229,7 +254,6 @@
                             </ItemsControl>
                         </ScrollViewer>
 
-                        <!-- Plain Lyrics fallback -->
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <ScrollViewer.Style>
                                 <Style TargetType="ScrollViewer">
@@ -241,11 +265,10 @@
                                     </Style.Triggers>
                                 </Style>
                             </ScrollViewer.Style>
-                            <TextBlock Text="{Binding PlainLyricsText}" Style="{StaticResource SubtitleTextStyle}"
-                                       FontSize="11" TextWrapping="Wrap" Margin="2,0,6,0" />
+                            <TextBlock Text="{Binding PlainLyricsText}" Style="{StaticResource CaptionTextStyle}"
+                                       FontSize="11" TextWrapping="Wrap" Margin="0,0,4,0" />
                         </ScrollViewer>
 
-                        <!-- No Lyrics status -->
                         <TextBlock Grid.Row="1" Text="{Binding LyricsStatusText}" TextWrapping="Wrap"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">
                             <TextBlock.Style>
@@ -264,7 +287,7 @@
                         </TextBlock>
                     </Grid>
 
-                    <!-- AI Sessions view in right column (CiiBoard style, replaces Lyrics when agent is active) -->
+                    <!-- AI Sessions view in right column -->
                     <Grid>
                         <Grid.Style>
                             <Style TargetType="Grid">
@@ -279,16 +302,15 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="4,4,2,10">
-                            <TextBlock Text="AI sessions" Style="{StaticResource CaptionTextStyle}"
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="AI sessions" Style="{StaticResource SubtitleTextStyle}"
                                        FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
                                        FontWeight="SemiBold" VerticalAlignment="Center" />
                             <Button Content="Xóa xong"
                                     Command="{Binding ClearCompletedSessionsCommand}"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
-                                    Padding="6,2" FontSize="10">
+                                    Padding="8,4" FontSize="11">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -304,165 +326,161 @@
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding AgentSessions}" ItemTemplate="{DynamicResource CompactSessionTemplate}" />
                         </ScrollViewer>
-                        <TextBlock Grid.Row="2" Text="Nhấn vào phiên để chuyển sang cửa sổ."
-                                   Style="{StaticResource CaptionTextStyle}" FontSize="10.5"
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   HorizontalAlignment="Center" Margin="0,6,0,2" />
                     </Grid>
                 </Grid>
             </Grid>
-        </Grid>
 
-        <!-- CASE 2: HasMedia == false — Quiet Clock + Spacious AI Sessions -->
-        <Grid>
-            <Grid.Style>
-                <Style TargetType="Grid">
-                    <Setter Property="Visibility" Value="Visible" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasMedia}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Grid.Style>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="34" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+            <!-- CASE 2: HasMedia == false — Quiet Clock + Spacious AI Sessions -->
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasMedia}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-            <!-- Quiet Clock + LAN bar -->
-            <Grid Grid.Row="0" Margin="4,0,4,4">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ClockTime}" Style="{StaticResource ClockTextStyle}" FontSize="13.5" />
-                    <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding ClockDate}" Style="{StaticResource CaptionTextStyle}" FontSize="11" VerticalAlignment="Center" />
-                </StackPanel>
+                <!-- Sleek 1-line Clock + LAN bar -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ClockTime}" Style="{StaticResource ClockTextStyle}" FontSize="15" />
+                        <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ClockDate}" Style="{StaticResource CaptionTextStyle}" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
 
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource DoneFgBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsLocalSendPortInUse}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource AccentAmberBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding LocalSendStatusText}" Style="{StaticResource CaptionTextStyle}" FontSize="10.5" />
-                </StackPanel>
-            </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{StaticResource DoneFgBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLocalSendPortInUse}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource AccentAmberBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding LocalSendStatusText}" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                    </StackPanel>
+                </Grid>
 
-            <!-- Spacious AI Sessions List -->
-            <Border Grid.Row="1" Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="10,8">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+                <!-- Spacious AI Sessions List -->
+                <Border Grid.Row="1" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="2,0,2,6">
-                        <TextBlock Text="AI sessions" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding AgentSummaryText}" Style="{StaticResource CaptionTextStyle}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <Button Style="{StaticResource SubtleActionPillStyle}" Padding="4,1" FontSize="10"
-                                    Content="Xóa xong" Command="{Binding ClearCompletedSessionsCommand}" />
-                        </StackPanel>
-                    </Grid>
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="AI sessions" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding AgentSummaryText}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
+                                           Typography.NumeralAlignment="Tabular" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource SubtleActionPillStyle}" Padding="8,4" FontSize="11"
+                                        Content="Xóa xong" Command="{Binding ClearCompletedSessionsCommand}" />
+                            </StackPanel>
+                        </Grid>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding AgentSessions}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Command="{Binding DataContext.FocusAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" Margin="0,0,0,4" Cursor="Hand" FocusVisualStyle="{x:Null}">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="8,6">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="46" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <ContentControl Grid.Column="0" Content="{Binding}"
-                                                                        ContentTemplate="{DynamicResource AgentLogoBadgeTemplate}"
-                                                                        Focusable="False" />
-                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource SubtitleTextStyle}"
-                                                                       Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding SubtitleText}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
-                                                        </StackPanel>
-                                                        <Border Grid.Column="2" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" Margin="8,0,6,0">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="{StaticResource DoneBgBrush}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsWorking}" Value="True">
-                                                                            <Setter Property="Background" Value="{StaticResource WorkingBgBrush}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
-                                                            <TextBlock Text="{Binding StatusLabel}" FontSize="10" FontWeight="SemiBold">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="{StaticResource DoneFgBrush}" />
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding AgentSessions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding DataContext.FocusAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" Margin="0,0,0,4" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                ToolTip="Nhấn để chuyển tới cửa sổ phiên">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="8">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="48" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <ContentControl Grid.Column="0" Content="{Binding}"
+                                                                            ContentTemplate="{DynamicResource AgentLogoBadgeTemplate}"
+                                                                            Focusable="False" />
+                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource BaseTextStyle}"
+                                                                           FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding SubtitleText}" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                                            </StackPanel>
+                                                            <Border Grid.Column="2" CornerRadius="12" Padding="8,4" VerticalAlignment="Center" Margin="8,0,8,0">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{StaticResource DoneBgBrush}" />
                                                                         <Style.Triggers>
                                                                             <DataTrigger Binding="{Binding IsWorking}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{StaticResource WorkingFgBrush}" />
+                                                                                <Setter Property="Background" Value="{StaticResource WorkingBgBrush}" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </Border>
-                                                        <TextBlock Grid.Column="3" Text="{Binding ElapsedText}" Style="{StaticResource CaptionTextStyle}"
-                                                                   Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{StaticResource DoneFgBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsWorking}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{StaticResource WorkingFgBrush}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="3" Text="{Binding ElapsedText}" Style="{StaticResource CaptionTextStyle}"
+                                                                       FontSize="11" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
 
-                    <TextBlock Grid.Row="1" Text="Chưa có phiên AI nào đang chạy. Bật hook trong Cài đặt."
-                               TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasAgentSessions}" Value="False">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </Border>
-
-            <TextBlock Grid.Row="2" Text="Nhấn vào phiên để chuyển tới cửa sổ." Style="{StaticResource CaptionTextStyle}"
-                       FontSize="10" Margin="6,6,0,0" />
+                        <TextBlock Grid.Row="1" Text="Chưa có phiên AI nào đang chạy. Bật hook trong Cài đặt."
+                                   TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasAgentSessions}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
-        </Grid>
 
-        <!-- Stage 3: Compact Bluetooth Battery chip row (only when devices report battery) -->
-        <ItemsControl Grid.Row="1" ItemsSource="{Binding BluetoothDevices}" Margin="0,8,0,0">
+        <!-- Stage 3: Compact Bluetooth Battery chip row -->
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding BluetoothDevices}" Margin="0,12,0,0">
             <ItemsControl.Style>
                 <Style TargetType="ItemsControl">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -482,11 +500,12 @@
                 <DataTemplate>
                     <Border Height="24" CornerRadius="12" Background="{StaticResource CardBgBrush}"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1"
-                            Padding="8,0" Margin="0,0,6,0">
+                            Padding="8,0" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Data="{StaticResource IconBluetooth}" Width="11" Height="11" Stretch="Uniform"
+                            <!-- Compact 12px icon exception inside 24px chip -->
+                            <Path Data="{StaticResource IconBluetooth}" Width="12" Height="12" Stretch="Uniform"
                                   StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  Margin="0,0,5,0" VerticalAlignment="Center">
+                                  Margin="0,0,4,0" VerticalAlignment="Center">
                                 <Path.Style>
                                     <Style TargetType="Path">
                                         <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
@@ -498,9 +517,9 @@
                                     </Style>
                                 </Path.Style>
                             </Path>
-                            <TextBlock Text="{Binding Name}" Style="{StaticResource CaptionTextStyle}" FontSize="10.5"
-                                       MaxWidth="110" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,5,0" />
-                            <TextBlock Text="{Binding BatteryPercent, StringFormat={}{0}%}" FontSize="10.5" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
+                                       MaxWidth="112" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBlock Text="{Binding BatteryPercent, StringFormat={}{0}%}" FontSize="11" FontWeight="SemiBold"
                                        Typography.NumeralAlignment="Tabular" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -522,21 +541,11 @@
 
     <UserControl.Resources>
         <DataTemplate x:Key="AgentLogoBadgeTemplate">
-            <Border Width="26" Height="26" CornerRadius="7" Margin="0,0,10,0" VerticalAlignment="Center"
-                    BorderThickness="1" BorderBrush="#1AFFFFFF">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="Background" Value="#1B1C24" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Agent}" Value="{x:Static agents:AgentKind.ClaudeCode}">
-                                <Setter Property="Background" Value="#241B18" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
+            <Border Width="28" Height="28" CornerRadius="12" Margin="0,0,8,0" VerticalAlignment="Center"
+                    BorderThickness="1" BorderBrush="{StaticResource HairlineBrush}" Background="{StaticResource CardHoverBgBrush}">
                 <Grid>
                     <Image Source="pack://application:,,,/FloatingIsland;component/Assets/Agents/antigravity.png"
-                           Width="18" Height="18" Stretch="Uniform"
+                           Width="16" Height="16" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality"
                            HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Image.Style>
@@ -551,7 +560,7 @@
                         </Image.Style>
                     </Image>
                     <Image Source="pack://application:,,,/FloatingIsland;component/Assets/Agents/codex.png"
-                           Width="20" Height="20" Stretch="Uniform"
+                           Width="16" Height="16" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality"
                            HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Image.Style>
@@ -585,10 +594,11 @@
 
         <DataTemplate x:Key="CompactSessionTemplate">
             <Button Command="{Binding DataContext.FocusAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                    CommandParameter="{Binding}" Margin="0,0,0,4" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                    CommandParameter="{Binding}" Margin="0,0,0,4" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                    ToolTip="Nhấn để chuyển tới cửa sổ phiên">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="10" Padding="6,7">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -596,26 +606,25 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <!-- App Logo Badge (Official Antigravity, Codex App GA, Claude Code logos) -->
                                 <ContentControl Grid.Column="0" Content="{Binding}"
                                                 ContentTemplate="{StaticResource AgentLogoBadgeTemplate}"
                                                 Focusable="False" />
 
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource SubtitleTextStyle}"
-                                               FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                                    <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource BaseTextStyle}"
+                                               FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding SubtitleText}" Style="{StaticResource CaptionTextStyle}"
                                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
                                 </StackPanel>
 
-                                <Border Grid.Column="2" CornerRadius="11" Padding="11,3.5" VerticalAlignment="Center" Margin="8,0,2,0">
+                                <Border Grid.Column="2" CornerRadius="12" Padding="8,4" VerticalAlignment="Center" Margin="8,0,0,0">
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{StaticResource DoneBgBrush}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsWorking}" Value="True">
-                                                    <Setter Property="Background" Value="#222B4A" />
+                                                    <Setter Property="Background" Value="{StaticResource WorkingBgBrush}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -626,7 +635,7 @@
                                                 <Setter Property="Foreground" Value="{StaticResource DoneFgBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsWorking}" Value="True">
-                                                        <Setter Property="Foreground" Value="#8CA6FF" />
+                                                        <Setter Property="Foreground" Value="{StaticResource WorkingFgBrush}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -637,7 +646,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#18FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

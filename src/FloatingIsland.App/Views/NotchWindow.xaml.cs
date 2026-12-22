@@ -1057,19 +1057,19 @@ public partial class NotchWindow : Window
 
     private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab)
     {
-        double btExtra = _viewModel.NowTab.HasBluetoothDevices ? 30.0 : 0.0;
+        double btExtra = _viewModel.NowTab.HasBluetoothDevices ? 36.0 : 0.0;
         return tab switch
         {
             NotchTabKind.Now => _viewModel.NowTab.HasMedia
-                ? (620.0, 276.0 + btExtra)
-                : (620.0, 248.0 + btExtra),
-            NotchTabKind.Clipboard => (620.0, 316.0),
-            NotchTabKind.FileTray => (620.0, 304.0),
-            NotchTabKind.Notes => (620.0, 316.0),
-            NotchTabKind.LocalSend => (620.0, 328.0),
-            NotchTabKind.Screenshot => (620.0, 232.0),
-            NotchTabKind.Record => (620.0, 232.0),
-            _ => (620.0, 276.0)
+                ? (620.0, 280.0 + btExtra)
+                : (620.0, 264.0 + btExtra),
+            NotchTabKind.Clipboard => (620.0, 320.0),
+            NotchTabKind.FileTray => (620.0, 308.0),
+            NotchTabKind.Notes => (620.0, 320.0),
+            NotchTabKind.LocalSend => (620.0, 336.0),
+            NotchTabKind.Screenshot => (620.0, 236.0),
+            NotchTabKind.Record => (620.0, 236.0),
+            _ => (620.0, 280.0)
         };
     }
 
