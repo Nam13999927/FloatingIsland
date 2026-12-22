@@ -4,6 +4,43 @@ namespace FloatingIsland.Platform.Windowing;
 
 public static class WindowActivationHelper
 {
+    public const int WmNcHitTest = NativeMethods.WM_NCHITTEST;
+    public const int HtTransparent = NativeMethods.HTTRANSPARENT;
+
+    public static bool TryGetCursorScreenPosition(out int xPx, out int yPx)
+    {
+        if (NativeMethods.GetCursorPos(out var pt))
+        {
+            xPx = pt.X;
+            yPx = pt.Y;
+            return true;
+        }
+
+        xPx = 0;
+        yPx = 0;
+        return false;
+    }
+
+    public static void ApplyDarkTitleBar(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        try
+        {
+            int enabled = 1;
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd,
+                NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE,
+                ref enabled,
+                sizeof(int));
+        }
+        catch
+        {
+            // Ignore on older Windows builds that do not support attribute 20
+        }
+    }
+
     public static void SetToolWindowOnly(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero)
@@ -86,5 +123,82 @@ public static class WindowActivationHelper
         }
 
         return false;
+    }
+
+    public static bool TryBringAgentWindowToFront(string agentName, string? workspaceName)
+    {
+        var agentKeywords = agentName.Contains("codex", StringComparison.OrdinalIgnoreCase)
+            ? new[] { "codex", "openai" }
+            : new[] { "antigravity", "gemini" };
+
+        IntPtr bestBoth = IntPtr.Zero;
+        IntPtr bestAgent = IntPtr.Zero;
+        IntPtr bestWorkspace = IntPtr.Zero;
+
+        bool hasWorkspace = !string.IsNullOrWhiteSpace(workspaceName) &&
+                            !string.Equals(workspaceName, "Antigravity", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(workspaceName, "Codex", StringComparison.OrdinalIgnoreCase);
+
+        NativeMethods.EnumWindows((hwnd, _) =>
+        {
+            if (!NativeMethods.IsWindowVisible(hwnd))
+                return true;
+
+            int len = NativeMethods.GetWindowTextLengthW(hwnd);
+            if (len <= 0)
+                return true;
+
+            var sb = new System.Text.StringBuilder(len + 1);
+            NativeMethods.GetWindowTextW(hwnd, sb, sb.Capacity);
+            var title = sb.ToString();
+
+            string procName = string.Empty;
+            try
+            {
+                NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+                if (pid != 0)
+                {
+                    using var proc = Process.GetProcessById((int)pid);
+                    procName = proc.ProcessName ?? string.Empty;
+                }
+            }
+            catch
+            {
+                // Access denied
+            }
+
+            if (string.Equals(procName, "FloatingIsland", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            bool matchesAgent = agentKeywords.Any(k =>
+                procName.Contains(k, StringComparison.OrdinalIgnoreCase) ||
+                title.Contains(k, StringComparison.OrdinalIgnoreCase));
+
+            bool matchesWorkspace = hasWorkspace &&
+                title.Contains(workspaceName!, StringComparison.OrdinalIgnoreCase);
+
+            if (matchesAgent && matchesWorkspace && bestBoth == IntPtr.Zero)
+            {
+                bestBoth = hwnd;
+                return false;
+            }
+            if (matchesAgent && bestAgent == IntPtr.Zero)
+                bestAgent = hwnd;
+            if (matchesWorkspace && bestWorkspace == IntPtr.Zero)
+                bestWorkspace = hwnd;
+
+            return true;
+        }, IntPtr.Zero);
+
+        var target = bestBoth != IntPtr.Zero ? bestBoth
+            : bestAgent != IntPtr.Zero ? bestAgent
+            : bestWorkspace;
+
+        if (target == IntPtr.Zero)
+            return false;
+
+        if (NativeMethods.IsIconic(target))
+            NativeMethods.ShowWindow(target, NativeMethods.SW_RESTORE);
+        return NativeMethods.SetForegroundWindow(target);
     }
 }

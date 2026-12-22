@@ -1,0 +1,135 @@
+using FloatingIsland.Core.Notch;
+
+namespace FloatingIsland.Tests.Notch;
+
+public sealed class IslandPointerTrackerTests
+{
+    [Fact]
+    public void Evaluate_TopEdgeYZeroDuringExpandMorph_NeverDropsPointerInside()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+
+        var pillRect = new LogicalRect(248, 0, 204, 32);
+        var entered = tracker.Evaluate(
+            new IslandPointerInput(350, 0, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false),
+            t0);
+        Assert.True(entered);
+
+        // Mid-morph toward Floating Pill Expanded (Top = 8, Width = 560, Height = 304)
+        var midRect = new LogicalRect(200, 4, 300, 120);
+        var targetRect = new LogicalRect(70, 8, 560, 304);
+        for (int i = 1; i <= 10; i++)
+        {
+            var stillInside = tracker.Evaluate(
+                new IslandPointerInput(350, 0, 700, NotchVisualState.Expanded, midRect, targetRect, false, false),
+                t0.AddMilliseconds(i * 16));
+            Assert.True(stillInside);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_PillModeCeilingYZeroAbovePill_TriggersImmediately()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var pillRect = new LogicalRect(252, 8, 196, 32);
+
+        var inside = tracker.Evaluate(
+            new IslandPointerInput(350, 0, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false),
+            t0);
+
+        Assert.True(inside);
+    }
+
+    [Fact]
+    public void Evaluate_ExpandedHysteresis14Dip_StaysOpenInsideMarginAndExitsOutside()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var expandedRect = new LogicalRect(70, 0, 560, 304); // Right=630, Bottom=304
+
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(642, 150, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false),
+            t0));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(350, 316, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false),
+            t0.AddMilliseconds(20)));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(646, 150, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false),
+            t0.AddMilliseconds(40)));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 320, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, false),
+            t0.AddMilliseconds(60)));
+    }
+
+    [Fact]
+    public void Evaluate_AutoHidden_Requires120MsDwellAtTopCenterAndSuppressesDuringWindowDrag()
+    {
+        var tracker = new IslandPointerTracker(TimeSpan.FromMilliseconds(120));
+        var t0 = DateTimeOffset.UtcNow;
+        var hiddenRect = new LogicalRect(280, -10, 140, 0);
+
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 2, 700, NotchVisualState.AutoHidden, hiddenRect, hiddenRect, false, false),
+            t0));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 2, 700, NotchVisualState.AutoHidden, hiddenRect, hiddenRect, false, false),
+            t0.AddMilliseconds(80)));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(350, 2, 700, NotchVisualState.AutoHidden, hiddenRect, hiddenRect, false, false),
+            t0.AddMilliseconds(130)));
+
+        // Reset during window drag
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 2, 700, NotchVisualState.AutoHidden, hiddenRect, hiddenRect, true, false),
+            t0.AddMilliseconds(200)));
+        // Needs a fresh dwell after drag ends
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 2, 700, NotchVisualState.AutoHidden, hiddenRect, hiddenRect, false, false),
+            t0.AddMilliseconds(250)));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(350, 2, 700, NotchVisualState.AutoHidden, hiddenRect, hiddenRect, false, false),
+            t0.AddMilliseconds(380)));
+    }
+
+    [Fact]
+    public void Evaluate_KeepOpenLocked_StaysTrueWhenCursorOutside()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var expandedRect = new LogicalRect(70, 0, 560, 304);
+
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(0, 400, 700, NotchVisualState.Expanded, expandedRect, expandedRect, false, IsKeepOpenLocked: true),
+            t0));
+    }
+
+    [Fact]
+    public void Evaluate_NegativeMonitorLeftAndHighDpi_MapsCoordinatesAccurately()
+    {
+        var (dipX, dipY) = IslandPointerTracker.ScreenPixelsToCanvasDip(
+            cursorPxX: -960,
+            cursorPxY: 15,
+            monitorLeftPx: -1920,
+            monitorTopPx: 0,
+            monitorWidthPx: 1920,
+            dpiScale: 1.5,
+            canvasWidthDip: 700);
+
+        Assert.Equal(350.0, dipX, precision: 3);
+        Assert.Equal(10.0, dipY, precision: 3);
+    }
+
+    [Fact]
+    public void IsPointInteractive_OutsideShellAndDragStrip_ReturnsFalseForClickThrough()
+    {
+        var shellRect = new LogicalRect(248, 8, 204, 32);
+        var dragStrip = new LogicalRect(240, 0, 220, 3);
+
+        Assert.True(IslandPointerTracker.IsPointInteractive(350, 20, shellRect, dragStrip, false));
+        Assert.True(IslandPointerTracker.IsPointInteractive(242, 1, shellRect, dragStrip, false));
+        Assert.False(IslandPointerTracker.IsPointInteractive(242, 1, shellRect, dragStrip, true));
+        Assert.False(IslandPointerTracker.IsPointInteractive(50, 100, shellRect, dragStrip, false));
+    }
+}
