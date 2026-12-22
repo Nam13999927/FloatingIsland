@@ -32,7 +32,7 @@ public partial class NotchWindow : Window
     private readonly AppSettings _settings;
     private readonly NotchViewModel _viewModel;
     private readonly SpringAnimator _animator = new();
-    private readonly IslandPointerTracker _pointerTracker = new(TimeSpan.FromMilliseconds(120));
+    private readonly IslandPointerTracker _pointerTracker = new(TimeSpan.FromMilliseconds(120), TimeSpan.FromMilliseconds(100));
     private readonly DispatcherTimer _pointerTimer;
     private readonly DispatcherTimer _clockTimer;
     private readonly DispatcherTimer _displaySettleTimer;

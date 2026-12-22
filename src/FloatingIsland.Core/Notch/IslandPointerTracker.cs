@@ -34,18 +34,22 @@ public sealed record IslandPointerInput(
 public sealed class IslandPointerTracker
 {
     private readonly TimeSpan _autoHiddenDwell;
+    private readonly TimeSpan _pillHoverDwell;
     private DateTimeOffset? _autoHiddenEnterUtc;
+    private DateTimeOffset? _pillHoverEnterUtc;
     private bool _suppressHoverUntilExit;
 
-    public IslandPointerTracker(TimeSpan? autoHiddenDwell = null)
+    public IslandPointerTracker(TimeSpan? autoHiddenDwell = null, TimeSpan? pillHoverDwell = null)
     {
         _autoHiddenDwell = autoHiddenDwell ?? TimeSpan.FromMilliseconds(120);
+        _pillHoverDwell = pillHoverDwell ?? TimeSpan.Zero;
     }
 
     public void SuppressHoverUntilExit()
     {
         _suppressHoverUntilExit = true;
         _autoHiddenEnterUtc = null;
+        _pillHoverEnterUtc = null;
     }
 
     public bool Evaluate(IslandPointerInput input, DateTimeOffset now)
@@ -53,6 +57,7 @@ public sealed class IslandPointerTracker
         if (input.IsWindowMovingOrResizing)
         {
             _autoHiddenEnterUtc = null;
+            _pillHoverEnterUtc = null;
             _suppressHoverUntilExit = false;
             return false;
         }
@@ -60,6 +65,7 @@ public sealed class IslandPointerTracker
         if (input.IsKeepOpenLocked)
         {
             _autoHiddenEnterUtc = null;
+            _pillHoverEnterUtc = null;
             _suppressHoverUntilExit = false;
             return true;
         }
@@ -69,6 +75,7 @@ public sealed class IslandPointerTracker
 
         if (input.CurrentState == NotchVisualState.AutoHidden)
         {
+            _pillHoverEnterUtc = null;
             double centerX = input.CanvasWidthDip / 2.0;
             var triggerStrip = new LogicalRect(centerX - 110.0, 0.0, 220.0, 4.0);
             if (!triggerStrip.Contains(x, y))
@@ -94,6 +101,7 @@ public sealed class IslandPointerTracker
 
         if (input.CurrentState is NotchVisualState.Expanded or NotchVisualState.DropToSend or NotchVisualState.IncomingApproval)
         {
+            _pillHoverEnterUtc = null;
             var union = input.CurrentShellRect.Union(input.TargetShellRect);
             double left = union.Left - 14.0;
             double right = union.Right + 14.0;
@@ -118,15 +126,25 @@ public sealed class IslandPointerTracker
             // Top edge locked to Y = 0 even when Floating Pill floats below Y = 0
             var triggerRect = new LogicalRect(left, 0.0, Math.Max(0, right - left), Math.Max(0, bottom));
             bool inside = triggerRect.Contains(x, y);
-            if (_suppressHoverUntilExit)
+            if (!inside)
             {
-                if (!inside)
-                    _suppressHoverUntilExit = false;
+                _pillHoverEnterUtc = null;
+                _suppressHoverUntilExit = false;
                 return false;
             }
-            return inside;
+            if (_suppressHoverUntilExit)
+            {
+                _pillHoverEnterUtc = null;
+                return false;
+            }
+            if (_pillHoverDwell <= TimeSpan.Zero)
+                return true;
+
+            _pillHoverEnterUtc ??= now;
+            return (now - _pillHoverEnterUtc.Value) >= _pillHoverDwell;
         }
 
+        _pillHoverEnterUtc = null;
         return false;
     }
 
