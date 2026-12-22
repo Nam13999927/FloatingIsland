@@ -24,7 +24,12 @@ Dựa trên phân tích trực tiếp video trải nghiệm **CiiBoard** do ngư
 - Hỗ trợ **2 hình thái vỏ**: **Notch** (tai thỏ ôm sát `Y = 0`, tai trên uốn lõm mượt) và **Floating Pill** (viên thuốc nổi cách mép trên `8 DIP`, có bóng đổ mềm), kèm tùy chọn tỉ lệ **`IslandScale` (`70%–100%`)** và chế độ **`MakeRoom`** (*Make room for other windows*: tự ẩn gọn khi có cửa sổ phóng to, trồi ra mượt khi giữ chuột ở mép trên hoặc kéo tệp lên giữa đỉnh).
 - Engine chuyển động lò xo GPU 60–120fps đồng bộ **clip biên vỏ Island + crossfade/slide nội dung**, tự co giãn kích thước mượt theo từng tab/trạng thái.
 - Thống nhất ngôn ngữ bố cục tối giản, thoáng mắt kiểu CiiBoard cho tất cả các view: `Now`, `Clipboard`, `File Tray` (tách tab riêng kiểu Bookmarks), `Notes`, `LocalSend`, `Drop-to-Send`, `Screenshot / Record preview`, và `IncomingPopupWindow`.
-- Thiết kế lại **`SettingsWindow`** hiện đại: sidebar trái, khung **Live Preview** ở đầu mục `Dynamic Island`, bộ điều khiển tự vẽ (`ModernToggleSwitch`, `SegmentedControl`), style tối đồng bộ cho `ComboBox`/`Slider`/`TextBox`, thanh tiêu đề tối DWM.
+- **Chuyển động & hiển thị ngoài vỏ (Outer Island):**
+  - Áp dụng **hệ thống ưu tiên 3 tầng** rõ ràng cho vỏ thu gọn (`P1: Nhạc / Video đang phát` > `P2: Thông báo khoảnh khắc ngắn như Đã copy / AI vừa Done / LocalSend vừa xong` > `P3: Trạng thái nền như AI Working / Đang gửi / Đồng hồ`).
+  - Hiển thị **ảnh bìa / thumbnail + tên bài hát hoặc tên video (+ nghệ sĩ) + sóng nhạc thích ứng màu ảnh bìa (Album-Art Adaptive Spectrum Visualizer)** ngay ngoài vỏ thu gọn.
+  - Hiện toast **`Đã copy`** (kèm loại & kích thước: ký tự / độ phân giải ảnh / số tệp) mỗi khi người dùng copy trên Windows.
+- **Synced Lyrics trong Tab `Now`:** Bố cục 2 cột kiểu Apple Music / CiiBoard khi có nhạc (Media player + nút tròn Play/Pause trắng bên trái; **lời bài hát đồng bộ từng dòng** tự cuộn mượt với gradient mờ mép trên/dưới bên phải), lấy từ cache cục bộ + API mã nguồn mở **LRCLIB** (chỉ đọc, không tài khoản, có công tắc bật/tắt trong Settings).
+- **Thiết kế lại `SettingsWindow` hiện đại:** sidebar trái, khung **Live Preview** ở đầu mục `Dynamic Island`, bộ điều khiển tự vẽ (`ModernToggleSwitch`, `SegmentedControl`), style tối đồng bộ cho `ComboBox`/`Slider`/`TextBox`, thanh tiêu đề tối DWM.
 
 ### Non-Goals (Không làm trong đợt này)
 - **Bỏ thanh Top Bar kiểu macOS** (người dùng đã xác nhận không cần làm thanh ngang phủ suốt mép trên đẩy cửa sổ phóng to xuống).
@@ -45,8 +50,9 @@ Dựa trên phân tích trực tiếp video trải nghiệm **CiiBoard** do ngư
 
 1. **Giữ nguyên stack sạch:** C# / WPF (.NET 8), `PerMonitorV2`, `UseLayoutRounding="True"`, `SnapsToDevicePixels="True"`, `ClearType`, font **Inter** (fallback `Segoe UI Variable`), icon vector Lucide.
 2. **Tương thích ngược dữ liệu người dùng:** Mọi cài đặt mới trong `AppSettings` đều có giá trị mặc định an toàn để đọc được file `settings.json` cũ mà không mất cấu hình.
-- **Không phá vỡ hợp đồng `NotchStateMachine` cũ:** Giữ nguyên các giá trị enum `NotchDisplayMode.AutoSlim`, `NotchDisplayMode.AlwaysFullPill` và toàn bộ hành vi hiện tại trong `NotchStateMachineTests` khi bổ sung chế độ `MakeRoom` và trạng thái `AutoHidden`. *(Với `SettingsStoreTests`: xem quyết định cập nhật mặc định `MakeRoom` ở Mục 7.)*
+3. **Không phá vỡ hợp đồng `NotchStateMachine` cũ:** Giữ nguyên các giá trị enum `NotchDisplayMode.AutoSlim`, `NotchDisplayMode.AlwaysFullPill` và toàn bộ hành vi hiện tại trong `NotchStateMachineTests` khi bổ sung chế độ `MakeRoom` và trạng thái `AutoHidden`. *(Với `SettingsStoreTests`: xem quyết định cập nhật mặc định `MakeRoom` ở Mục 7.)*
 4. **Đa màn hình & DPI (100%–200%):** Mọi phép quy đổi tọa độ chuột (`GetCursorPos` — physical px) ↔ canvas logic (`DIP`) phải sử dụng đúng `DpiScale` của màn hình đang neo Island và cập nhật khi `DisplaySettingsChanged`.
+5. **Quyền riêng tư cho Synced Lyrics:** Windows SMTC không cung cấp sẵn lời bài hát từ Apple Music / Spotify / YouTube. Do đó tính năng lời bài hát đồng bộ sử dụng **cache cục bộ** kết hợp truy vấn HTTPS chỉ-đọc tới **LRCLIB** (`https://lrclib.net/api/get`, mã nguồn mở, không cần đăng nhập/API key, chỉ gửi `track_name`, `artist_name`, `duration`). Có công tắc `Đồng bộ lời bài hát (LRCLIB)` trong Settings để người dùng tắt hoàn toàn nếu muốn chế độ offline tuyệt đối.
 
 ---
 
@@ -125,8 +131,10 @@ Sử dụng lại nền tảng `SpringScalar` / `SpringAnimator` (`CompositionTa
 | `AutoHidden` (`MakeRoom`) | `140 × 0` | Có | `-10` / `-12` | `6` / `6` |
 | `UltraThinStrip` (kế thừa `AutoSlim`) | `130 × 6` | Có | `0` / `0` | `3` / `3` |
 | `FullPill` — Idle (Đồng hồ) | `204 × 32` (`Notch`) / `196 × 32` (`Pill`) | Có | `0` / `8` | `16` / `16` |
-| `FullPill` — Media hoặc AI `Working` | `260 × 34` | Có | `0` / `8` | `17` / `17` |
-| `Expanded` — `Now` (có phiên media `HasMedia`) | `540 × 276` | Không (100%) | `0` / `8` | `22` / `22` |
+| `FullPill` — P2 Toast (`Đã copy`, v.v.) | `248 × 32` (tự co gọn theo chữ, tối đa `290`) | Có | `0` / `8` | `16` / `16` |
+| `FullPill` — P1 Media / Video đang phát | `296 × 34` (tự co giãn `250–320`) | Có | `0` / `8` | `17` / `17` |
+| `FullPill` — P3 AI `Working` / LocalSend | `240 × 32` | Có | `0` / `8` | `16` / `16` |
+| `Expanded` — `Now` (có phiên media `HasMedia`) | `560 × 278` *(+64px nếu đang có AI sessions)* | Không (100%) | `0` / `8` | `22` / `22` |
 | `Expanded` — `Now` (không có media) | `540 × 236` | Không (100%) | `0` / `8` | `22` / `22` |
 | `Expanded` — `Clipboard` | `560 × 304` | Không (100%) | `0` / `8` | `22` / `22` |
 | `Expanded` — `File Tray` | `560 × 292` | Không (100%) | `0` / `8` | `22` / `22` |
@@ -135,9 +143,42 @@ Sử dụng lại nền tảng `SpringScalar` / `SpringAnimator` (`CompositionTa
 | `Expanded` — `Screenshot` / `Record` | `460 × 220` | Không (100%) | `0` / `8` | `22` / `22` |
 | `DropToSend` | `484 × 212` | Không (100%) | `0` / `8` | `22` / `22` |
 
-*Lưu ý:*
-- `FullPill` ưu tiên hiển thị theo `IsPlaying` (chỉ khi **đang phát**): nếu đang có phiên AI `Working` (chưa phát nhạc) thì hiện `[Icon agent] [Tên workspace] [chấm/badge pulse]`; nếu đang phát nhạc thì hiện `[Album art] [Tên bài] [sóng nhạc]` kèm chấm nhỏ góc nếu AI cũng đang `Working`; khi rảnh/đã tạm dừng hiện `[chấm trạng thái] [Đồng hồ tabular]`.
-- Trong tab **`Now`**, dải Media `62px` hiển thị theo **`HasMedia`** *(quyết định của kiến trúc sư)*: khi bấm Pause (`❚❚`), dải điều khiển vẫn đứng yên để người dùng có thể bấm Play phát lại ngay trên Island. Chỉ khi không có phiên media nào (`HasMedia == false`) thì mới chuyển sang dải Đồng hồ + trạng thái LAN `36px`.
+### 5.5. Thứ tự ưu tiên hiển thị ngoài Dynamic Island (3 tầng)
+
+Cơ chế chọn nội dung hiển thị trên vỏ thu gọn (`OuterPillModeResolver` trong `FloatingIsland.Core/Notch/`, pure logic dễ unit-test) tuân theo đúng **thứ tự ưu tiên 3 tầng** người dùng yêu cầu:
+
+| Tầng | Loại nội dung | Điều kiện kích hoạt | Nội dung hiển thị ngoài vỏ |
+| :--- | :--- | :--- | :--- |
+| **Ưu tiên 1 (Cao nhất)** | **Nhạc / Video đang phát** | `Media.IsPlaying == true` (Apple Music, Spotify, YouTube, Edge/Chrome, VLC...) | `[Thumbnail 20×20 bo 5px]` + **Tên bài / Tên video** (Bold `#F4F4F7`) + *Nghệ sĩ* (Muted `#9A9AA8`, ẩn nếu video không có artist) + **4 thanh sóng nhạc thích ứng màu ảnh bìa** (`Album-Art Adaptive Spectrum`). |
+| **Ưu tiên 2 (Khoảnh khắc ngắn ~`1.8–2.0s`)** | **Sự kiện tức thời (Transient Toast)** | Không có P1 đang phát **và** vừa có sự kiện ngắn: **(a) Copy Clipboard** (`Đã copy`), **(b) AI vừa xong** (`Done`), hoặc **(c) LocalSend vừa gửi/nhận xong** | Ví dụ Copy: `[Vòng tròn #22222A + icon Copy]` + **`Đã copy`** (Bold) + `Văn bản · 13 ký tự` / `Ảnh · 1920 × 1080` / `2 tệp` (Muted). Tự biến mất mượt sau `1.8s`. |
+| **Ưu tiên 3 (Nền / Liên tục)** | **Trạng thái kéo dài & Rảnh** | Không có P1 và không có P2 đang chạy | Theo thứ tự: **(1)** AI đang `Working` (`[Icon agent] [Workspace] [chấm/nhãn Working]`) → **(2)** LocalSend đang gửi (`[Icon Send] [% tiến trình]`) → **(3)** Rảnh (`[chấm trạng thái] [Đồng hồ tabular]`). |
+
+- **Hành vi Peek khi bật `MakeRoom` (có cửa sổ phóng to):**
+  - Khi ở trạng thái `AutoHidden` và phát sinh sự kiện **P2** (như bấm `Ctrl+C` → `Đã copy`), Island tự **trồi mượt xuống trong `1.8s`** (`TopOffset` từ `-10` → `0`/`8`) rồi thu gọn lại để người dùng luôn có phản hồi thị giác ngay cả khi trình duyệt/IDE đang phóng to.
+  - Khi đang phát nhạc (**P1**) ở chế độ `MakeRoom`: nếu không có cửa sổ phóng to thì luôn hiện Media; nếu có cửa sổ phóng to thì tuân theo cài đặt `MakeRoom` (ẩn nhường chỗ tab, trồi ra ngay khi rê đỉnh hoặc khi tắt `MakeRoom`).
+- *Trong tab **`Now`** (khi mở rộng):* vùng Media + Lyrics vẫn hiển thị theo **`HasMedia`** *(quyết định đã chốt)* để khi bấm Pause (`❚❚`), nút Play không biến mất dưới con trỏ.
+
+### 5.6. Sóng nhạc thích ứng ảnh bìa (Album-Art Adaptive Spectrum Visualizer)
+
+- **`AlbumPaletteExtractor` (`FloatingIsland.Core/Media/` — pure C# có unit test):**
+  - Nhận mảng pixel RGBA của thumbnail `AlbumArt` (thu nhỏ nội bộ về tối đa `24×24` để xử lý `< 1ms` trên background thread).
+  - Rút trích các tông màu đại diện theo nhóm hue/luma (bỏ qua pixel quá tối/gần đen `#0C0C0F` và gần trắng gắt), cân chỉnh HSL (`L ∈ [0.48, 0.72]`, `S ≥ 0.35`) để màu luôn tươi, sắc nét trên nền đen Obsidian.
+  - Nội suy ra **4 màu gradient ngang** cho 4 thanh sóng (tương tự sóng xanh-xám-nâu và nâu-vàng-lục trong ảnh tham chiếu); fallback bảng màu mềm (`#60A5FA → #818CF8 → #A78BFA → #34D399`) khi video/bài hát không có ảnh bìa.
+- **Nâng cấp `SpectrumBars.cs` & `WasapiSpectrumService.cs`:**
+  - `WasapiSpectrumService` xuất 4 band tần số cân đối (bass → low-mid → high-mid → treble) phản ứng mượt với cả nhạc lẫn âm thanh video đang phát.
+  - `SpectrumBars` nhận `BarColors` (`Color[]` cho từng thanh, bo tròn `barW / 2`), tự làm mượt chuyển màu (color lerp ~`250ms`) mỗi khi đổi bài/video mới.
+
+### 5.7. Đồng bộ lời bài hát (Synced Lyrics Engine)
+
+- **`MediaSessionService` & Nội suy thời gian phát:**
+  - Mở rộng `MediaTrackInfo` bổ sung `AlbumTitle` và `TimelineLastUpdatedUtc` (từ `GlobalSystemMediaTransportControlsSessionTimelineProperties.LastUpdatedTime`).
+  - Khi `IsPlaying == true`, `NowTabViewModel` nội suy `CurrentPosition = Position + (UtcNow - TimelineLastUpdatedUtc)` theo chu kỳ `100ms` (kẹp trong `[0, EndTime]`), giúp cả thanh tiến trình (`1:04 / 3:28`) lẫn dòng lyric cuộn khớp sát thời gian thực.
+- **`LrcParser` & `SyncedLyricsService` (`FloatingIsland.Core/Media/`):**
+  - `LrcParser` (pure C#, có unit test): phân tích định dạng `[mm:ss.xx]` / `[mm:ss.xxx]` (kể cả nhiều timestamp trên 1 dòng), sắp xếp tăng dần và tìm nhanh `ActiveLineIndex` theo `CurrentPosition`.
+  - `SyncedLyricsService`:
+    1. Tra cứu cache cục bộ tại `%LOCALAPPDATA%\FloatingIsland\lyrics-cache\` trước (0 độ trễ khi nghe lại).
+    2. Nếu chưa có và `Settings.LyricsSyncEnabled == true`: gọi HTTPS chỉ-đọc `GET https://lrclib.net/api/get?track_name=...&artist_name=...&duration=...` (timeout `4s`, hủy tự động qua `CancellationToken` khi đổi bài). Nếu trả `404`, thử fallback 1 lần với `/api/search` sau khi làm sạch hậu tố như `(Official Video)` / `[MV]`.
+    3. Ưu tiên `syncedLyrics`; nếu bài chỉ có `plainLyrics` vẫn hiển thị dạng cuộn tĩnh. Lưu kết quả (kể cả trạng thái "không tìm thấy" trong 24h) vào cache cục bộ để không lặp request thừa.
 
 ---
 
@@ -180,12 +221,29 @@ Loại bỏ hoàn toàn hiệu ứng đẩy ngang của `ExpandingPillButton`. T
 
 ### 6.3. Bố cục từng Tab bên trong Island
 
-#### Tab `Now` (Ưu tiên AI Sessions, dải Media gọn)
+#### Tab `Now` (Media + Synced Lyrics 2 cột khi có nhạc; AI Sessions thoáng rộng)
+
+**Trường hợp 1 — Khi đang có phiên Media (`HasMedia == true`, bám sát ảnh mẫu Apple Music):**
+```text
+┌───────────────────────────┬───────────────────────────────────────┐
+│  [Art 44]  rêu xanh trên… │  ≡ Lyrics                             │
+│            marzuz — ả     │    Nước bao quanh rung rinh mà sao…   │
+│            Apple Music    │    Nếu đi qua xin hãy thôi dừng lại   │
+│                           │    Vì bàn tay em chỉ biết khiến…      │
+│  1:04 ━━━━━░░░░░░░░ 3:28  │  ▶ Điều tốt nhất là đừng để nhuốm màu │  ← Trắng Bold, tự cuộn
+│                           │    Giọng hát của em màu xanh lục      │    vào giữa, OpacityMask
+│       [⏮]  ( ❚❚ )  [⏭]    │    Trở trôi trên mặt nước             │    mờ dần mép trên/dưới
+├───────────────────────────┴───────────────────────────────────────┤
+│  AI sessions (chỉ hiện dải gọn khi có phiên AI)   [Working] 0:42  │
+└───────────────────────────────────────────────────────────────────┘
+```
+- Nút tròn **`Play/Pause`** (`34×34`, nền trắng `#F4F4F7`, icon tối `#0C0C0F`) nổi bật ở giữa hai nút `Prev`/`Next`, tạo điểm nhấn thị giác chuẩn CiiBoard/Apple Music.
+- Nếu là video YouTube/nội dung không có lời bài hát: cột phải hiển thị gọn `"Chưa có lời bài hát cho nội dung này"` (hoặc tự động nhường cột phải cho danh sách **AI Sessions** nếu đang có phiên AI hoạt động!).
+
+**Trường hợp 2 — Khi không có phiên Media (`HasMedia == false`):**
 ```text
 ┌───────────────────────────────────────────────────────────────────┐
-│  [Art]  Tên bài hát — Nghệ sĩ             ▮▮▮   [‹] [❚❚] [›]     │  ← 62px (hiển thị theo HasMedia;
-│  ──────────────────────────░░░░░░░░░░░░░░░░░░░░                   │     khi HasMedia=false thay bằng
-│                                                                   │     dải Đồng hồ + LAN 36px)
+│  02:42 · Thứ Ba, 22/12                      ● LocalSend LAN bật   │  ← 36px gọn
 ├───────────────────────────────────────────────────────────────────┤
 │  AI sessions                                         2 · Xóa xong │
 │  ┌──────────────────────────────────────────────────────────────┐ │
@@ -303,7 +361,7 @@ Loại bỏ hoàn toàn hiệu ứng đẩy ngang của `ExpandingPillButton`. T
   - `SegmentedControl`: thanh chọn phân đoạn (`Pill | Notch`, `Make room | Auto-Slim | Luôn hiện`), có nền trượt nhẹ cho mục đang chọn.
   - Style tối đồng bộ cho `ComboBox` (cả popup dropdown), `Slider`, `TextBox`, `PasswordBox`, `ScrollBar`.
 - **Cơ chế áp dụng:**
-  - Nhóm cài đặt giao diện (`IslandShape`, `IslandScale`, `DisplayMode`, `HideOnExclusiveFullscreen`, `Use24HourClock`, `ShowClockSeconds`, `AnimationSpeed`, `SelectedMonitorDeviceName`): **áp dụng Live ngay lập tức** vào `NotchWindow` và khung Live Preview, đồng thời lưu tự động vào `settings.json`.
+  - Nhóm cài đặt giao diện (`IslandShape`, `IslandScale`, `DisplayMode`, `HideOnExclusiveFullscreen`, `ShowCopyToastOnIsland`, `LyricsSyncEnabled`, `AdaptiveSpectrumColors`, `Use24HourClock`, `ShowClockSeconds`, `AnimationSpeed`, `SelectedMonitorDeviceName`): **áp dụng Live ngay lập tức** vào `NotchWindow` và khung Live Preview, đồng thời lưu tự động vào `settings.json`.
   - Nhóm hệ thống/mạng/hook/Telegram (`LocalSendPort`, `DeviceAlias`, `Clipboard`, `AI Hooks`, `Telegram`): có nút **`Lưu & Áp dụng`** rõ ràng kèm banner trạng thái ngay dưới trang tương ứng.
 - **Nút `Thoát FloatingIsland`:** đặt ở đáy sidebar trái (chỉ rõ rằng đóng cửa sổ Cài đặt vẫn giữ app chạy dưới system tray).
 
@@ -318,13 +376,17 @@ Loại bỏ hoàn toàn hiệu ứng đẩy ngang của `ExpandingPillButton`. T
    - Thêm:
      - `public IslandShape IslandShape { get; set; } = IslandShape.Notch;`
      - `public double IslandScale { get; set; } = 1.0;` *(giới hạn `0.70`–`1.00`, áp dụng cho trạng thái thu gọn)*
+     - `public bool ShowCopyToastOnIsland { get; set; } = true;` *(bật/tắt toast `Đã copy` P2 ngoài vỏ)*
+     - `public bool LyricsSyncEnabled { get; set; } = true;` *(bật/tắt đồng bộ lời bài hát qua LRCLIB + cache cục bộ)*
+     - `public bool AdaptiveSpectrumColors { get; set; } = true;` *(bật/tắt sóng nhạc thích ứng màu ảnh bìa)*
 2. **`NotchModels.cs` & `NotchStateMachine.cs`:**
-   - Thêm `NotchVisualState.AutoHidden`.
-   - Khi `DisplayMode == NotchDisplayMode.MakeRoom` và `HasMaximizedWindow == true`: `restingState = NotchVisualState.AutoHidden`.
+   - Thêm `NotchVisualState.AutoHidden` và hỗ trợ `HasTransientToast` trong `NotchEnvironmentSnapshot` (cho phép peek ngắn khi `MakeRoom` đang ẩn).
+   - Thêm `OuterPillModeResolver.cs` trong `FloatingIsland.Core/Notch/` hiện thực đúng thứ tự `P1 (Media playing) > P2 (Transient toast ~1.8s) > P3 (AI Working / Sending / Clock)`.
+   - Khi `DisplayMode == NotchDisplayMode.MakeRoom` và `HasMaximizedWindow == true`: `restingState = NotchVisualState.AutoHidden` (nhưng vẫn tự peek sang `FullPill` trong thời gian P2 toast chạy).
    - Khi `DisplayMode == NotchDisplayMode.AutoSlim` và `HasMaximizedWindow == true`: giữ nguyên `restingState = NotchVisualState.UltraThinStrip` (đảm bảo test cũ pass 100%).
    - Đổi `collapseDelay` mặc định từ `350ms` → `300ms` (hoặc giữ constructor tham số tùy chọn để test truyền `350ms` vẫn pass nguyên vẹn).
-3. **`IslandPointerTracker.cs` (mới trong `FloatingIsland.Core/Notch/`):**
-   - Chứa struct `LogicalRect`, enum `PointerZoneResult`, và class `IslandPointerTracker` xử lý toàn bộ dwell `120ms`, hysteresis `±14 DIP`, khóa cạnh trên `Y = 0`, union khung hiện tại & khung đích — kèm bộ unit test đầy đủ trong `FloatingIsland.Tests/Notch/`.
+3. **`IslandPointerTracker.cs`, `AlbumPaletteExtractor.cs`, `LrcParser.cs` (mới trong `FloatingIsland.Core/`):**
+   - Tách toàn bộ logic thuần (dwell/hysteresis, rút màu 4 thanh spectrum, parse & tìm dòng LRC, bộ chọn ưu tiên 3 tầng) để viết unit test đầy đủ trong `FloatingIsland.Tests/`.
 
 ---
 
@@ -346,4 +408,5 @@ Các điểm sau builder có thể tự chọn hợp lý trong phạm vi kiến 
 2. **Xuyên chuột chuẩn:** Khi Island thu gọn hoặc ẩn (`MakeRoom`), click/cuộn vào thanh tab trình duyệt hai bên hoặc ngay dưới vùng trong suốt của canvas đều ăn thẳng vào app phía sau.
 3. **Animation mượt:** Không có lệnh resize `Window` hoặc `SetWindowPos` nào chạy trong callback spring; chữ sắc nét không mờ bóng đổ.
 4. **Live Preview & Settings đồng bộ:** Đổi `Notch ↔ Pill`, kéo `IslandScale` (`70%–100%`), bật/tắt `Make room` đều thấy phản hồi tức thì trên cả khung Preview lẫn Island thật.
-5. **Tất cả unit test pass:** `dotnet test` xanh toàn bộ (gồm cả test cũ lẫn test mới cho `IslandPointerTracker` và `NotchStateMachine` chế độ `MakeRoom`).
+5. **Tất cả unit test pass:** `dotnet test` xanh toàn bộ (gồm cả test cũ lẫn test mới cho `IslandPointerTracker`, `OuterPillModeResolver`, `AlbumPaletteExtractor`, `LrcParser`, và `NotchStateMachine` chế độ `MakeRoom` + P2 peek).
+6. **Hiển thị ngoài vỏ & Synced Lyrics:** Phát nhạc trên Apple Music/Spotify hoặc video YouTube → ngoài vỏ hiện đúng ảnh bìa + tên bài/video + 4 thanh sóng thích ứng màu ảnh bìa; bấm `Ctrl+C` khi không phát nhạc → hiện toast `Đã copy` (~1.8s); mở tab `Now` khi nghe nhạc → hiển thị bố cục 2 cột kèm lời bài hát chạy khớp thời gian phát.
