@@ -88,6 +88,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     private MediaTrackInfo _latestTrack = MediaTrackInfo.Empty;
     private string _lastTrackKey = string.Empty;
     private string _lastThumbHash = string.Empty;
+    private int _paletteRequestId;
     private CancellationTokenSource? _lyricsCts;
     private IReadOnlyList<LyricLine> _rawLyricLines = Array.Empty<LyricLine>();
 
@@ -165,17 +166,18 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     {
         if (!_settings.AdaptiveSpectrumColors)
         {
+            Interlocked.Increment(ref _paletteRequestId);
             AdaptiveSpectrumColors = DefaultSpectrumColors;
         }
         else if (_latestTrack.ThumbnailBytes is { Length: > 0 })
         {
-            _lastThumbHash = string.Empty;
             ExtractPaletteAsync(_latestTrack.ThumbnailBytes);
         }
 
         if (!_settings.LyricsSyncEnabled)
         {
             _lyricsCts?.Cancel();
+            _lyricsCts = null;
             ClearLyrics("Đã tắt đồng bộ lời");
         }
         else if (_latestTrack.HasSession && _rawLyricLines.Count == 0 && !HasPlainLyrics)
@@ -289,7 +291,6 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 : string.IsNullOrWhiteSpace(leftSub) ? SourceAppLabel : $"{leftSub} · {SourceAppLabel}";
 
             UpdateTimelineUi(track.Position, track.Duration);
-            AlbumArt = DecodeImage(track.ThumbnailBytes);
 
             if (track.ThumbnailBytes is { Length: > 0 })
             {
@@ -297,15 +298,23 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 if (hash != _lastThumbHash)
                 {
                     _lastThumbHash = hash;
+                    AlbumArt = DecodeImage(track.ThumbnailBytes);
                     if (_settings.AdaptiveSpectrumColors)
+                    {
                         ExtractPaletteAsync(track.ThumbnailBytes);
+                    }
                     else
+                    {
+                        Interlocked.Increment(ref _paletteRequestId);
                         AdaptiveSpectrumColors = DefaultSpectrumColors;
+                    }
                 }
             }
             else
             {
                 _lastThumbHash = string.Empty;
+                AlbumArt = null;
+                Interlocked.Increment(ref _paletteRequestId);
                 AdaptiveSpectrumColors = DefaultSpectrumColors;
             }
 
@@ -322,6 +331,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             {
                 _lastTrackKey = string.Empty;
                 _lyricsCts?.Cancel();
+                _lyricsCts = null;
                 ClearLyrics("Chưa có lời bài hát");
             }
 
@@ -351,18 +361,26 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var updatedUtc = _latestTrack.TimelineLastUpdatedUtc == default
+        UpdateTimelineUi(GetInterpolatedPosition(_latestTrack), _latestTrack.Duration);
+    }
+
+    private static TimeSpan GetInterpolatedPosition(MediaTrackInfo track)
+    {
+        if (!track.IsPlaying)
+            return track.Position;
+
+        var updatedUtc = track.TimelineLastUpdatedUtc == default
             ? DateTimeOffset.UtcNow
-            : _latestTrack.TimelineLastUpdatedUtc;
+            : track.TimelineLastUpdatedUtc;
         var elapsedSinceUpdate = DateTimeOffset.UtcNow - updatedUtc;
         if (elapsedSinceUpdate < TimeSpan.Zero)
             elapsedSinceUpdate = TimeSpan.Zero;
 
-        var interpolated = _latestTrack.Position + elapsedSinceUpdate;
-        if (_latestTrack.Duration > TimeSpan.Zero && interpolated > _latestTrack.Duration)
-            interpolated = _latestTrack.Duration;
+        var interpolated = track.Position + elapsedSinceUpdate;
+        if (track.Duration > TimeSpan.Zero && interpolated > track.Duration)
+            interpolated = track.Duration;
 
-        UpdateTimelineUi(interpolated, _latestTrack.Duration);
+        return interpolated;
     }
 
     private void UpdateTimelineUi(TimeSpan position, TimeSpan duration)
@@ -390,6 +408,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     private void TriggerLyricsFetch(MediaTrackInfo track)
     {
         _lyricsCts?.Cancel();
+        _lyricsCts = null;
         if (_lyricsService is null || !_settings.LyricsSyncEnabled || string.IsNullOrWhiteSpace(track.Title))
         {
             ClearLyrics(_settings.LyricsSyncEnabled ? "Chưa có lời bài hát" : "Đã tắt đồng bộ lời");
@@ -405,32 +424,45 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
         _ = Task.Run(async () =>
         {
-            var result = await _lyricsService.GetLyricsAsync(title, artist, duration, cts.Token).ConfigureAwait(false);
-            if (cts.IsCancellationRequested)
-                return;
-
-            Application.Current?.Dispatcher.BeginInvoke(() =>
+            try
             {
                 if (cts.IsCancellationRequested)
                     return;
 
-                _rawLyricLines = result.SyncedLines;
-                LyricLines.Clear();
-                foreach (var line in result.SyncedLines)
-                    LyricLines.Add(new LyricLineViewModel(line.Text));
+                var result = await _lyricsService.GetLyricsAsync(title, artist, duration, cts.Token).ConfigureAwait(false);
+                if (cts.IsCancellationRequested)
+                    return;
 
-                ActiveLyricIndex = -1;
-                HasSyncedLyrics = result.IsSynced && result.SyncedLines.Count > 0;
-                HasPlainLyrics = !HasSyncedLyrics && result.Found && !string.IsNullOrWhiteSpace(result.PlainLyrics);
-                PlainLyricsText = HasPlainLyrics ? result.PlainLyrics! : string.Empty;
-                LyricsStatusText = result.Found ? string.Empty : "Chưa có lời bài hát cho nội dung này";
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (!ReferenceEquals(_lyricsCts, cts) || cts.IsCancellationRequested)
+                        return;
 
-                if (HasSyncedLyrics)
-                    UpdateTimelineUi(_latestTrack.Position, _latestTrack.Duration);
+                    _rawLyricLines = result.SyncedLines;
+                    LyricLines.Clear();
+                    foreach (var line in result.SyncedLines)
+                        LyricLines.Add(new LyricLineViewModel(line.Text));
 
-                UpdateLyricsVsAiLayout();
-            });
-        }, cts.Token);
+                    ActiveLyricIndex = -1;
+                    HasSyncedLyrics = result.IsSynced && result.SyncedLines.Count > 0;
+                    HasPlainLyrics = !HasSyncedLyrics && result.Found && !string.IsNullOrWhiteSpace(result.PlainLyrics);
+                    PlainLyricsText = HasPlainLyrics ? result.PlainLyrics! : string.Empty;
+                    LyricsStatusText = result.Found ? string.Empty : "Chưa có lời bài hát cho nội dung này";
+
+                    if (HasSyncedLyrics)
+                        UpdateTimelineUi(GetInterpolatedPosition(_latestTrack), _latestTrack.Duration);
+
+                    UpdateLyricsVsAiLayout();
+                });
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                cts.Dispose();
+            }
+        });
     }
 
     private void ClearLyrics(string status)
@@ -453,6 +485,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
     private void ExtractPaletteAsync(byte[] thumbBytes)
     {
+        int requestId = Interlocked.Increment(ref _paletteRequestId);
         _ = Task.Run(() =>
         {
             try
@@ -474,11 +507,21 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 var extracted = AlbumPaletteExtractor.ExtractFourBarGradient(pixels, converted.PixelWidth, converted.PixelHeight);
                 var wpfColors = extracted.Select(c => Color.FromRgb(c.R, c.G, c.B)).ToArray();
 
-                Application.Current?.Dispatcher.BeginInvoke(() => AdaptiveSpectrumColors = wpfColors);
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (requestId != Volatile.Read(ref _paletteRequestId) || !_settings.AdaptiveSpectrumColors)
+                        return;
+                    AdaptiveSpectrumColors = wpfColors;
+                });
             }
             catch
             {
-                Application.Current?.Dispatcher.BeginInvoke(() => AdaptiveSpectrumColors = DefaultSpectrumColors);
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (requestId != Volatile.Read(ref _paletteRequestId) || !_settings.AdaptiveSpectrumColors)
+                        return;
+                    AdaptiveSpectrumColors = DefaultSpectrumColors;
+                });
             }
         });
     }
@@ -556,7 +599,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _lyricsCts?.Cancel();
-        _lyricsCts?.Dispose();
+        _lyricsCts = null;
         _positionTimer.Stop();
         _mediaService.TrackChanged -= OnTrackChanged;
         _spectrumService.SpectrumUpdated -= OnSpectrumUpdated;

@@ -453,6 +453,11 @@
                             </Track.Thumb>
                         </Track>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -460,6 +465,7 @@
             <Trigger Property="Orientation" Value="Horizontal">
                 <Setter Property="Height" Value="6" />
                 <Setter Property="MinHeight" Value="6" />
+                <Setter Property="MinWidth" Value="0" />
                 <Setter Property="Width" Value="Auto" />
             </Trigger>
         </Style.Triggers>

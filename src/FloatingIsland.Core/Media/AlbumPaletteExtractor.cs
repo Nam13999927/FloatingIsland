@@ -182,4 +182,17 @@ public static class AlbumPaletteExtractor
             (byte)Math.Clamp(Math.Round((g1 + m) * 255.0), 0, 255),
             (byte)Math.Clamp(Math.Round((b1 + m) * 255.0), 0, 255));
     }
+
+    public static byte LerpByte(byte from, byte to, double factor)
+    {
+        int diff = to - from;
+        if (Math.Abs(diff) <= 1)
+            return to;
+
+        int step = (int)Math.Round(diff * factor);
+        if (step == 0)
+            step = Math.Sign(diff);
+
+        return (byte)Math.Clamp(from + step, 0, 255);
+    }
 }

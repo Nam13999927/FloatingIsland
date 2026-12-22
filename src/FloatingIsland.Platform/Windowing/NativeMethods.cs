@@ -25,6 +25,8 @@ internal static class NativeMethods
 
     public const int WM_NCHITTEST = 0x0084;
     public const int HTTRANSPARENT = -1;
+    public const int VK_LBUTTON = 0x01;
+    public const int VK_RBUTTON = 0x02;
 
     public const uint MONITOR_DEFAULTTONEAREST = 2;
     public const int MDT_EFFECTIVE_DPI = 0;
@@ -157,6 +159,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("shell32.dll")]
     public static extern int SHQueryUserNotificationState(out int pquns);

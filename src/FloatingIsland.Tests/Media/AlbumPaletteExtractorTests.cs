@@ -67,6 +67,38 @@ public sealed class AlbumPaletteExtractorTests
         Assert.True(gradient[3].R > gradient[3].B, $"Expected bar 3 to lean orange/red, got {gradient[3]}");
     }
 
+    [Fact]
+    public void LerpByte_ConvergesForSmallAndLargeDeltas()
+    {
+        const double factor = 0.14;
+        int[] deltas = { 1, 2, 3, 5, 255 };
+
+        foreach (int delta in deltas)
+        {
+            AssertConverges(0, (byte)delta, factor);
+            AssertConverges((byte)delta, 0, factor);
+            AssertConverges(120, (byte)Math.Min(255, 120 + delta), factor);
+            AssertConverges((byte)Math.Min(255, 120 + delta), 120, factor);
+        }
+    }
+
+    private static void AssertConverges(byte from, byte to, double factor)
+    {
+        byte current = from;
+        int iterations = 0;
+
+        while (current != to && iterations < 64)
+        {
+            byte next = AlbumPaletteExtractor.LerpByte(current, to, factor);
+            Assert.True(Math.Abs(to - next) < Math.Abs(to - current),
+                $"LerpByte({current}, {to}, {factor}) returned {next}, which did not move strictly closer.");
+            current = next;
+            iterations++;
+        }
+
+        Assert.Equal(to, current);
+    }
+
     private static double GetLightness(RgbColor c)
     {
         double r = c.R / 255.0;

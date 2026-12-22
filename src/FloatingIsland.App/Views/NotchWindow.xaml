@@ -298,6 +298,9 @@
                                                 </StackPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                </Trigger>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Now}">
                                                     <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
@@ -321,6 +324,9 @@
                                                 </StackPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                </Trigger>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Clipboard}">
                                                     <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
@@ -344,6 +350,9 @@
                                                 </StackPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                </Trigger>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.FileTray}">
                                                     <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
@@ -367,6 +376,9 @@
                                                 </StackPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                </Trigger>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Notes}">
                                                     <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
@@ -457,43 +469,55 @@
                         <TextBlock Text="Esc" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
-                    <WrapPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0,6,12">
-                        <Border Width="132" Height="106" Margin="6" Background="{StaticResource CardBgBrush}"
-                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="1.5" CornerRadius="14"
-                                AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver"
-                                DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
-                                <TextBlock Text="File Tray" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2" HorizontalAlignment="Center" />
-                                <TextBlock Text="Ghim giữ tạm" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6,0,6,12">
+                        <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <Border Width="132" Height="106" Margin="6" Background="{StaticResource CardBgBrush}"
+                                    BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="14"
+                                    AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver"
+                                    DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
+                                <Grid>
+                                    <Rectangle RadiusX="14" RadiusY="14"
+                                               Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
+                                               StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
+                                              Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="File Tray" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Ghim giữ tạm" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
 
-                        <ItemsControl ItemsSource="{Binding LocalSendTab.Peers}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Width="132" Height="106" Margin="6" Background="{StaticResource CardBgBrush}"
-                                            BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="1.5" CornerRadius="14"
-                                            AllowDrop="True" Drop="DropToPeer_Drop" DragOver="DropTarget_DragOver"
-                                            DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave" Tag="{Binding}">
-                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
-                                            <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="20" Height="20" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
-                                            <TextBlock Text="{Binding Alias}" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2"
-                                                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="Thả để gửi" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </WrapPanel>
+                            <ItemsControl ItemsSource="{Binding LocalSendTab.Peers}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="132" Height="106" Margin="6" Background="{StaticResource CardBgBrush}"
+                                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="14"
+                                                AllowDrop="True" Drop="DropToPeer_Drop" DragOver="DropTarget_DragOver"
+                                                DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave" Tag="{Binding}">
+                                            <Grid>
+                                                <Rectangle RadiusX="14" RadiusY="14"
+                                                           Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
+                                                           StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
+                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
+                                                    <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
+                                                          Width="20" Height="20" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2"
+                                                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="Thả để gửi" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </WrapPanel>
+                    </ScrollViewer>
                 </Grid>
             </Grid>
         </Grid>

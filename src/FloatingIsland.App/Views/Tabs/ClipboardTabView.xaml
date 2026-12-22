@@ -43,14 +43,14 @@
                                                     </StackPanel>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                    </Trigger>
                                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                         <Setter TargetName="Pill" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
                                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                                     </DataTrigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
-                                                    </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Button.Template>
@@ -312,15 +312,15 @@
                                 </Grid>
                             </Border>
                             <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                    <Setter TargetName="RowActions" Property="Opacity" Value="0.65" />
+                                    <Setter TargetName="RowActions" Property="IsHitTestVisible" Value="True" />
+                                </DataTrigger>
                                 <Trigger SourceName="RowCard" Property="IsMouseOver" Value="True">
                                     <Setter TargetName="RowCard" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
                                     <Setter TargetName="RowActions" Property="Opacity" Value="1.0" />
                                     <Setter TargetName="RowActions" Property="IsHitTestVisible" Value="True" />
                                 </Trigger>
-                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                    <Setter TargetName="RowActions" Property="Opacity" Value="0.65" />
-                                    <Setter TargetName="RowActions" Property="IsHitTestVisible" Value="True" />
-                                </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

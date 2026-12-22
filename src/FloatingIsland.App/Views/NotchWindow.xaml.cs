@@ -393,6 +393,9 @@ public partial class NotchWindow : Window
             _cachedMonitor.Bounds.Width, _cachedMonitor.DpiScale,
             FixedCanvasWidth);
 
+        if (_viewModel.IsDragOverDropZone && !WindowActivationHelper.IsAnyMouseButtonDown())
+            _viewModel.IsDragOverDropZone = false;
+
         bool keepOpen = IsKeyboardFocusWithin || _viewModel.IsPopupOpen || IsInternalDragActive;
         bool isInside = _pointerTracker.Evaluate(
             new IslandPointerInput(
@@ -456,6 +459,7 @@ public partial class NotchWindow : Window
         double scale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
         FullPillScaleTransform.ScaleX = scale;
         FullPillScaleTransform.ScaleY = scale;
+        FullPillView.Margin = new Thickness(18.0 * scale, 0, 18.0 * scale, 0);
         double pillTop = isPill ? 8.0 : 0.0;
 
         UltraThinView.Visibility = state == NotchVisualState.UltraThinStrip ? Visibility.Visible : Visibility.Collapsed;
@@ -523,8 +527,9 @@ public partial class NotchWindow : Window
                 break;
 
             case NotchVisualState.DropToSend:
+                int tileCount = 1 + _viewModel.LocalSendTab.Peers.Count;
                 w = 484.0;
-                h = 212.0;
+                h = tileCount > 3 ? 316.0 : 212.0;
                 topOffset = pillTop;
                 corner = 22.0;
                 ear = isPill ? 0.0 : 12.0;
@@ -625,7 +630,7 @@ public partial class NotchWindow : Window
             return;
 
         if (_viewModel.VisualState == NotchVisualState.Expanded &&
-            _viewModel.ActiveTab is NotchTabKind.LocalSend or NotchTabKind.FileTray)
+            _viewModel.ActiveTab == NotchTabKind.FileTray)
         {
             return;
         }
@@ -654,7 +659,7 @@ public partial class NotchWindow : Window
     private void Window_DragLeave(object sender, DragEventArgs e)
     {
         var pt = e.GetPosition(this);
-        var keepOpen = GetCurrentShellRect().Union(GetTargetShellRect()).Expand(18, 8, 18, 18);
+        var keepOpen = GetCurrentShellRect().Union(GetTargetShellRect()).Expand(18, 0, 18, 18);
         if (!keepOpen.Contains(pt.X, pt.Y))
         {
             _viewModel.IsDragOverDropZone = false;

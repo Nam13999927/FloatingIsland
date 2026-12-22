@@ -201,4 +201,8 @@ public static class WindowActivationHelper
             NativeMethods.ShowWindow(target, NativeMethods.SW_RESTORE);
         return NativeMethods.SetForegroundWindow(target);
     }
+
+    public static bool IsAnyMouseButtonDown() =>
+        (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LBUTTON) & 0x8000) != 0 ||
+        (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RBUTTON) & 0x8000) != 0;
 }
