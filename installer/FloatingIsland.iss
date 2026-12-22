@@ -38,6 +38,7 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\assets\logo\floatingisland-logo-pack\floatingisland.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

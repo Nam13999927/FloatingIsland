@@ -4,6 +4,7 @@
         xmlns:controls="clr-namespace:FloatingIsland.App.Controls"
         xmlns:vm="clr-namespace:FloatingIsland.App.ViewModels"
         Title="Cài đặt FloatingIsland"
+        Icon="pack://application:,,,/Assets/Logo/floatingisland.ico"
         Width="840"
         Height="620"
         MinWidth="760"
@@ -168,9 +169,14 @@
                 </Grid.RowDefinitions>
 
                 <!-- Brand Header -->
-                <StackPanel Grid.Row="0" Margin="8,0,8,16">
-                    <TextBlock Text="FloatingIsland" Style="{StaticResource TitleTextStyle}" FontSize="15" />
-                    <TextBlock Text="100% cục bộ · LocalSend LAN" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,0,8,16" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/Logo/floatingisland-logo-512.png"
+                           Width="28" Height="28" Margin="0,0,8,0"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="FloatingIsland" Style="{StaticResource TitleTextStyle}" FontSize="15" />
+                        <TextBlock Text="100% cục bộ · LAN" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- Navigation -->
@@ -1238,9 +1244,16 @@
                         </Style>
                     </StackPanel.Style>
 
-                    <TextBlock Text="Giới thiệu" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
-                    <TextBlock Text="FloatingIsland — Dynamic Island sạch, nhẹ và ưu tiên quyền riêng tư cho Windows."
-                               Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,16">
+                        <Image Source="pack://application:,,,/Assets/Logo/floatingisland-logo-512.png"
+                               Width="48" Height="48" Margin="0,0,12,0"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Giới thiệu" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
+                            <TextBlock Text="FloatingIsland — Dynamic Island sạch, nhẹ và ưu tiên quyền riêng tư cho Windows."
+                                       Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </StackPanel>
 
                     <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="20"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">

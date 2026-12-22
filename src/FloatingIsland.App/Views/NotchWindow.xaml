@@ -5,6 +5,7 @@
         xmlns:notch="clr-namespace:FloatingIsland.Core.Notch;assembly=FloatingIsland.Core"
         xmlns:vm="clr-namespace:FloatingIsland.App.ViewModels"
         Title="FloatingIsland"
+        Icon="pack://application:,,,/Assets/Logo/floatingisland.ico"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"

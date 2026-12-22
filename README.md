@@ -1,4 +1,8 @@
-# FloatingIsland
+<p align="center">
+  <img src="assets/logo/floatingisland-logo-pack/floatingisland-logo-512.png" width="96" alt="FloatingIsland Logo" />
+</p>
+
+<h1 align="center">FloatingIsland</h1>
 
 [![Latest Release](https://img.shields.io/github/v/release/Nam13999927/FloatingIsland?label=Download%20Latest&style=for-the-badge)](https://github.com/Nam13999927/FloatingIsland/releases/latest)
 

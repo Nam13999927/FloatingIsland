@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,7 +18,10 @@ public sealed class TrayIconService : IDisposable
     private const uint NIF_MESSAGE = 0x00000001;
     private const uint NIF_ICON = 0x00000002;
     private const uint NIF_TIP = 0x00000004;
-    private static readonly IntPtr IDI_APPLICATION = new(32512);
+    private const int SM_CXSMICON = 49;
+    private const int SM_CYSMICON = 50;
+    private const uint LR_DEFAULTCOLOR = 0x00000000;
+    private const string TrayIconPackUri = "pack://application:,,,/Assets/Logo/floatingisland.ico";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NOTIFYICONDATA
@@ -43,11 +47,33 @@ public sealed class TrayIconService : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern bool Shell_NotifyIconW(int dwMessage, ref NOTIFYICONDATA lpData);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr lpIconName);
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr CreateIconFromResourceEx(
+        byte[] pbIconBits,
+        uint cbIconBits,
+        bool fIcon,
+        uint dwVersion,
+        int cxDesired,
+        int cyDesired,
+        uint flags);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconExW(
+        string lpszFile,
+        int nIconIndex,
+        IntPtr[]? phiconLarge,
+        IntPtr[]? phiconSmall,
+        uint nIcons);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private HwndSource? _hwndSource;
     private NOTIFYICONDATA _nid;
+    private IntPtr _customIconHandle;
     private readonly ContextMenu _menu;
     private readonly MenuItem _gameModeItem;
     private bool _suppressGameModeEvent;
@@ -93,6 +119,8 @@ public sealed class TrayIconService : IDisposable
         _hwndSource = new HwndSource(parameters);
         _hwndSource.AddHook(WndProc);
 
+        _customIconHandle = LoadAppSmallIconHandle();
+
         _nid = new NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
@@ -100,10 +128,101 @@ public sealed class TrayIconService : IDisposable
             uID = 1,
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAYICON,
-            hIcon = LoadIconW(IntPtr.Zero, IDI_APPLICATION),
+            hIcon = _customIconHandle,
             szTip = "FloatingIsland"
         };
         Shell_NotifyIconW(NIM_ADD, ref _nid);
+    }
+
+    internal static IntPtr LoadAppSmallIconHandle(int? desiredWidth = null, int? desiredHeight = null)
+    {
+        int cx = desiredWidth ?? Math.Max(16, GetSystemMetrics(SM_CXSMICON));
+        int cy = desiredHeight ?? Math.Max(16, GetSystemMetrics(SM_CYSMICON));
+
+        try
+        {
+            var streamInfo = Application.GetResourceStream(new Uri(TrayIconPackUri, UriKind.Absolute));
+            if (streamInfo?.Stream is not null)
+            {
+                using var ms = new MemoryStream();
+                using (streamInfo.Stream)
+                    streamInfo.Stream.CopyTo(ms);
+                var handle = CreateSmallIconFromIcoBytes(ms.ToArray(), cx, cy);
+                if (handle != IntPtr.Zero)
+                    return handle;
+            }
+        }
+        catch
+        {
+            // Fall through to executable icon extraction
+        }
+
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+            {
+                var small = new IntPtr[1];
+                if (ExtractIconExW(exePath, 0, null, small, 1) > 0 && small[0] != IntPtr.Zero)
+                    return small[0];
+            }
+        }
+        catch
+        {
+            // Ignore fallback errors
+        }
+
+        return IntPtr.Zero;
+    }
+
+    internal static IntPtr CreateSmallIconFromIcoBytes(byte[] icoBytes, int cxDesired, int cyDesired)
+    {
+        if (icoBytes.Length < 6)
+            return IntPtr.Zero;
+
+        ushort reserved = BitConverter.ToUInt16(icoBytes, 0);
+        ushort type = BitConverter.ToUInt16(icoBytes, 2);
+        ushort count = BitConverter.ToUInt16(icoBytes, 4);
+        if (reserved != 0 || type != 1 || count == 0)
+            return IntPtr.Zero;
+
+        int dirEnd = 6 + count * 16;
+        if (icoBytes.Length < dirEnd)
+            return IntPtr.Zero;
+
+        // Pick the exact small frame (or smallest frame >= desired, otherwise largest available).
+        int bestIndex = -1;
+        int bestScore = int.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            int entry = 6 + i * 16;
+            int w = icoBytes[entry] == 0 ? 256 : icoBytes[entry];
+            int h = icoBytes[entry + 1] == 0 ? 256 : icoBytes[entry + 1];
+            int size = Math.Max(w, h);
+            int score = size == cxDesired
+                ? 0
+                : size > cxDesired
+                    ? 1000 + (size - cxDesired)
+                    : 5000 + (cxDesired - size);
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        if (bestIndex < 0)
+            return IntPtr.Zero;
+
+        int bestEntry = 6 + bestIndex * 16;
+        uint bytesInRes = BitConverter.ToUInt32(icoBytes, bestEntry + 8);
+        uint imageOffset = BitConverter.ToUInt32(icoBytes, bestEntry + 12);
+        if (bytesInRes == 0 || imageOffset + (ulong)bytesInRes > (ulong)icoBytes.Length)
+            return IntPtr.Zero;
+
+        var frame = new byte[bytesInRes];
+        Buffer.BlockCopy(icoBytes, (int)imageOffset, frame, 0, (int)bytesInRes);
+        return CreateIconFromResourceEx(frame, bytesInRes, true, 0x00030000, cxDesired, cyDesired, LR_DEFAULTCOLOR);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -147,6 +266,12 @@ public sealed class TrayIconService : IDisposable
             _hwndSource.RemoveHook(WndProc);
             _hwndSource.Dispose();
             _hwndSource = null;
+        }
+
+        if (_customIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(_customIconHandle);
+            _customIconHandle = IntPtr.Zero;
         }
     }
 }
