@@ -488,6 +488,7 @@ public partial class NotchWindow : Window
         if (e.PropertyName == nameof(NotchViewModel.ActiveTab))
         {
             UpdateActiveTabContent();
+            UpdateNavTabLabelSuppression();
             if (_viewModel.VisualState == NotchVisualState.Expanded)
                 ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
         }

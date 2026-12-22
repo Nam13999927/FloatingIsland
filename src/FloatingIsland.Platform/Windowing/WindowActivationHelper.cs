@@ -9,6 +9,7 @@ public static class WindowActivationHelper
     public const int HtMaxButton = NativeMethods.HTMAXBUTTON;
     public const int WmNcLButtonDown = NativeMethods.WM_NCLBUTTONDOWN;
     public const int WmNcLButtonUp = NativeMethods.WM_NCLBUTTONUP;
+    public const int WmNcLButtonDblClk = NativeMethods.WM_NCLBUTTONDBLCLK;
     public const int WmNcMouseLeave = NativeMethods.WM_NCMOUSELEAVE;
     public const int WmMouseLeave = NativeMethods.WM_MOUSELEAVE;
 
@@ -98,9 +99,24 @@ public static class WindowActivationHelper
         }
     }
 
-    public static int GetMaximizedFramePaddingPixels() =>
-        NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSIZEFRAME) +
-        NativeMethods.GetSystemMetrics(NativeMethods.SM_CXPADDEDBORDER);
+    public static (int HorizontalPx, int VerticalPx) GetMaximizedFramePaddingPixels(uint dpiX, uint dpiY)
+    {
+        try
+        {
+            int padBorderX = NativeMethods.GetSystemMetricsForDpi(NativeMethods.SM_CXPADDEDBORDER, dpiX);
+            int padBorderY = NativeMethods.GetSystemMetricsForDpi(NativeMethods.SM_CXPADDEDBORDER, dpiY);
+            int x = NativeMethods.GetSystemMetricsForDpi(NativeMethods.SM_CXSIZEFRAME, dpiX) + padBorderX;
+            int y = NativeMethods.GetSystemMetricsForDpi(NativeMethods.SM_CYSIZEFRAME, dpiY) + padBorderY;
+            return (x, y);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            int padBorder = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXPADDEDBORDER);
+            int x = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSIZEFRAME) + padBorder;
+            int y = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSIZEFRAME) + padBorder;
+            return (x, y);
+        }
+    }
 
     public static void SetToolWindowOnly(IntPtr hwnd)
     {

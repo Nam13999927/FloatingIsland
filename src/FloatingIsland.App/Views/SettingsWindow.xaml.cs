@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shell;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Platform.Windowing;
@@ -40,13 +41,32 @@ public partial class SettingsWindow : Window
         UpdateWindowStateVisuals();
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (WindowState == WindowState.Maximized)
+            UpdateWindowStateVisuals();
+    }
+
+    protected override void OnDeactivated(EventArgs e)
+    {
+        base.OnDeactivated(e);
+        SetMaximizeVisualState(hover: false, pressed: false);
+    }
+
     private void UpdateWindowStateVisuals()
     {
         if (WindowState == WindowState.Maximized)
         {
-            double dpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            double pad = Math.Round(WindowActivationHelper.GetMaximizedFramePaddingPixels() / Math.Max(1.0, dpiScale));
-            WindowRootGrid.Margin = new Thickness(pad);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var (padXPx, padYPx) = WindowActivationHelper.GetMaximizedFramePaddingPixels(
+                (uint)Math.Round(dpi.PixelsPerInchX),
+                (uint)Math.Round(dpi.PixelsPerInchY));
+            double padX = Math.Round(padXPx / Math.Max(1.0, dpi.DpiScaleX));
+            double padY = Math.Round(padYPx / Math.Max(1.0, dpi.DpiScaleY));
+            WindowRootGrid.Margin = new Thickness(padX, padY, padX, padY);
+            if (WindowChrome.GetWindowChrome(this) is { } chrome)
+                chrome.CaptionHeight = 40.0 + padY;
             MaximizeGlyph.Visibility = Visibility.Collapsed;
             RestoreGlyph.Visibility = Visibility.Visible;
             BtnMaximize.ToolTip = "Khôi phục kích thước";
@@ -54,6 +74,8 @@ public partial class SettingsWindow : Window
         else
         {
             WindowRootGrid.Margin = new Thickness(0);
+            if (WindowChrome.GetWindowChrome(this) is { } chrome)
+                chrome.CaptionHeight = 40.0;
             MaximizeGlyph.Visibility = Visibility.Visible;
             RestoreGlyph.Visibility = Visibility.Collapsed;
             BtnMaximize.ToolTip = "Phóng to";
@@ -82,18 +104,18 @@ public partial class SettingsWindow : Window
             int y = unchecked((short)((lParam.ToInt64() >> 16) & 0xFFFF));
             if (IsPointOverMaximizeButton(x, y))
             {
-                SetMaximizeVisualState(hover: true, pressed: _isMaxBtnPressed);
+                bool pressed = _isMaxBtnPressed && WindowActivationHelper.IsAnyMouseButtonDown();
+                SetMaximizeVisualState(hover: true, pressed: pressed);
                 handled = true;
                 return (IntPtr)WindowActivationHelper.HtMaxButton;
             }
-            if (_isMaxBtnHovered)
+            if (_isMaxBtnHovered || _isMaxBtnPressed)
                 SetMaximizeVisualState(hover: false, pressed: false);
         }
         else if (msg == WindowActivationHelper.WmNcLButtonDown)
         {
             if (wParam.ToInt32() == WindowActivationHelper.HtMaxButton)
             {
-                _isMaxBtnPressed = true;
                 SetMaximizeVisualState(hover: true, pressed: true);
                 handled = true;
                 return IntPtr.Zero;
@@ -103,7 +125,16 @@ public partial class SettingsWindow : Window
         {
             if (wParam.ToInt32() == WindowActivationHelper.HtMaxButton && _isMaxBtnPressed)
             {
-                _isMaxBtnPressed = false;
+                SetMaximizeVisualState(hover: false, pressed: false);
+                MaximizeButton_Click(this, new RoutedEventArgs());
+                handled = true;
+                return IntPtr.Zero;
+            }
+        }
+        else if (msg == WindowActivationHelper.WmNcLButtonDblClk)
+        {
+            if (wParam.ToInt32() == WindowActivationHelper.HtMaxButton)
+            {
                 SetMaximizeVisualState(hover: false, pressed: false);
                 MaximizeButton_Click(this, new RoutedEventArgs());
                 handled = true;
@@ -113,10 +144,7 @@ public partial class SettingsWindow : Window
         else if (msg == WindowActivationHelper.WmNcMouseLeave || msg == WindowActivationHelper.WmMouseLeave)
         {
             if (_isMaxBtnHovered || _isMaxBtnPressed)
-            {
-                _isMaxBtnPressed = false;
                 SetMaximizeVisualState(hover: false, pressed: false);
-            }
         }
 
         return IntPtr.Zero;
@@ -129,13 +157,20 @@ public partial class SettingsWindow : Window
 
         var topLeft = BtnMaximize.PointToScreen(new Point(0, 0));
         var bottomRight = BtnMaximize.PointToScreen(new Point(BtnMaximize.ActualWidth, BtnMaximize.ActualHeight));
+        double minY = topLeft.Y;
+        if (WindowState == WindowState.Normal)
+        {
+            double resizeBorderTop = WindowChrome.GetWindowChrome(this)?.ResizeBorderThickness.Top ?? 6.0;
+            minY += resizeBorderTop * VisualTreeHelper.GetDpi(this).DpiScaleY;
+        }
         return screenX >= topLeft.X && screenX < bottomRight.X &&
-               screenY >= topLeft.Y && screenY < bottomRight.Y;
+               screenY >= minY && screenY < bottomRight.Y;
     }
 
     private void SetMaximizeVisualState(bool hover, bool pressed)
     {
         _isMaxBtnHovered = hover;
+        _isMaxBtnPressed = pressed;
 
         var bgKey = pressed ? "CardSelectedBgBrush" : hover ? "CardHoverBgBrush" : null;
         BtnMaximize.Background = bgKey is not null && TryFindResource(bgKey) is Brush bg

@@ -29,6 +29,7 @@ internal static class NativeMethods
     public const int DWMWA_CAPTION_COLOR = 35;
 
     public const int SM_CXSIZEFRAME = 32;
+    public const int SM_CYSIZEFRAME = 33;
     public const int SM_CXPADDEDBORDER = 92;
 
     public const uint WDA_NONE = 0x00000000;
@@ -49,9 +50,9 @@ internal static class NativeMethods
     public const int WM_NCHITTEST = 0x0084;
     public const int HTTRANSPARENT = -1;
     public const int HTMAXBUTTON = 9;
-    public const int WM_NCMOUSEMOVE = 0x00A0;
     public const int WM_NCLBUTTONDOWN = 0x00A1;
     public const int WM_NCLBUTTONUP = 0x00A2;
+    public const int WM_NCLBUTTONDBLCLK = 0x00A3;
     public const int WM_NCMOUSELEAVE = 0x02A2;
     public const int WM_MOUSELEAVE = 0x02A3;
     public const int VK_LBUTTON = 0x01;
@@ -224,6 +225,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetDC(IntPtr hWnd);
