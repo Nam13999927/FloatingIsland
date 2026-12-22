@@ -29,7 +29,9 @@ public sealed class LocalSendCertificateProvider
                     string.Empty,
                     X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);
 
-                if (existing.HasPrivateKey && existing.NotAfter > DateTimeOffset.UtcNow.AddDays(1))
+                if (existing.HasPrivateKey &&
+                    existing.NotAfter > DateTimeOffset.UtcNow.AddDays(1) &&
+                    HasClientAuthEku(existing))
                 {
                     return new LocalSendCertificateInfo(existing, ComputeSha256Fingerprint(existing));
                 }
@@ -52,6 +54,13 @@ public sealed class LocalSendCertificateProvider
         req.CertificateExtensions.Add(new X509KeyUsageExtension(
             X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment,
             true));
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new OidCollection
+            {
+                new("1.3.6.1.5.5.7.3.1"), // Server Authentication
+                new("1.3.6.1.5.5.7.3.2"), // Client Authentication (mTLS)
+            },
+            critical: false));
 
         var now = DateTimeOffset.UtcNow;
         using var created = req.CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
@@ -76,4 +85,17 @@ public sealed class LocalSendCertificateProvider
 
     public static string ComputeSha256Fingerprint(X509Certificate2 cert) =>
         Convert.ToHexString(SHA256.HashData(cert.RawData)).ToLowerInvariant();
+
+    private static bool HasClientAuthEku(X509Certificate2 cert)
+    {
+        foreach (var ext in cert.Extensions.OfType<X509EnhancedKeyUsageExtension>())
+        {
+            foreach (var oid in ext.EnhancedKeyUsages)
+            {
+                if (string.Equals(oid.Value, "1.3.6.1.5.5.7.3.2", StringComparison.Ordinal))
+                    return true;
+            }
+        }
+        return false;
+    }
 }

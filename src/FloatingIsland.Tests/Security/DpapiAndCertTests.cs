@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using FloatingIsland.Core.Security;
 
 namespace FloatingIsland.Tests.Security;
@@ -39,6 +40,14 @@ public sealed class DpapiAndCertTests : IDisposable
         var second = provider.GetOrCreateCertificate();
         Assert.Equal(first.Sha256Fingerprint, second.Sha256Fingerprint);
         Assert.True(second.Certificate.HasPrivateKey);
+
+        var ekuOids = first.Certificate.Extensions
+            .OfType<X509EnhancedKeyUsageExtension>()
+            .SelectMany(ext => ext.EnhancedKeyUsages.Cast<System.Security.Cryptography.Oid>())
+            .Select(oid => oid.Value)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("1.3.6.1.5.5.7.3.1", ekuOids); // Server Authentication
+        Assert.Contains("1.3.6.1.5.5.7.3.2", ekuOids); // Client Authentication (mTLS)
     }
 
     public void Dispose()

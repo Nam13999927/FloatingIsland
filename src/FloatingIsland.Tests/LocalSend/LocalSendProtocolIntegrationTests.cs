@@ -1,8 +1,17 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace FloatingIsland.Tests.LocalSend;
 
@@ -357,6 +366,59 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         var result = await client.SendTextAsync(peer, "hello via PEM fingerprint", null, CancellationToken.None);
 
         Assert.Equal(TransferStatus.Completed, result.Status);
+    }
+
+    [Fact]
+    public async Task SendTextAsync_WhenServerRequiresClientCertificate_SucceedsWithClientCert()
+    {
+        var clientCertInfo = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "client-cert.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            kestrel.Listen(IPAddress.Loopback, 0, listen =>
+            {
+                listen.UseHttps(_certInfo.Certificate, https =>
+                {
+                    https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+                    https.AllowAnyClientCertificate();
+                });
+            });
+        });
+
+        await using var app = builder.Build();
+        string? observedClientThumbprint = null;
+        app.MapPost("/api/localsend/v2/prepare-upload", (HttpContext ctx) =>
+        {
+            observedClientThumbprint = ctx.Connection.ClientCertificate?.Thumbprint;
+            return ctx.Connection.ClientCertificate is not null
+                ? Results.NoContent()
+                : Results.StatusCode(StatusCodes.Status403Forbidden);
+        });
+
+        await app.StartAsync();
+        try
+        {
+            var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
+            var port = new Uri(addresses!.Addresses.First()).Port;
+
+            using var client = new LocalSendClient(
+                new LocalSendDeviceInfo("PC", "2.1", "Windows", "desktop", clientCertInfo.Sha256Fingerprint, 53317, "https", false, false),
+                clientCertInfo.Certificate);
+            var peer = new LocalSendPeer("127.0.0.1", port, "https", "iPhone", "2.2", "iPhone", "mobile", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+            var result = await client.SendTextAsync(peer, "hello mTLS", null, CancellationToken.None);
+
+            Assert.Equal(TransferStatus.Completed, result.Status);
+            Assert.Equal(clientCertInfo.Certificate.Thumbprint, observedClientThumbprint);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
     }
 
     private sealed class SlowlyAbortedStream : Stream

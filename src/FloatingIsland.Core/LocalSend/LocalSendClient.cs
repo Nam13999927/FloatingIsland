@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -19,18 +20,20 @@ public sealed class LocalSendClient : IDisposable
     };
 
     private readonly Func<LocalSendDeviceInfo> _selfInfoFactory;
+    private readonly X509Certificate2? _clientCertificate;
 
-    public LocalSendClient(Func<LocalSendDeviceInfo> selfInfoFactory)
+    public LocalSendClient(Func<LocalSendDeviceInfo> selfInfoFactory, X509Certificate2? clientCertificate = null)
     {
         _selfInfoFactory = selfInfoFactory ?? throw new ArgumentNullException(nameof(selfInfoFactory));
+        _clientCertificate = clientCertificate;
     }
 
-    public LocalSendClient(LocalSendDeviceInfo selfInfo)
-        : this(() => selfInfo)
+    public LocalSendClient(LocalSendDeviceInfo selfInfo, X509Certificate2? clientCertificate = null)
+        : this(() => selfInfo, clientCertificate)
     {
     }
 
-    private static HttpClient CreateHttpClientForPeer(LocalSendPeer peer)
+    private HttpClient CreateHttpClientForPeer(LocalSendPeer peer)
     {
         var expectedFp = peer.Fingerprint?.Trim();
         var handler = new SocketsHttpHandler
@@ -52,6 +55,13 @@ public sealed class LocalSendClient : IDisposable
                 }
             }
         };
+
+        if (_clientCertificate is not null)
+        {
+            handler.SslOptions.ClientCertificates = new X509CertificateCollection { _clientCertificate };
+            handler.SslOptions.LocalCertificateSelectionCallback = (_, _, _, _, _) => _clientCertificate;
+        }
+
         return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
@@ -124,6 +134,8 @@ public sealed class LocalSendClient : IDisposable
         {
             if (cur is AuthenticationException)
                 return "Chứng chỉ TLS không khớp với thiết bị nhận.";
+            if (cur is Win32Exception w32 && w32.NativeErrorCode == unchecked((int)0x80090326))
+                return "Lỗi bắt tay TLS/mTLS với thiết bị nhận (thiết bị yêu cầu chứng chỉ hợp lệ).";
             if (cur is SocketException se)
                 return $"Không kết nối được tới thiết bị (kiểm tra LocalSend đang mở & cùng Wi-Fi): {se.SocketErrorCode}.";
             if (cur is TimeoutException)

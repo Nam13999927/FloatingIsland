@@ -73,8 +73,8 @@ public partial class App : Application
         var fileTrayStore = new FileTrayStore();
 
         _localSendServer = new LocalSendServer(_settings, _certInfo, peerRegistry);
-        _discoveryService = new LocalSendDiscoveryService(peerRegistry, _localSendServer.BuildSelfInfo);
-        _localSendClient = new LocalSendClient(_localSendServer.BuildSelfInfo);
+        _discoveryService = new LocalSendDiscoveryService(peerRegistry, _localSendServer.BuildSelfInfo, _certInfo.Certificate);
+        _localSendClient = new LocalSendClient(_localSendServer.BuildSelfInfo, _certInfo.Certificate);
 
         // Stage 2 core services
         _clipboardStore = new ClipboardHistoryStore(_settings);

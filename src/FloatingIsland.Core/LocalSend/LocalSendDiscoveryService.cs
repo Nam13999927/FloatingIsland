@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -18,15 +19,20 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
 
     private readonly PeerRegistry _peerRegistry;
     private readonly Func<LocalSendDeviceInfo> _selfInfoFactory;
+    private readonly X509Certificate2? _clientCertificate;
     private UdpClient? _udpListener;
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
     private Task? _pruneTask;
 
-    public LocalSendDiscoveryService(PeerRegistry peerRegistry, Func<LocalSendDeviceInfo> selfInfoFactory)
+    public LocalSendDiscoveryService(
+        PeerRegistry peerRegistry,
+        Func<LocalSendDeviceInfo> selfInfoFactory,
+        X509Certificate2? clientCertificate = null)
     {
         _peerRegistry = peerRegistry;
         _selfInfoFactory = selfInfoFactory;
+        _clientCertificate = clientCertificate;
     }
 
     public Task StartAsync(CancellationToken cancellationToken = default)
@@ -199,6 +205,11 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
                     RemoteCertificateValidationCallback = (_, _, _, _) => true
                 }
             };
+            if (_clientCertificate is not null)
+            {
+                handler.SslOptions.ClientCertificates = new X509CertificateCollection { _clientCertificate };
+                handler.SslOptions.LocalCertificateSelectionCallback = (_, _, _, _, _) => _clientCertificate;
+            }
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
             var url = $"{peer.Protocol}://{peer.IpAddress}:{peer.Port}/api/localsend/v2/register";
             var json = JsonSerializer.Serialize(_selfInfoFactory(), JsonOptions);
