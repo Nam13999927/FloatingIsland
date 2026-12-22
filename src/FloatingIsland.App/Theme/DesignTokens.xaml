@@ -4,36 +4,79 @@
     <!-- Typography -->
     <FontFamily x:Key="AppFontFamily">pack://application:,,,/Assets/Fonts/#Inter, Segoe UI Variable Display, Segoe UI</FontFamily>
 
-    <!-- Core Palette -->
-    <Color x:Key="NotchBgColor">#0B0B0E</Color>
-    <Color x:Key="CardBgColor">#17171C</Color>
-    <Color x:Key="CardHoverBgColor">#202027</Color>
-    <Color x:Key="HairlineColor">#16FFFFFF</Color>
-    <Color x:Key="TextPrimaryColor">#F4F4F7</Color>
-    <Color x:Key="TextSecondaryColor">#9898A6</Color>
-    <Color x:Key="TextMutedColor">#7A7A88</Color>
+    <!-- Obsidian Palette & Elevation -->
+    <Color x:Key="NotchBgColor">#0C0C0F</Color>
+    <Color x:Key="ShellRimColor">#1AFFFFFF</Color>
+    <Color x:Key="SidebarBgColor">#131318</Color>
+    <Color x:Key="CardBgColor">#1A1A21</Color>
+    <Color x:Key="CardHoverBgColor">#22222B</Color>
+    <Color x:Key="CardSelectedBgColor">#262836</Color>
+    <Color x:Key="NavTrackBgColor">#15151B</Color>
+    <Color x:Key="NavActiveBgColor">#252530</Color>
+    <Color x:Key="InputBgColor">#111116</Color>
+    <Color x:Key="SettingsBgColor">#0B0C10</Color>
+    <Color x:Key="SettingsSidebarColor">#0E0F14</Color>
+    <Color x:Key="SettingsCardColor">#13141B</Color>
 
+    <Color x:Key="HairlineColor">#12FFFFFF</Color>
+    <Color x:Key="DashedBorderColor">#2AFFFFFF</Color>
+    <Color x:Key="DashedHoverColor">#60A5FA</Color>
+
+    <Color x:Key="TextPrimaryColor">#F4F4F7</Color>
+    <Color x:Key="TextSecondaryColor">#9A9AA8</Color>
+    <Color x:Key="TextMutedColor">#6E6E7D</Color>
+
+    <!-- Semantic Accents -->
+    <Color x:Key="AccentPrimaryColor">#4F7CFF</Color>
     <Color x:Key="AccentGreenColor">#22C55E</Color>
     <Color x:Key="AccentAmberColor">#F59E0B</Color>
     <Color x:Key="AccentRedColor">#EF4444</Color>
-    <Color x:Key="AccentBlueColor">#3B82F6</Color>
+    <Color x:Key="AccentBlueColor">#4F7CFF</Color>
+
+    <Color x:Key="WorkingBgColor">#252A4A</Color>
+    <Color x:Key="WorkingFgColor">#93A3FF</Color>
+    <Color x:Key="DoneBgColor">#132E20</Color>
+    <Color x:Key="DoneFgColor">#4ADE80</Color>
+    <Color x:Key="DangerBgColor">#3A171C</Color>
+    <Color x:Key="DangerFgColor">#F87171</Color>
 
     <!-- Brushes -->
     <SolidColorBrush x:Key="NotchBgBrush" Color="{StaticResource NotchBgColor}" />
+    <SolidColorBrush x:Key="ShellRimBrush" Color="{StaticResource ShellRimColor}" />
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="{StaticResource SidebarBgColor}" />
     <SolidColorBrush x:Key="CardBgBrush" Color="{StaticResource CardBgColor}" />
     <SolidColorBrush x:Key="CardHoverBgBrush" Color="{StaticResource CardHoverBgColor}" />
+    <SolidColorBrush x:Key="CardSelectedBgBrush" Color="{StaticResource CardSelectedBgColor}" />
+    <SolidColorBrush x:Key="NavTrackBgBrush" Color="{StaticResource NavTrackBgColor}" />
+    <SolidColorBrush x:Key="NavActiveBgBrush" Color="{StaticResource NavActiveBgColor}" />
+    <SolidColorBrush x:Key="InputBgBrush" Color="{StaticResource InputBgColor}" />
+    <SolidColorBrush x:Key="SettingsBgBrush" Color="{StaticResource SettingsBgColor}" />
+    <SolidColorBrush x:Key="SettingsSidebarBrush" Color="{StaticResource SettingsSidebarColor}" />
+    <SolidColorBrush x:Key="SettingsCardBrush" Color="{StaticResource SettingsCardColor}" />
+
     <SolidColorBrush x:Key="HairlineBrush" Color="{StaticResource HairlineColor}" />
+    <SolidColorBrush x:Key="DashedBorderBrush" Color="{StaticResource DashedBorderColor}" />
+    <SolidColorBrush x:Key="DashedHoverBrush" Color="{StaticResource DashedHoverColor}" />
+
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
     <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" />
 
+    <SolidColorBrush x:Key="AccentPrimaryBrush" Color="{StaticResource AccentPrimaryColor}" />
     <SolidColorBrush x:Key="AccentGreenBrush" Color="{StaticResource AccentGreenColor}" />
     <SolidColorBrush x:Key="AccentAmberBrush" Color="{StaticResource AccentAmberColor}" />
     <SolidColorBrush x:Key="AccentRedBrush" Color="{StaticResource AccentRedColor}" />
     <SolidColorBrush x:Key="AccentBlueBrush" Color="{StaticResource AccentBlueColor}" />
 
+    <SolidColorBrush x:Key="WorkingBgBrush" Color="{StaticResource WorkingBgColor}" />
+    <SolidColorBrush x:Key="WorkingFgBrush" Color="{StaticResource WorkingFgColor}" />
+    <SolidColorBrush x:Key="DoneBgBrush" Color="{StaticResource DoneBgColor}" />
+    <SolidColorBrush x:Key="DoneFgBrush" Color="{StaticResource DoneFgColor}" />
+    <SolidColorBrush x:Key="DangerBgBrush" Color="{StaticResource DangerBgColor}" />
+    <SolidColorBrush x:Key="DangerFgBrush" Color="{StaticResource DangerFgColor}" />
+
     <!-- Radii -->
-    <CornerRadius x:Key="CardCornerRadius">14</CornerRadius>
+    <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
     <CornerRadius x:Key="PillCornerRadius">999</CornerRadius>
 
 </ResourceDictionary>
