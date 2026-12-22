@@ -1,10 +1,15 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FloatingIsland.App.Animation;
+using FloatingIsland.App.Services;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.App.Views.Tabs;
+using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Notch;
@@ -15,27 +20,44 @@ namespace FloatingIsland.App.Views;
 
 public partial class NotchWindow : Window
 {
+    public const double FixedCanvasWidth = 700.0;
+    public const double FixedCanvasHeight = 460.0;
+
     private readonly AppSettings _settings;
     private readonly NotchViewModel _viewModel;
     private readonly SpringAnimator _animator = new();
-    private readonly DispatcherTimer _tickTimer;
+    private readonly IslandPointerTracker _pointerTracker = new(TimeSpan.FromMilliseconds(120));
+    private readonly DispatcherTimer _pointerTimer;
+    private readonly DispatcherTimer _clockTimer;
 
     private readonly NowTabView _nowTabView;
     private readonly LocalSendTabView _localSendTabView;
-    private readonly ComingSoonTabView _clipboardPreview;
-    private readonly ComingSoonTabView _notesPreview;
+    private readonly FrameworkElement _clipboardTabView;
+    private readonly FrameworkElement _notesTabView;
     private readonly ComingSoonTabView _screenshotPreview;
     private readonly ComingSoonTabView _recordPreview;
+    private WpfClipboardMonitor? _clipboardMonitor;
+    private DateTimeOffset _lastClipboardTimeRefresh = DateTimeOffset.MinValue;
 
     private NotchVisualState _lastAppliedState = NotchVisualState.FullPill;
+    private OuterPillMode _lastOuterMode = OuterPillMode.Clock;
+    private NotchTabKind _lastTab = NotchTabKind.Now;
     private MonitorBounds _cachedMonitor;
     private IntPtr _hwnd;
+    private HwndSource? _hwndSource;
+
+    private double _curW = 204.0;
+    private double _curH = 32.0;
+    private double _curTopOffset;
+    private double _targetW = 204.0;
+    private double _targetH = 32.0;
+    private double _targetTopOffset;
 
     public bool IsInternalDragActive { get; set; }
-    public double CurrentNotchHeight => Chrome.Height;
+    public double CurrentNotchHeight => Math.Max(0, _curH);
     public event Action<int, int, double>? LayoutPositionUpdated;
 
-    public NotchWindow(AppSettings settings, NotchViewModel viewModel)
+    public NotchWindow(AppSettings settings, NotchViewModel viewModel, ClipboardHistoryStore? clipboardStore = null)
     {
         _settings = settings;
         _viewModel = viewModel;
@@ -46,38 +68,136 @@ public partial class NotchWindow : Window
         _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
         _localSendTabView = new LocalSendTabView { DataContext = _viewModel.LocalSendTab };
         _localSendTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
-        _clipboardPreview = new ComingSoonTabView("Lịch sử Clipboard (Chặng 2)", "Lưu văn bản, ảnh thumbnail và đường dẫn tệp cục bộ với 1-click gửi sang iPhone.");
-        _notesPreview = new ComingSoonTabView("Ghi chú nhanh (Chặng 2)", "Scratchpad cục bộ lưu tự động và gửi nhanh sang iPhone qua LocalSend.");
+
+        if (_viewModel.ClipboardTab is not null)
+        {
+            var clipView = new ClipboardTabView { DataContext = _viewModel.ClipboardTab };
+            clipView.InternalDragStateChanged += active => IsInternalDragActive = active;
+            _clipboardTabView = clipView;
+        }
+        else
+        {
+            _clipboardTabView = new ComingSoonTabView("Lịch sử Clipboard", "Lưu văn bản, ảnh thumbnail và đường dẫn tệp cục bộ.");
+        }
+
+        _notesTabView = _viewModel.NotesTab is not null
+            ? new NotesTabView { DataContext = _viewModel.NotesTab }
+            : new ComingSoonTabView("Ghi chú nhanh", "Scratchpad cục bộ lưu tự động.");
+
         _screenshotPreview = new ComingSoonTabView("Chụp màn hình vùng chọn (Chặng 3)", "Kéo chọn vùng màn hình, chú thích nhanh, copy hoặc gửi thẳng LocalSend.");
         _recordPreview = new ComingSoonTabView("Quay màn hình .mp4 (Chặng 3)", "Quay màn hình tăng tốc phần cứng Windows.Graphics.Capture + âm thanh hệ thống.");
+
+        if (clipboardStore is not null)
+        {
+            _clipboardMonitor = new WpfClipboardMonitor(clipboardStore, Dispatcher);
+            _clipboardMonitor.ItemCaptured += payload =>
+            {
+                if (_settings.ShowCopyToastOnIsland)
+                    _viewModel.ShowTransientToast(payload.Title, payload.Subtitle, "Copy");
+            };
+        }
 
         _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.ToastStateChanged += OnToastStateChanged;
+        _viewModel.NowTab.PropertyChanged += OnNowTabPropertyChanged;
 
-        _animator.SpeedMultiplier = _settings.AnimationSpeed;
-        _animator.Register("Width", 236, v =>
-        {
-            Chrome.Width = Math.Max(40, v);
-            Width = Math.Max(60, v + 28);
-            RepositionCenteredOnMonitor();
-        });
-        _animator.Register("Height", 34, v =>
-        {
-            Chrome.Height = Math.Max(6, v);
-            Height = Math.Max(10, v + 8);
-            var (cx, bottom, scale) = GetNotchAnchorPixels();
-            LayoutPositionUpdated?.Invoke(cx, bottom, scale);
-        });
-        _animator.Register("Corner", 17, v => Chrome.CornerRadius = v);
-        _animator.Register("Ear", 8, v => Chrome.EarRadius = v);
+        RegisterSpringChannels();
 
-        _tickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-        _tickTimer.Tick += OnTick;
-        _tickTimer.Start();
+        _pointerTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(25) };
+        _pointerTimer.Tick += OnPointerTick;
+        _pointerTimer.Start();
 
+        _clockTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+        _clockTimer.Tick += OnClockTick;
+        _clockTimer.Start();
+
+        SyncShellShape();
         UpdateActiveTabContent();
-        ApplyVisualState(NotchVisualState.FullPill, snap: true);
+        ApplyVisualState(_viewModel.EvaluateState(), snap: true);
+    }
+
+    private void RegisterSpringChannels()
+    {
+        _animator.SpeedMultiplier = _settings.AnimationSpeed;
+
+        // Shell geometry channels (never touch Window.Width/Height or SetWindowPos here!)
+        _animator.Register("Width", 204, v =>
+        {
+            _curW = Math.Max(4, v);
+            Chrome.Width = _curW;
+            ShadowLayer.Width = _curW;
+            ContentHost.Width = _curW;
+            UpdateContentClip();
+        }, stiffness: 380.0, damping: 30.0);
+
+        _animator.Register("Height", 32, v =>
+        {
+            _curH = Math.Max(0, v);
+            double renderH = Math.Max(0, _curH);
+            Chrome.Height = renderH;
+            ShadowLayer.Height = renderH;
+            ContentHost.Height = renderH;
+            UpdateContentClip();
+            NotifyAnchorUpdated();
+        }, stiffness: 380.0, damping: 30.0);
+
+        _animator.Register("TopOffset", 0, v =>
+        {
+            _curTopOffset = v;
+            IslandOffsetTransform.Y = v;
+            NotifyAnchorUpdated();
+        }, stiffness: 380.0, damping: 30.0);
+
+        _animator.Register("Corner", 16, v =>
+        {
+            Chrome.CornerRadius = v;
+            ShadowLayer.CornerRadius = v;
+            UpdateContentClip();
+        }, stiffness: 380.0, damping: 30.0);
+
+        _animator.Register("Ear", 8, v =>
+        {
+            Chrome.EarRadius = v;
+            ShadowLayer.EarRadius = v;
+            UpdateContentClip();
+        }, stiffness: 380.0, damping: 30.0);
+
+        _animator.Register("ShellOpacity", 1.0, v =>
+        {
+            double op = Math.Clamp(v, 0.0, 1.0);
+            Chrome.Opacity = op;
+            ContentHost.Opacity = op;
+        }, stiffness: 420.0, damping: 34.0);
+
+        _animator.Register("ShadowOpacity", 0.0, v =>
+        {
+            ShadowLayer.Opacity = Math.Clamp(v, 0.0, 1.0);
+        }, stiffness: 380.0, damping: 32.0);
+
+        // Content crossfade & slide channels
+        _animator.Register("ContentOpacity", 0.0, v =>
+        {
+            ExpandedView.Opacity = Math.Clamp(v, 0.0, 1.0);
+            DropToSendView.Opacity = Math.Clamp(v, 0.0, 1.0);
+        }, stiffness: 460.0, damping: 36.0);
+
+        _animator.Register("ContentTranslateY", -6.0, v =>
+        {
+            ContentSlideTransform.Y = v;
+        }, stiffness: 460.0, damping: 36.0);
+    }
+
+    private void UpdateContentClip()
+    {
+        ContentHost.Clip = Chrome.CreateClipGeometry(_curW, _curH);
+    }
+
+    private void NotifyAnchorUpdated()
+    {
+        var (cx, bottom, scale) = GetNotchAnchorPixels();
+        LayoutPositionUpdated?.Invoke(cx, bottom, scale);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -85,7 +205,34 @@ public partial class NotchWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         WindowActivationHelper.SetToolWindowOnly(_hwnd);
-        RepositionCenteredOnMonitor();
+        _hwndSource = HwndSource.FromHwnd(_hwnd);
+        _hwndSource?.AddHook(WndProc);
+        _clipboardMonitor?.Attach(_hwnd);
+        PositionFixedCanvasOnMonitor();
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WindowActivationHelper.WmNcHitTest)
+        {
+            int screenX = unchecked((short)(lParam.ToInt64() & 0xFFFF));
+            int screenY = unchecked((short)((lParam.ToInt64() >> 16) & 0xFFFF));
+            var (dipX, dipY) = IslandPointerTracker.ScreenPixelsToCanvasDip(
+                screenX, screenY,
+                _cachedMonitor.Bounds.Left, _cachedMonitor.Bounds.Top,
+                _cachedMonitor.Bounds.Width, _cachedMonitor.DpiScale,
+                FixedCanvasWidth);
+
+            var shellRect = GetCurrentShellRect();
+            var dragStrip = new LogicalRect((FixedCanvasWidth - 220.0) / 2.0, 0.0, 220.0, 3.0);
+
+            if (!IslandPointerTracker.IsPointInteractive(dipX, dipY, shellRect, dragStrip, _viewModel.IsWindowMovingOrResizing))
+            {
+                handled = true;
+                return (IntPtr)WindowActivationHelper.HtTransparent;
+            }
+        }
+        return IntPtr.Zero;
     }
 
     public IntPtr GetWindowHandle() => _hwnd != IntPtr.Zero ? _hwnd : new WindowInteropHelper(this).Handle;
@@ -93,20 +240,45 @@ public partial class NotchWindow : Window
     public (int CenterXPx, int BottomPx, double DpiScale) GetNotchAnchorPixels()
     {
         double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
-        int widthPx = (int)Math.Round(Width * scale);
-        int xPx = _cachedMonitor.Bounds.Left + (_cachedMonitor.Bounds.Width - widthPx) / 2;
-        int yPx = _cachedMonitor.Bounds.Top;
-        int bottomPx = yPx + (int)Math.Round(Chrome.Height * scale);
-        return (xPx + widthPx / 2, bottomPx, scale);
+        int centerXPx = _cachedMonitor.Bounds.Left + _cachedMonitor.Bounds.Width / 2;
+        double logicalBottom = Math.Max(12.0, _curTopOffset + _curH);
+        int bottomPx = _cachedMonitor.Bounds.Top + (int)Math.Round(logicalBottom * scale);
+        return (centerXPx, bottomPx, scale);
     }
 
     public void RefreshSettings()
     {
         _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
+        SyncShellShape();
         _viewModel.NowTab.UpdateClock();
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
-        RepositionCenteredOnMonitor();
+        PositionFixedCanvasOnMonitor();
+        ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+    }
+
+    private void SyncShellShape()
+    {
+        Chrome.Shape = _settings.IslandShape;
+        ShadowLayer.Shape = _settings.IslandShape;
+        UpdateContentClip();
+    }
+
+    private void PositionFixedCanvasOnMonitor()
+    {
+        double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
+        int widthPx = (int)Math.Round(FixedCanvasWidth * scale);
+        int xPx = _cachedMonitor.Bounds.Left + (_cachedMonitor.Bounds.Width - widthPx) / 2;
+        int yPx = _cachedMonitor.Bounds.Top;
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            WindowActivationHelper.SetWindowPositionPixels(_hwnd, xPx, yPx);
+        }
+        else
+        {
+            Left = xPx / scale;
+            Top = yPx / scale;
+        }
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -114,14 +286,39 @@ public partial class NotchWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
-            RepositionCenteredOnMonitor();
+            PositionFixedCanvasOnMonitor();
         });
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(NotchViewModel.ActiveTab))
+        {
             UpdateActiveTabContent();
+            if (_viewModel.VisualState == NotchVisualState.Expanded)
+                ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
+        }
+        else if (e.PropertyName == nameof(NotchViewModel.ActiveOuterMode))
+        {
+            if (_viewModel.VisualState == NotchVisualState.FullPill && _viewModel.ActiveOuterMode != _lastOuterMode)
+                ApplyVisualState(NotchVisualState.FullPill, snap: false, forceTargetUpdate: true);
+        }
+    }
+
+    private void OnToastStateChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true));
+    }
+
+    private void OnNowTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(NowTabViewModel.IsPlaying) or nameof(NowTabViewModel.HasMedia) or nameof(NowTabViewModel.HasWorkingAgent))
+        {
+            var next = _viewModel.EvaluateState();
+            if (next != _lastAppliedState || next is NotchVisualState.FullPill or NotchVisualState.Expanded)
+                ApplyVisualState(next, snap: false, forceTargetUpdate: true);
+        }
     }
 
     public void ApplyWindowStateReading(WindowStateReading reading)
@@ -131,6 +328,8 @@ public partial class NotchWindow : Window
             _viewModel.IsExclusiveFullscreen = reading.IsExclusiveFullscreen;
             _viewModel.HasMaximizedWindow = reading.HasMaximizedWindow;
             _viewModel.IsWindowMovingOrResizing = reading.IsWindowMovingOrResizing;
+
+            TopDragCatchStrip.IsHitTestVisible = !reading.IsWindowMovingOrResizing;
 
             if (reading.IsWindowMovingOrResizing)
             {
@@ -153,22 +352,72 @@ public partial class NotchWindow : Window
             _viewModel.IsPinnedOpen = true;
             _viewModel.EvaluateState();
         }
-        ApplyVisualState(_viewModel.VisualState, snap: false);
+        ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private void OnPointerTick(object? sender, EventArgs e)
     {
-        _viewModel.NowTab.UpdateClock();
+        if (_viewModel.VisualState == NotchVisualState.Hidden)
+            return;
+
+        if (!WindowActivationHelper.TryGetCursorScreenPosition(out int cx, out int cy))
+            return;
+
+        var (dipX, dipY) = IslandPointerTracker.ScreenPixelsToCanvasDip(
+            cx, cy,
+            _cachedMonitor.Bounds.Left, _cachedMonitor.Bounds.Top,
+            _cachedMonitor.Bounds.Width, _cachedMonitor.DpiScale,
+            FixedCanvasWidth);
+
+        bool keepOpen = IsKeyboardFocusWithin || _viewModel.IsPopupOpen || IsInternalDragActive;
+        bool isInside = _pointerTracker.Evaluate(
+            new IslandPointerInput(
+                dipX, dipY,
+                FixedCanvasWidth,
+                _viewModel.VisualState,
+                GetCurrentShellRect(),
+                GetTargetShellRect(),
+                _viewModel.IsWindowMovingOrResizing,
+                keepOpen),
+            DateTimeOffset.UtcNow);
+
+        if (isInside != _viewModel.IsPointerInsideNotch)
+            _viewModel.IsPointerInsideNotch = isInside;
+
         var next = _viewModel.EvaluateState();
         if (next != _lastAppliedState)
-        {
             ApplyVisualState(next, snap: false);
-        }
     }
 
-    private void ApplyVisualState(NotchVisualState state, bool snap)
+    private void OnClockTick(object? sender, EventArgs e)
     {
+        _viewModel.NowTab.UpdateClock();
+        if (_viewModel.ClipboardTab is not null &&
+            DateTimeOffset.UtcNow - _lastClipboardTimeRefresh >= TimeSpan.FromSeconds(15))
+        {
+            _lastClipboardTimeRefresh = DateTimeOffset.UtcNow;
+            _viewModel.ClipboardTab.RefreshRelativeTimes();
+        }
+
+        var next = _viewModel.EvaluateState();
+        if (next != _lastAppliedState || _viewModel.ActiveOuterMode != _lastOuterMode)
+            ApplyVisualState(next, snap: false);
+    }
+
+    private LogicalRect GetCurrentShellRect() =>
+        new((FixedCanvasWidth - _curW) / 2.0, _curTopOffset, _curW, _curH);
+
+    private LogicalRect GetTargetShellRect() =>
+        new((FixedCanvasWidth - _targetW) / 2.0, _targetTopOffset, _targetW, _targetH);
+
+    private void ApplyVisualState(NotchVisualState state, bool snap, bool forceTargetUpdate = false)
+    {
+        if (!forceTargetUpdate && state == _lastAppliedState && _viewModel.ActiveOuterMode == _lastOuterMode && _viewModel.ActiveTab == _lastTab)
+            return;
+
         _lastAppliedState = state;
+        _lastOuterMode = _viewModel.ActiveOuterMode;
+        _lastTab = _viewModel.ActiveTab;
 
         if (state == NotchVisualState.Hidden)
         {
@@ -179,73 +428,169 @@ public partial class NotchWindow : Window
         if (Visibility != Visibility.Visible)
             Visibility = Visibility.Visible;
 
+        bool isPill = _settings.IslandShape == IslandShape.Pill;
+        double scale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
+        double pillTop = isPill ? 8.0 : 0.0;
+
         UltraThinView.Visibility = state == NotchVisualState.UltraThinStrip ? Visibility.Visible : Visibility.Collapsed;
         FullPillView.Visibility = state == NotchVisualState.FullPill ? Visibility.Visible : Visibility.Collapsed;
         ExpandedView.Visibility = state == NotchVisualState.Expanded ? Visibility.Visible : Visibility.Collapsed;
         DropToSendView.Visibility = state == NotchVisualState.DropToSend ? Visibility.Visible : Visibility.Collapsed;
 
-        (double w, double h, double corner, double ear) = state switch
+        double w, h, topOffset, corner, ear, shellOp, shadowOp, contentOp, contentY;
+
+        switch (state)
         {
-            NotchVisualState.UltraThinStrip => (130.0, 7.0, 4.0, 4.0),
-            NotchVisualState.FullPill => (236.0, 34.0, 17.0, 8.0),
-            NotchVisualState.Expanded => (492.0, 278.0, 22.0, 12.0),
-            NotchVisualState.DropToSend => (438.0, 184.0, 22.0, 12.0),
-            _ => (236.0, 34.0, 17.0, 8.0)
-        };
+            case NotchVisualState.AutoHidden:
+                w = 140.0 * scale;
+                h = 0.0;
+                topOffset = isPill ? -12.0 : -10.0;
+                corner = 6.0;
+                ear = 0.0;
+                shellOp = 0.0;
+                shadowOp = 0.0;
+                contentOp = 0.0;
+                contentY = -6.0;
+                break;
+
+            case NotchVisualState.UltraThinStrip:
+                w = 130.0 * scale;
+                h = 6.0 * Math.Max(0.85, scale);
+                topOffset = 0.0;
+                corner = 3.0;
+                ear = 3.0;
+                shellOp = 1.0;
+                shadowOp = 0.0;
+                contentOp = 0.0;
+                contentY = -4.0;
+                break;
+
+            case NotchVisualState.FullPill:
+                (double baseW, double baseH) = _viewModel.ActiveOuterMode switch
+                {
+                    OuterPillMode.Media => (296.0, 34.0),
+                    OuterPillMode.TransientToast => (ComputeToastWidth(), 32.0),
+                    OuterPillMode.AgentWorking => (240.0, 32.0),
+                    OuterPillMode.ActiveTransfer => (240.0, 32.0),
+                    _ => (isPill ? 196.0 : 204.0, 32.0)
+                };
+                w = baseW * scale;
+                h = baseH * scale;
+                topOffset = pillTop;
+                corner = h / 2.0;
+                ear = isPill ? 0.0 : 8.0 * scale;
+                shellOp = 1.0;
+                shadowOp = isPill ? 1.0 : 0.0;
+                contentOp = 0.0;
+                contentY = -6.0;
+                break;
+
+            case NotchVisualState.Expanded:
+                (w, h) = GetExpandedSizeForTab(_viewModel.ActiveTab);
+                topOffset = pillTop;
+                corner = 22.0;
+                ear = isPill ? 0.0 : 12.0;
+                shellOp = 1.0;
+                shadowOp = 1.0;
+                contentOp = 1.0;
+                contentY = 0.0;
+                break;
+
+            case NotchVisualState.DropToSend:
+                w = 484.0;
+                h = 212.0;
+                topOffset = pillTop;
+                corner = 22.0;
+                ear = isPill ? 0.0 : 12.0;
+                shellOp = 1.0;
+                shadowOp = 1.0;
+                contentOp = 1.0;
+                contentY = 0.0;
+                break;
+
+            default:
+                w = 204.0 * scale;
+                h = 32.0 * scale;
+                topOffset = pillTop;
+                corner = 16.0 * scale;
+                ear = isPill ? 0.0 : 8.0 * scale;
+                shellOp = 1.0;
+                shadowOp = isPill ? 1.0 : 0.0;
+                contentOp = 0.0;
+                contentY = -6.0;
+                break;
+        }
+
+        _targetW = w;
+        _targetH = h;
+        _targetTopOffset = topOffset;
 
         if (snap)
         {
             _animator.SnapTo("Width", w);
             _animator.SnapTo("Height", h);
+            _animator.SnapTo("TopOffset", topOffset);
             _animator.SnapTo("Corner", corner);
             _animator.SnapTo("Ear", ear);
+            _animator.SnapTo("ShellOpacity", shellOp);
+            _animator.SnapTo("ShadowOpacity", shadowOp);
+            _animator.SnapTo("ContentOpacity", contentOp);
+            _animator.SnapTo("ContentTranslateY", contentY);
         }
         else
         {
             _animator.AnimateTo("Width", w);
             _animator.AnimateTo("Height", h);
+            _animator.AnimateTo("TopOffset", topOffset);
             _animator.AnimateTo("Corner", corner);
             _animator.AnimateTo("Ear", ear);
+            _animator.AnimateTo("ShellOpacity", shellOp);
+            _animator.AnimateTo("ShadowOpacity", shadowOp);
+            _animator.AnimateTo("ContentOpacity", contentOp);
+            _animator.AnimateTo("ContentTranslateY", contentY);
         }
     }
 
-    private void RepositionCenteredOnMonitor()
+    private double ComputeToastWidth()
     {
-        double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
-        int widthPx = (int)Math.Round(Width * scale);
-        int xPx = _cachedMonitor.Bounds.Left + (_cachedMonitor.Bounds.Width - widthPx) / 2;
-        int yPx = _cachedMonitor.Bounds.Top;
-
-        if (_hwnd != IntPtr.Zero)
-        {
-            WindowActivationHelper.SetWindowPositionPixels(_hwnd, xPx, yPx);
-        }
-        else
-        {
-            Left = xPx / scale;
-            Top = yPx / scale;
-        }
+        int len = (_viewModel.ToastTitle?.Length ?? 0) + (_viewModel.ToastSubtitle?.Length ?? 0);
+        return Math.Clamp(120.0 + len * 6.4, 210.0, 296.0);
     }
 
-    private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab) => tab switch
     {
-        _viewModel.IsPointerInsideNotch = true;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
-    }
-
-    private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
-    {
-        _viewModel.IsPointerInsideNotch = false;
-        if (!IsKeyboardFocusWithin)
-            _viewModel.IsPinnedOpen = false;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
-    }
+        NotchTabKind.Now => _viewModel.NowTab.HasMedia
+            ? (560.0, _viewModel.NowTab.HasAgentSessions ? 336.0 : 278.0)
+            : (540.0, 236.0),
+        NotchTabKind.Clipboard => (560.0, 304.0),
+        NotchTabKind.FileTray => (560.0, 292.0),
+        NotchTabKind.Notes => (560.0, 304.0),
+        NotchTabKind.LocalSend => (560.0, 316.0),
+        NotchTabKind.Screenshot => (460.0, 220.0),
+        NotchTabKind.Record => (460.0, 220.0),
+        _ => (540.0, 276.0)
+    };
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
-        _viewModel.IsPinnedOpen = false;
-        _viewModel.IsPointerInsideNotch = false;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        if (!_viewModel.IsPointerInsideNotch && !_viewModel.IsPopupOpen)
+        {
+            _viewModel.IsPinnedOpen = false;
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            _viewModel.IsPinnedOpen = false;
+            _viewModel.IsPointerInsideNotch = false;
+            _viewModel.IsDragOverDropZone = false;
+            Keyboard.ClearFocus();
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+            e.Handled = true;
+        }
     }
 
     private void Window_DragEnter(object sender, DragEventArgs e)
@@ -254,7 +599,7 @@ public partial class NotchWindow : Window
             return;
 
         if (_viewModel.VisualState == NotchVisualState.Expanded &&
-            _viewModel.ActiveTab == NotchTabKind.LocalSend)
+            _viewModel.ActiveTab is NotchTabKind.LocalSend or NotchTabKind.FileTray)
         {
             return;
         }
@@ -283,7 +628,8 @@ public partial class NotchWindow : Window
     private void Window_DragLeave(object sender, DragEventArgs e)
     {
         var pt = e.GetPosition(this);
-        if (pt.X <= 1 || pt.Y <= 1 || pt.X >= ActualWidth - 1 || pt.Y >= ActualHeight - 1)
+        var keepOpen = GetCurrentShellRect().Union(GetTargetShellRect()).Expand(18, 8, 18, 18);
+        if (!keepOpen.Contains(pt.X, pt.Y))
         {
             _viewModel.IsDragOverDropZone = false;
             ApplyVisualState(_viewModel.EvaluateState(), snap: false);
@@ -304,27 +650,55 @@ public partial class NotchWindow : Window
         e.Handled = true;
     }
 
+    private void DropTile_DragEnter(object sender, DragEventArgs e)
+    {
+        if (sender is Border bd)
+        {
+            bd.BorderBrush = (Brush)FindResource("DashedHoverBrush");
+            bd.Background = (Brush)FindResource("CardHoverBgBrush");
+        }
+    }
+
+    private void DropTile_DragLeave(object sender, DragEventArgs e)
+    {
+        if (sender is Border bd)
+        {
+            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
+            bd.Background = (Brush)FindResource("CardBgBrush");
+        }
+    }
+
     private void DropToTray_Drop(object sender, DragEventArgs e)
     {
+        if (sender is Border bd)
+        {
+            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
+            bd.Background = (Brush)FindResource("CardBgBrush");
+        }
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
             _viewModel.LocalSendTab.AddPathsToTray(files);
-            _viewModel.SelectTabCommand.Execute(NotchTabKind.LocalSend);
+            _viewModel.SelectTabCommand.Execute(NotchTabKind.FileTray);
         }
         _viewModel.IsDragOverDropZone = false;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         e.Handled = true;
     }
 
     private async void DropToPeer_Drop(object sender, DragEventArgs e)
     {
+        if (sender is Border bd)
+        {
+            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
+            bd.Background = (Brush)FindResource("CardBgBrush");
+        }
         _viewModel.IsDragOverDropZone = false;
         ApplyVisualState(_viewModel.EvaluateState(), snap: false);
 
         if (sender is FrameworkElement fe && fe.Tag is LocalSendPeer peer)
         {
             _viewModel.SelectTabCommand.Execute(NotchTabKind.LocalSend);
-            ApplyVisualState(_viewModel.VisualState, snap: false);
+            ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
 
             if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
             {
@@ -345,6 +719,7 @@ public partial class NotchWindow : Window
         {
             _viewModel.SelectTabCommand.Execute(kind);
             UpdateActiveTabContent();
+            ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
         }
     }
 
@@ -355,19 +730,13 @@ public partial class NotchWindow : Window
 
     private void UpdateActiveTabContent()
     {
-        BtnNow.IsActive = _viewModel.ActiveTab == NotchTabKind.Now;
-        BtnLocalSend.IsActive = _viewModel.ActiveTab == NotchTabKind.LocalSend;
-        BtnClipboard.IsActive = _viewModel.ActiveTab == NotchTabKind.Clipboard;
-        BtnNotes.IsActive = _viewModel.ActiveTab == NotchTabKind.Notes;
-        BtnScreenshot.IsActive = _viewModel.ActiveTab == NotchTabKind.Screenshot;
-        BtnRecord.IsActive = _viewModel.ActiveTab == NotchTabKind.Record;
-
         TabContentHost.Content = _viewModel.ActiveTab switch
         {
             NotchTabKind.Now => _nowTabView,
+            NotchTabKind.Clipboard => _clipboardTabView,
+            NotchTabKind.FileTray => _localSendTabView, // Replaced by FileTrayTabView in Task 7
+            NotchTabKind.Notes => _notesTabView,
             NotchTabKind.LocalSend => _localSendTabView,
-            NotchTabKind.Clipboard => _clipboardPreview,
-            NotchTabKind.Notes => _notesPreview,
             NotchTabKind.Screenshot => _screenshotPreview,
             NotchTabKind.Record => _recordPreview,
             _ => _nowTabView
@@ -378,7 +747,12 @@ public partial class NotchWindow : Window
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _tickTimer.Stop();
+        _viewModel.ToastStateChanged -= OnToastStateChanged;
+        _viewModel.NowTab.PropertyChanged -= OnNowTabPropertyChanged;
+        _hwndSource?.RemoveHook(WndProc);
+        _clipboardMonitor?.Dispose();
+        _pointerTimer.Stop();
+        _clockTimer.Stop();
         _animator.Dispose();
         base.OnClosed(e);
     }

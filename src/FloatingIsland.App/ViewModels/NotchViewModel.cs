@@ -8,9 +8,10 @@ namespace FloatingIsland.App.ViewModels;
 public enum NotchTabKind
 {
     Now,
-    LocalSend,
     Clipboard,
+    FileTray,
     Notes,
+    LocalSend,
     Screenshot,
     Record
 }
@@ -18,33 +19,79 @@ public enum NotchTabKind
 public sealed partial class NotchViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
-    private readonly NotchStateMachine _stateMachine = new(TimeSpan.FromMilliseconds(350));
+    private readonly NotchStateMachine _stateMachine = new(TimeSpan.FromMilliseconds(300));
+    private DateTimeOffset _toastExpiresAtUtc = DateTimeOffset.MinValue;
 
     [ObservableProperty] private NotchVisualState _visualState = NotchVisualState.FullPill;
+    [ObservableProperty] private OuterPillMode _activeOuterMode = OuterPillMode.Clock;
     [ObservableProperty] private NotchTabKind _activeTab = NotchTabKind.Now;
     [ObservableProperty] private bool _isPointerInsideNotch;
     [ObservableProperty] private bool _isPinnedOpen;
+    [ObservableProperty] private bool _isPopupOpen;
     [ObservableProperty] private bool _isDragOverDropZone;
     [ObservableProperty] private bool _hasMaximizedWindow;
     [ObservableProperty] private bool _isExclusiveFullscreen;
     [ObservableProperty] private bool _isWindowMovingOrResizing;
 
+    [ObservableProperty] private bool _hasActiveToast;
+    [ObservableProperty] private string _toastTitle = string.Empty;
+    [ObservableProperty] private string _toastSubtitle = string.Empty;
+    [ObservableProperty] private string _toastIconKind = "Copy";
+
     public NowTabViewModel NowTab { get; }
     public LocalSendTabViewModel LocalSendTab { get; }
+    public ClipboardTabViewModel? ClipboardTab { get; }
+    public NotesTabViewModel? NotesTab { get; }
     public event Action? OpenSettingsRequested;
+    public event Action? ToastStateChanged;
 
     public NotchViewModel(
         AppSettings settings,
         NowTabViewModel nowTab,
-        LocalSendTabViewModel localSendTab)
+        LocalSendTabViewModel localSendTab,
+        ClipboardTabViewModel? clipboardTab = null,
+        NotesTabViewModel? notesTab = null)
     {
         _settings = settings;
         NowTab = nowTab;
         LocalSendTab = localSendTab;
+        ClipboardTab = clipboardTab;
+        NotesTab = notesTab;
+    }
+
+    public void ShowTransientToast(
+        string title,
+        string subtitle,
+        string iconKind = "Copy",
+        TimeSpan? duration = null)
+    {
+        ToastTitle = title;
+        ToastSubtitle = subtitle;
+        ToastIconKind = iconKind;
+        _toastExpiresAtUtc = DateTimeOffset.UtcNow + (duration ?? TimeSpan.FromMilliseconds(1800));
+        HasActiveToast = true;
+        EvaluateState();
+        ToastStateChanged?.Invoke();
     }
 
     public NotchVisualState EvaluateState()
     {
+        var now = DateTimeOffset.UtcNow;
+        if (HasActiveToast && now >= _toastExpiresAtUtc)
+        {
+            HasActiveToast = false;
+            ToastStateChanged?.Invoke();
+        }
+
+        var nextOuter = OuterPillModeResolver.Resolve(
+            NowTab.IsPlaying,
+            HasActiveToast,
+            NowTab.HasWorkingAgent,
+            LocalSendTab.IsSending);
+
+        if (nextOuter != ActiveOuterMode)
+            ActiveOuterMode = nextOuter;
+
         var snapshot = new NotchEnvironmentSnapshot(
             DisplayMode: _settings.DisplayMode,
             HideOnExclusiveFullscreen: _settings.HideOnExclusiveFullscreen,
@@ -55,9 +102,10 @@ public sealed partial class NotchViewModel : ObservableObject
             IsPinnedOpen: IsPinnedOpen,
             IsDragOverDropZone: IsDragOverDropZone,
             IsMediaPlaying: NowTab.IsPlaying,
-            HasActiveTransfer: LocalSendTab.IsSending);
+            HasActiveTransfer: LocalSendTab.IsSending,
+            HasTransientToast: HasActiveToast);
 
-        var next = _stateMachine.Evaluate(snapshot, DateTimeOffset.UtcNow);
+        var next = _stateMachine.Evaluate(snapshot, now);
         if (next != VisualState)
             VisualState = next;
         return VisualState;
