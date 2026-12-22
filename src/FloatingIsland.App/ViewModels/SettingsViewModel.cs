@@ -1,29 +1,77 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FloatingIsland.App.Controls;
+using FloatingIsland.Core.Agents;
+using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
+using FloatingIsland.Core.Security;
+using FloatingIsland.Core.Telegram;
 using FloatingIsland.Platform.Windowing;
 using Microsoft.Win32;
 
 namespace FloatingIsland.App.ViewModels;
 
-public sealed partial class SettingsViewModel : ObservableObject
+public enum SettingsSection
+{
+    DynamicIsland,
+    LocalSend,
+    Clipboard,
+    AiAgents,
+    Telegram,
+    About
+}
+
+public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly AppSettings _settings;
     private readonly SettingsStore _settingsStore;
     private readonly LocalSendServer _localSendServer;
     private readonly LocalSendDiscoveryService _discoveryService;
     private readonly PeerRegistry _peerRegistry;
+    private readonly ClipboardHistoryStore? _clipboardStore;
+    private readonly HookConfigManager? _hookConfigManager;
+    private readonly CodexSessionWatcher? _codexWatcher;
+    private readonly TelegramNotifier? _telegramNotifier;
+    private readonly DpapiSecretStore? _secretStore;
+    private readonly DispatcherTimer _visualSaveTimer;
+    private bool _isLoading = true;
 
-    [ObservableProperty] private bool _isAutoSlim;
+    public IReadOnlyList<SegmentOption> ShapeOptions { get; } = new[]
+    {
+        new SegmentOption("Pill", IslandShape.Pill),
+        new SegmentOption("Notch", IslandShape.Notch)
+    };
+
+    public IReadOnlyList<SegmentOption> DisplayModeOptions { get; } = new[]
+    {
+        new SegmentOption("Make room", NotchDisplayMode.MakeRoom),
+        new SegmentOption("Auto-Slim", NotchDisplayMode.AutoSlim),
+        new SegmentOption("Luôn hiện", NotchDisplayMode.AlwaysFullPill)
+    };
+
+    [ObservableProperty] private SettingsSection _activeSection = SettingsSection.DynamicIsland;
+
+    // Live Visual Settings
+    [ObservableProperty] private object _selectedIslandShape = IslandShape.Notch;
+    [ObservableProperty] private double _islandScale = 1.0;
+    [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
     [ObservableProperty] private bool _hideOnExclusiveFullscreen;
+    [ObservableProperty] private bool _showCopyToastOnIsland;
+    [ObservableProperty] private bool _lyricsSyncEnabled;
+    [ObservableProperty] private bool _adaptiveSpectrumColors;
     [ObservableProperty] private bool _use24HourClock;
     [ObservableProperty] private bool _showClockSeconds;
     [ObservableProperty] private double _animationSpeed;
     [ObservableProperty] private string? _selectedMonitorDeviceName;
 
+    public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
+    public string IslandScaleLabel => $"{Math.Round(IslandScale * 100):0}%";
+
+    // LocalSend Settings
     [ObservableProperty] private string _deviceAlias = string.Empty;
     [ObservableProperty] private int _localSendPort;
     [ObservableProperty] private bool _localSendEnabled;
@@ -32,33 +80,82 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _serverStatusText = string.Empty;
     [ObservableProperty] private bool _isPortWarning;
 
+    // Clipboard Settings
+    [ObservableProperty] private bool _clipboardPersistToDisk;
+    [ObservableProperty] private int _clipboardMaxItems;
+    [ObservableProperty] private int _clipboardMaxDiskSizeMb;
+    [ObservableProperty] private string _clipboardStatusText = string.Empty;
+
+    // AI Agents & Hooks
+    [ObservableProperty] private bool _antigravityHookEnabled;
+    [ObservableProperty] private bool _codexHookEnabled;
+    [ObservableProperty] private bool _codexSessionWatcherEnabled;
+    [ObservableProperty] private string _hookStatusText = string.Empty;
+
+    // Telegram Bot
+    [ObservableProperty] private bool _telegramEnabled;
+    [ObservableProperty] private string _telegramChatId = string.Empty;
+    [ObservableProperty] private bool _telegramNotifyOnWorking;
+    [ObservableProperty] private bool _telegramNotifyOnDone;
+    [ObservableProperty] private int _telegramDebounceSeconds;
+    [ObservableProperty] private bool _hasSavedTelegramToken;
+    [ObservableProperty] private string _telegramTokenInput = string.Empty;
+    [ObservableProperty] private string _telegramStatusText = string.Empty;
+
     public ObservableCollection<MonitorBounds> Monitors { get; } = new();
     public ObservableCollection<LocalSendPeer> Peers { get; } = new();
 
+    public event Action? VisualSettingsChanged;
     public event Action? SettingsApplied;
+    public event Action? ExitApplicationRequested;
+    public event Action? ClearTokenBoxRequested;
 
     public SettingsViewModel(
         AppSettings settings,
         SettingsStore settingsStore,
         LocalSendServer localSendServer,
         LocalSendDiscoveryService discoveryService,
-        PeerRegistry peerRegistry)
+        PeerRegistry peerRegistry,
+        ClipboardHistoryStore? clipboardStore = null,
+        HookConfigManager? hookConfigManager = null,
+        CodexSessionWatcher? codexWatcher = null,
+        TelegramNotifier? telegramNotifier = null,
+        DpapiSecretStore? secretStore = null)
     {
         _settings = settings;
         _settingsStore = settingsStore;
         _localSendServer = localSendServer;
         _discoveryService = discoveryService;
         _peerRegistry = peerRegistry;
+        _clipboardStore = clipboardStore;
+        _hookConfigManager = hookConfigManager;
+        _codexWatcher = codexWatcher;
+        _telegramNotifier = telegramNotifier;
+        _secretStore = secretStore;
+
+        _visualSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _visualSaveTimer.Tick += (_, _) =>
+        {
+            _visualSaveTimer.Stop();
+            _settingsStore.Save(_settings);
+        };
 
         LoadFromSettings();
         RefreshMonitorsAndPeers();
         RefreshServerStatus();
+        RefreshHookStatus();
+        _isLoading = false;
     }
 
     private void LoadFromSettings()
     {
-        IsAutoSlim = _settings.DisplayMode == NotchDisplayMode.AutoSlim;
+        SelectedIslandShape = _settings.IslandShape;
+        IslandScale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
+        SelectedDisplayMode = _settings.DisplayMode;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
+        ShowCopyToastOnIsland = _settings.ShowCopyToastOnIsland;
+        LyricsSyncEnabled = _settings.LyricsSyncEnabled;
+        AdaptiveSpectrumColors = _settings.AdaptiveSpectrumColors;
         Use24HourClock = _settings.Use24HourClock;
         ShowClockSeconds = _settings.ShowClockSeconds;
         AnimationSpeed = _settings.AnimationSpeed;
@@ -69,6 +166,69 @@ public sealed partial class SettingsViewModel : ObservableObject
         LocalSendEnabled = _settings.LocalSendEnabled;
         LocalSendDownloadDir = _settings.LocalSendDownloadDir;
         AutoAcceptTrustedFingerprints = _settings.AutoAcceptTrustedFingerprints;
+
+        ClipboardPersistToDisk = _settings.ClipboardPersistToDisk;
+        ClipboardMaxItems = _settings.ClipboardMaxItems;
+        ClipboardMaxDiskSizeMb = _settings.ClipboardMaxDiskSizeMb;
+
+        AntigravityHookEnabled = _hookConfigManager?.IsAntigravityHookInstalled() ?? _settings.AntigravityHookEnabled;
+        CodexHookEnabled = _hookConfigManager?.IsCodexHookInstalled() ?? _settings.CodexHookEnabled;
+        CodexSessionWatcherEnabled = _settings.CodexSessionWatcherEnabled;
+
+        TelegramEnabled = _settings.TelegramEnabled;
+        TelegramChatId = _settings.TelegramChatId;
+        TelegramNotifyOnWorking = _settings.TelegramNotifyOnWorking;
+        TelegramNotifyOnDone = _settings.TelegramNotifyOnDone;
+        TelegramDebounceSeconds = _settings.TelegramDebounceSeconds;
+        HasSavedTelegramToken = !string.IsNullOrWhiteSpace(_settings.TelegramBotTokenProtected);
+    }
+
+    partial void OnSelectedIslandShapeChanged(object value)
+    {
+        OnPropertyChanged(nameof(IsPreviewPill));
+        ApplyVisualLive();
+    }
+
+    partial void OnIslandScaleChanged(double value)
+    {
+        OnPropertyChanged(nameof(IslandScaleLabel));
+        ApplyVisualLive();
+    }
+
+    partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
+    partial void OnHideOnExclusiveFullscreenChanged(bool value) => ApplyVisualLive();
+    partial void OnShowCopyToastOnIslandChanged(bool value) => ApplyVisualLive();
+    partial void OnLyricsSyncEnabledChanged(bool value) => ApplyVisualLive();
+    partial void OnAdaptiveSpectrumColorsChanged(bool value) => ApplyVisualLive();
+    partial void OnUse24HourClockChanged(bool value) => ApplyVisualLive();
+    partial void OnShowClockSecondsChanged(bool value) => ApplyVisualLive();
+    partial void OnAnimationSpeedChanged(double value) => ApplyVisualLive();
+    partial void OnSelectedMonitorDeviceNameChanged(string? value) => ApplyVisualLive();
+
+    private void ApplyVisualLive()
+    {
+        if (_isLoading)
+            return;
+
+        if (SelectedIslandShape is IslandShape shape)
+            _settings.IslandShape = shape;
+        _settings.IslandScale = Math.Clamp(IslandScale, 0.70, 1.00);
+        if (SelectedDisplayMode is NotchDisplayMode mode)
+            _settings.DisplayMode = mode;
+
+        _settings.HideOnExclusiveFullscreen = HideOnExclusiveFullscreen;
+        _settings.ShowCopyToastOnIsland = ShowCopyToastOnIsland;
+        _settings.LyricsSyncEnabled = LyricsSyncEnabled;
+        _settings.AdaptiveSpectrumColors = AdaptiveSpectrumColors;
+        _settings.Use24HourClock = Use24HourClock;
+        _settings.ShowClockSeconds = ShowClockSeconds;
+        _settings.AnimationSpeed = Math.Clamp(AnimationSpeed, 0.5, 2.0);
+        _settings.SelectedMonitorDeviceName = SelectedMonitorDeviceName;
+
+        VisualSettingsChanged?.Invoke();
+
+        _visualSaveTimer.Stop();
+        _visualSaveTimer.Start();
     }
 
     public void RefreshMonitorsAndPeers()
@@ -96,6 +256,25 @@ public sealed partial class SettingsViewModel : ObservableObject
             _ => _localSendServer.StatusMessage ?? "Lỗi khởi động LocalSend"
         };
     }
+
+    public void RefreshHookStatus()
+    {
+        if (_hookConfigManager is null)
+        {
+            HookStatusText = "Quản lý hook chưa sẵn sàng.";
+            return;
+        }
+
+        var ag = _hookConfigManager.IsAntigravityHookInstalled() ? "Đã gắn" : "Chưa gắn";
+        var cdx = _hookConfigManager.IsCodexHookInstalled() ? "Đã gắn" : "Chưa gắn";
+        HookStatusText = $"Antigravity: {ag} · Codex: {cdx} (chỉ đọc metadata, không chặn lệnh)";
+    }
+
+    [RelayCommand]
+    private void SelectSection(SettingsSection section) => ActiveSection = section;
+
+    [RelayCommand]
+    private void ExitApplication() => ExitApplicationRequested?.Invoke();
 
     [RelayCommand]
     private void BrowseDownloadFolder()
@@ -135,6 +314,49 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ClearClipboardHistory()
+    {
+        _clipboardStore?.ClearAll();
+        ClipboardTabViewModel.CleanupTempClipboardFiles();
+        ClipboardStatusText = "Đã xóa toàn bộ lịch sử Clipboard.";
+    }
+
+    [RelayCommand]
+    private void ClearTelegramToken()
+    {
+        _settings.TelegramBotTokenProtected = null;
+        TelegramTokenInput = string.Empty;
+        HasSavedTelegramToken = false;
+        ClearTokenBoxRequested?.Invoke();
+        _settingsStore.Save(_settings);
+        TelegramStatusText = "Đã xóa Bot Token khỏi DPAPI.";
+    }
+
+    [RelayCommand]
+    private async Task SendTelegramTestAsync()
+    {
+        if (_telegramNotifier is null)
+        {
+            TelegramStatusText = "Telegram Notifier chưa sẵn sàng.";
+            return;
+        }
+
+        var token = !string.IsNullOrWhiteSpace(TelegramTokenInput)
+            ? TelegramTokenInput.Trim()
+            : _telegramNotifier.TryUnprotectToken();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            TelegramStatusText = "Vui lòng nhập Telegram Bot Token trước khi test.";
+            return;
+        }
+
+        TelegramStatusText = "Đang gửi tin nhắn test...";
+        var (_, message) = await _telegramNotifier.SendTestMessageAsync(token, TelegramChatId);
+        TelegramStatusText = message;
+    }
+
+    [RelayCommand]
     private async Task SaveAndApplyAsync()
     {
         var newAlias = string.IsNullOrWhiteSpace(DeviceAlias) ? Environment.MachineName : DeviceAlias.Trim();
@@ -142,18 +364,73 @@ public sealed partial class SettingsViewModel : ObservableObject
         bool portOrEnableChanged = _settings.LocalSendPort != LocalSendPort ||
                                    _settings.LocalSendEnabled != LocalSendEnabled;
 
-        _settings.DisplayMode = IsAutoSlim ? NotchDisplayMode.AutoSlim : NotchDisplayMode.AlwaysFullPill;
-        _settings.HideOnExclusiveFullscreen = HideOnExclusiveFullscreen;
-        _settings.Use24HourClock = Use24HourClock;
-        _settings.ShowClockSeconds = ShowClockSeconds;
-        _settings.AnimationSpeed = Math.Clamp(AnimationSpeed, 0.5, 2.0);
-        _settings.SelectedMonitorDeviceName = SelectedMonitorDeviceName;
+        ApplyVisualLive();
+        _visualSaveTimer.Stop();
 
         _settings.DeviceAlias = newAlias;
         _settings.LocalSendPort = Math.Clamp(LocalSendPort, 1024, 65535);
         _settings.LocalSendEnabled = LocalSendEnabled;
         _settings.LocalSendDownloadDir = LocalSendDownloadDir;
         _settings.AutoAcceptTrustedFingerprints = AutoAcceptTrustedFingerprints;
+
+        _settings.ClipboardPersistToDisk = ClipboardPersistToDisk;
+        _settings.ClipboardMaxItems = Math.Clamp(ClipboardMaxItems, 10, 1000);
+        _settings.ClipboardMaxDiskSizeMb = Math.Clamp(ClipboardMaxDiskSizeMb, 5, 500);
+        _clipboardStore?.ApplySettings();
+        ClipboardStatusText = ClipboardPersistToDisk
+            ? $"Lưu cục bộ tối đa {_settings.ClipboardMaxItems} mục ({_settings.ClipboardMaxDiskSizeMb} MB)."
+            : "Đang ở chế độ chỉ lưu RAM (xóa khi thoát).";
+
+        _settings.AntigravityHookEnabled = AntigravityHookEnabled;
+        _settings.CodexHookEnabled = CodexHookEnabled;
+        _settings.CodexSessionWatcherEnabled = CodexSessionWatcherEnabled;
+
+        bool hookUpdateFailed = false;
+        if (_hookConfigManager is not null)
+        {
+            try
+            {
+                if (AntigravityHookEnabled)
+                    _hookConfigManager.InstallAntigravityHook();
+                else
+                    _hookConfigManager.UninstallAntigravityHook();
+
+                if (CodexHookEnabled)
+                    _hookConfigManager.InstallCodexHook();
+                else
+                    _hookConfigManager.UninstallCodexHook();
+            }
+            catch (Exception ex)
+            {
+                hookUpdateFailed = true;
+                HookStatusText = $"Lỗi cập nhật hook: {ex.Message}";
+            }
+        }
+        if (!hookUpdateFailed)
+            RefreshHookStatus();
+
+        if (_codexWatcher is not null)
+        {
+            if (CodexSessionWatcherEnabled)
+                _codexWatcher.Start();
+            else
+                _codexWatcher.Stop();
+        }
+
+        _settings.TelegramEnabled = TelegramEnabled;
+        _settings.TelegramChatId = TelegramChatId?.Trim() ?? string.Empty;
+        _settings.TelegramNotifyOnWorking = TelegramNotifyOnWorking;
+        _settings.TelegramNotifyOnDone = TelegramNotifyOnDone;
+        _settings.TelegramDebounceSeconds = Math.Clamp(TelegramDebounceSeconds, 0, 300);
+
+        if (!string.IsNullOrWhiteSpace(TelegramTokenInput) && _secretStore is not null)
+        {
+            _settings.TelegramBotTokenProtected = _secretStore.ProtectString(TelegramTokenInput.Trim());
+            TelegramTokenInput = string.Empty;
+            HasSavedTelegramToken = true;
+            ClearTokenBoxRequested?.Invoke();
+            TelegramStatusText = "Đã mã hóa Bot Token bằng DPAPI và lưu cấu hình.";
+        }
 
         _settingsStore.Save(_settings);
 
@@ -170,5 +447,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         RefreshServerStatus();
         SettingsApplied?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_visualSaveTimer.IsEnabled)
+        {
+            _visualSaveTimer.Stop();
+            try { _settingsStore.Save(_settings); } catch { }
+        }
     }
 }

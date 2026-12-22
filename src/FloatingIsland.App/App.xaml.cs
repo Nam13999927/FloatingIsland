@@ -2,9 +2,14 @@ using System.IO;
 using System.Windows;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.App.Views;
+using FloatingIsland.Core.Agents;
+using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
+using FloatingIsland.Core.Media;
+using FloatingIsland.Core.Notes;
 using FloatingIsland.Core.Security;
+using FloatingIsland.Core.Telegram;
 using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.Windowing;
 
@@ -15,12 +20,23 @@ public partial class App : Application
     private Mutex? _singleInstanceMutex;
     private SettingsStore? _settingsStore;
     private AppSettings? _settings;
+    private DpapiSecretStore? _secretStore;
     private LocalSendCertificateInfo? _certInfo;
     private LocalSendServer? _localSendServer;
     private LocalSendDiscoveryService? _discoveryService;
     private LocalSendClient? _localSendClient;
+    private ClipboardHistoryStore? _clipboardStore;
+    private NotesStore? _notesStore;
+    private NotesTabViewModel? _notesTabVm;
+    private AgentSessionStore? _agentSessionStore;
+    private NamedPipeHookServer? _hookServer;
+    private CodexSessionWatcher? _codexWatcher;
+    private HookConfigManager? _hookConfigManager;
+    private TelegramNotifier? _telegramNotifier;
     private MediaSessionService? _mediaService;
     private WasapiSpectrumService? _spectrumService;
+    private SyncedLyricsService? _lyricsService;
+    private NowTabViewModel? _nowTabVm;
     private WindowStateDetector? _windowStateDetector;
     private NotchWindow? _notchWindow;
     private IncomingPopupWindow? _incomingPopupWindow;
@@ -40,9 +56,10 @@ public partial class App : Application
 
         _settingsStore = new SettingsStore();
         _settings = _settingsStore.Load();
+        _secretStore = new DpapiSecretStore();
 
         var certPath = Path.Combine(SettingsStore.GetDefaultAppDataDir(), "localsend-cert.dpapi");
-        _certInfo = new LocalSendCertificateProvider(certPath, new DpapiSecretStore()).GetOrCreateCertificate();
+        _certInfo = new LocalSendCertificateProvider(certPath, _secretStore).GetOrCreateCertificate();
         var peerRegistry = new PeerRegistry(_certInfo.Sha256Fingerprint);
         var fileTrayStore = new FileTrayStore();
 
@@ -50,16 +67,66 @@ public partial class App : Application
         _discoveryService = new LocalSendDiscoveryService(peerRegistry, _localSendServer.BuildSelfInfo);
         _localSendClient = new LocalSendClient(_localSendServer.BuildSelfInfo);
 
+        // Stage 2 core services
+        _clipboardStore = new ClipboardHistoryStore(_settings);
+        _notesStore = new NotesStore();
+        _agentSessionStore = new AgentSessionStore();
+        _hookServer = new NamedPipeHookServer();
+        _codexWatcher = new CodexSessionWatcher();
+        var hookExePath = Path.Combine(AppContext.BaseDirectory, "FloatingIsland.Hook.exe");
+        _hookConfigManager = new HookConfigManager(hookExePath);
+        _telegramNotifier = new TelegramNotifier(_settings, _secretStore);
+
+        _hookServer.EventReceived += ev => _agentSessionStore.IngestEvent(ev);
+        _codexWatcher.EventDetected += ev => _agentSessionStore.IngestEvent(ev);
+        _agentSessionStore.SessionStatusTransitioned += (session, previous) =>
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _telegramNotifier.NotifySessionTransitionAsync(session, previous).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Never crash UI on Telegram network failure
+                }
+            });
+        };
+
         _mediaService = new MediaSessionService();
         _spectrumService = new WasapiSpectrumService();
+        _lyricsService = new SyncedLyricsService(_settings);
         _windowStateDetector = new WindowStateDetector();
 
-        var nowVm = new NowTabViewModel(_settings, _mediaService, _spectrumService);
+        _nowTabVm = new NowTabViewModel(_settings, _mediaService, _spectrumService, _agentSessionStore, _lyricsService);
+        var nowVm = _nowTabVm;
         var localSendVm = new LocalSendTabViewModel(peerRegistry, _discoveryService, _localSendClient, fileTrayStore);
-        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm);
+        var clipboardVm = new ClipboardTabViewModel(_clipboardStore, localSendVm);
+        _notesTabVm = new NotesTabViewModel(_notesStore, localSendVm, _clipboardStore);
+        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm);
         var popupVm = new IncomingPopupViewModel();
 
-        _notchWindow = new NotchWindow(_settings, notchVm);
+        nowVm.AgentSessionCompleted += session =>
+        {
+            var label = string.IsNullOrWhiteSpace(session.DisplayTitle) ? session.WorkspaceName : session.DisplayTitle!;
+            notchVm.ShowTransientToast("AI đã xong", label, "Check");
+        };
+        localSendVm.TransferCompletedToast += (title, subtitle) =>
+        {
+            notchVm.ShowTransientToast(title, subtitle, "Check");
+        };
+
+        popupVm.BeforeTextCopiedToClipboard += text =>
+        {
+            _clipboardStore.SuppressNextHash(ClipboardContentHasher.HashText(text));
+        };
+        popupVm.TextCopiedToClipboard += (text, senderAlias) =>
+        {
+            _clipboardStore.AddText(text, $"LocalSend · {senderAlias}", bypassPause: true, bypassSuppression: true);
+        };
+
+        _notchWindow = new NotchWindow(_settings, notchVm, _clipboardStore);
         _incomingPopupWindow = new IncomingPopupWindow(popupVm);
 
         _notchWindow.LayoutPositionUpdated += (centerXPx, bottomPx, dpiScale) =>
@@ -76,7 +143,23 @@ public partial class App : Application
                 return;
             }
 
-            var settingsVm = new SettingsViewModel(_settings, _settingsStore, _localSendServer, _discoveryService, peerRegistry);
+            var settingsVm = new SettingsViewModel(
+                _settings,
+                _settingsStore,
+                _localSendServer,
+                _discoveryService,
+                peerRegistry,
+                _clipboardStore,
+                _hookConfigManager,
+                _codexWatcher,
+                _telegramNotifier,
+                _secretStore);
+
+            settingsVm.VisualSettingsChanged += () =>
+            {
+                _notchWindow.RefreshSettings();
+                _windowStateDetector.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
+            };
             settingsVm.SettingsApplied += () =>
             {
                 _notchWindow.RefreshSettings();
@@ -84,6 +167,7 @@ public partial class App : Application
                 nowVm.UpdateLocalSendStatus(_localSendServer.Status, _settings.LocalSendPort, peerRegistry.GetPeers().Count);
                 localSendVm.UpdateServerBanner(_localSendServer.Status, _localSendServer.StatusMessage);
             };
+            settingsVm.ExitApplicationRequested += () => Shutdown();
             _settingsWindow = new SettingsWindow(settingsVm);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
@@ -123,19 +207,48 @@ public partial class App : Application
         _notchWindow.Show();
         _windowStateDetector.Start(_notchWindow.GetWindowHandle(), _settings.SelectedMonitorDeviceName);
 
-        await _mediaService.StartAsync();
+        _hookServer.Start();
+        if (_settings.CodexSessionWatcherEnabled)
+            _codexWatcher.Start();
 
-        if (_settings.LocalSendEnabled)
-            await _localSendServer.StartAsync(_settings.LocalSendPort);
+        try
+        {
+            await _mediaService.StartAsync();
+        }
+        catch
+        {
+            // Media session service is optional on restricted environments
+        }
+
+        try
+        {
+            if (_settings.LocalSendEnabled)
+                await _localSendServer.StartAsync(_settings.LocalSendPort);
+        }
+        catch
+        {
+            // Server status already surfaced via LocalSendServer state
+        }
 
         nowVm.UpdateLocalSendStatus(_localSendServer.Status, _settings.LocalSendPort, peerRegistry.GetPeers().Count);
         localSendVm.UpdateServerBanner(_localSendServer.Status, _localSendServer.StatusMessage);
 
-        await _discoveryService.StartAsync();
+        try
+        {
+            await _discoveryService.StartAsync();
+        }
+        catch
+        {
+            // Discovery failure must not crash app startup
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try { _notesTabVm?.FlushPendingSave(); } catch { }
+        try { _notesStore?.Save(); } catch { }
+        ClipboardTabViewModel.CleanupTempClipboardFiles();
+
         if (_settingsStore is not null && _settings is not null)
         {
             try { _settingsStore.Save(_settings); } catch { }
@@ -143,6 +256,10 @@ public partial class App : Application
 
         _trayIconService?.Dispose();
         _windowStateDetector?.Dispose();
+        _codexWatcher?.Dispose();
+        _telegramNotifier?.Dispose();
+        _nowTabVm?.Dispose();
+        _lyricsService?.Dispose();
         _spectrumService?.Dispose();
         _mediaService?.Dispose();
         _localSendClient?.Dispose();
@@ -151,6 +268,8 @@ public partial class App : Application
         {
             Task.Run(async () =>
             {
+                if (_hookServer is not null)
+                    await _hookServer.DisposeAsync();
                 if (_discoveryService is not null)
                     await _discoveryService.DisposeAsync();
                 if (_localSendServer is not null)
