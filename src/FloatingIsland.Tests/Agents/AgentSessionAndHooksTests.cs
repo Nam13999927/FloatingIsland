@@ -1,0 +1,422 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json.Nodes;
+using FloatingIsland.Core.Agents;
+
+namespace FloatingIsland.Tests.Agents;
+
+public sealed class AgentSessionAndHooksTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public AgentSessionAndHooksTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "FloatingIsland.Tests.Agents." + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+                Directory.Delete(_tempDir, recursive: true);
+        }
+        catch { }
+    }
+
+    [Fact]
+    public void SessionStore_TracksWorkingToDoneAndOrdersWorkingFirst()
+    {
+        var store = new AgentSessionStore();
+        var transitions = new List<(AgentSessionStatus? Prev, AgentSessionStatus Next, TimeSpan Duration)>();
+        store.SessionStatusTransitioned += (s, prev) => transitions.Add((prev, s.Status, s.Duration));
+
+        var t0 = DateTimeOffset.UtcNow.AddSeconds(-42);
+        var t1 = t0.AddSeconds(42);
+
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.Antigravity, "s1", "PreInvocation", @"G:\FloatingIsland", "FloatingIsland", t0));
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.Codex, "s2", "PreToolUse", @"G:\OtherRepo", "OtherRepo", t0.AddSeconds(5)));
+
+        Assert.Equal(2, store.WorkingCount);
+        Assert.True(store.HasWorkingSession);
+
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.Antigravity, "s1", "Stop", @"G:\FloatingIsland", "FloatingIsland", t1));
+
+        Assert.Equal(1, store.WorkingCount);
+        Assert.True(store.HasRecentDoneSession);
+
+        var ordered = store.GetSessions();
+        Assert.Equal("s2", ordered[0].SessionId); // Working first
+        Assert.Equal("s1", ordered[1].SessionId); // Done second
+        Assert.Equal(TimeSpan.FromSeconds(42), ordered[1].Duration);
+        Assert.Equal(3, transitions.Count);
+        Assert.Equal((AgentSessionStatus.Working, AgentSessionStatus.Done), (transitions[2].Prev, transitions[2].Next));
+    }
+
+    [Fact]
+    public async Task NamedPipeHookServer_ReceivesAntigravityAndCodexPayloads()
+    {
+        var pipeName = "FloatingIsland.TestPipe." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(pipeName);
+        var received = new List<AgentHookEvent>();
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        server.EventReceived += ev =>
+        {
+            lock (received)
+            {
+                received.Add(ev);
+                if (received.Count == 2)
+                    tcs.TrySetResult(true);
+            }
+        };
+        server.Start();
+
+        await Task.Delay(80);
+
+        using (var c1 = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly))
+        {
+            c1.Connect(1000);
+            var json = """{"agent":"antigravity","conversationId":"conv-1","hookEventName":"PreInvocation","cwd":"G:\\FloatingIsland"}""" + "\n";
+            var bytes = Encoding.UTF8.GetBytes(json);
+            await c1.WriteAsync(bytes);
+            await c1.FlushAsync();
+        }
+
+        using (var c2 = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly))
+        {
+            c2.Connect(1000);
+            var json = """{"agent":"codex","thread_id":"thr-9","hook_event_name":"Stop","cwd":"G:\\MyApp"}""" + "\n";
+            var bytes = Encoding.UTF8.GetBytes(json);
+            await c2.WriteAsync(bytes);
+            await c2.FlushAsync();
+        }
+
+        await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.Contains(received, e => e.Agent == AgentKind.Antigravity && e.SessionId == "conv-1" && e.WorkspaceName == "FloatingIsland");
+        Assert.Contains(received, e => e.Agent == AgentKind.Codex && e.SessionId == "thr-9" && e.EventName == "Stop" && e.WorkspaceName == "MyApp");
+    }
+
+    [Fact]
+    public void HookConfigManager_AntigravityInstallPreservesOtherKeysAndIsIdempotent()
+    {
+        var agPath = Path.Combine(_tempDir, "ag_hooks.json");
+        File.WriteAllText(agPath, """
+            {
+              "ciiboard-island": {
+                "Stop": [
+                  { "type": "command", "command": "other-hook.exe", "timeout": 5 }
+                ]
+              }
+            }
+            """);
+
+        var mgr = new HookConfigManager(@"C:\Apps\FloatingIsland.Hook.exe", antigravityHooksPath: agPath, codexHooksPath: Path.Combine(_tempDir, "unused.json"));
+
+        Assert.False(mgr.IsAntigravityHookInstalled());
+        mgr.InstallAntigravityHook();
+        mgr.InstallAntigravityHook(); // idempotent
+        Assert.True(mgr.IsAntigravityHookInstalled());
+
+        var doc = JsonNode.Parse(File.ReadAllText(agPath))!.AsObject();
+        Assert.NotNull(doc["ciiboard-island"]); // preserved!
+        var fi = doc["floating-island"]!.AsObject();
+        Assert.IsType<JsonObject>(fi["SessionStart"]![0]); // flat array
+        Assert.IsType<JsonObject>(fi["PreInvocation"]![0]); // flat array
+        Assert.IsType<JsonObject>(fi["Stop"]![0]); // flat array
+        Assert.Contains("--event SessionStart", fi["SessionStart"]![0]!["command"]!.GetValue<string>());
+        Assert.Contains("--event Stop", fi["Stop"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("*", fi["PostToolUse"]![0]!["matcher"]!.GetValue<string>()); // grouped array
+        Assert.True(File.Exists(agPath + ".floatingisland.bak"));
+
+        mgr.UninstallAntigravityHook();
+        Assert.False(mgr.IsAntigravityHookInstalled());
+        var after = JsonNode.Parse(File.ReadAllText(agPath))!.AsObject();
+        Assert.NotNull(after["ciiboard-island"]);
+        Assert.Null(after["floating-island"]);
+    }
+
+    [Fact]
+    public void HookConfigManager_MalformedJsonThrowsAndPreservesOriginalBytesAndCurrentCheckTracksPath()
+    {
+        var agPath = Path.Combine(_tempDir, "ag_malformed.json");
+        const string badJson = """{ "ciiboard-island": { broken """;
+        File.WriteAllText(agPath, badJson);
+
+        var mgr = new HookConfigManager(@"C:\Apps\FloatingIsland.Hook.exe", antigravityHooksPath: agPath, codexHooksPath: Path.Combine(_tempDir, "unused.json"));
+
+        Assert.ThrowsAny<Exception>(() => mgr.InstallAntigravityHook());
+        Assert.Equal(badJson, File.ReadAllText(agPath));
+
+        var validPath = Path.Combine(_tempDir, "ag_current.json");
+        var mgrV1 = new HookConfigManager(@"C:\Apps\v1\FloatingIsland.Hook.exe", antigravityHooksPath: validPath, codexHooksPath: Path.Combine(_tempDir, "unused.json"));
+        Assert.False(mgrV1.IsAntigravityHookCurrent());
+
+        mgrV1.InstallAntigravityHook();
+        Assert.True(mgrV1.IsAntigravityHookCurrent());
+
+        var mgrV2 = new HookConfigManager(@"C:\Apps\v2\FloatingIsland.Hook.exe", antigravityHooksPath: validPath, codexHooksPath: Path.Combine(_tempDir, "unused.json"));
+        Assert.True(mgrV2.IsAntigravityHookInstalled());
+        Assert.False(mgrV2.IsAntigravityHookCurrent());
+    }
+
+    [Fact]
+    public void HookConfigManager_CodexInstallPreservesOtherEntriesAndUninstallsCleanly()
+    {
+        var codexPath = Path.Combine(_tempDir, "codex_hooks.json");
+        File.WriteAllText(codexPath, """
+            {
+              "hooks": {
+                "Stop": [
+                  {
+                    "matcher": ".*",
+                    "hooks": [
+                      { "type": "command", "command": "custom-notify.exe" }
+                    ]
+                  }
+                ]
+              }
+            }
+            """);
+
+        var mgr = new HookConfigManager(@"C:\Apps\FloatingIsland.Hook.exe", antigravityHooksPath: Path.Combine(_tempDir, "unused.json"), codexHooksPath: codexPath);
+
+        Assert.False(mgr.IsCodexHookInstalled());
+        mgr.InstallCodexHook();
+        mgr.InstallCodexHook(); // idempotent
+        Assert.True(mgr.IsCodexHookInstalled());
+
+        var doc = JsonNode.Parse(File.ReadAllText(codexPath))!.AsObject();
+        var stopArr = doc["hooks"]!["Stop"]!.AsArray();
+        Assert.Equal(2, stopArr.Count); // custom + single FloatingIsland entry
+        Assert.Contains("--event Stop", stopArr[1]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Contains("--event SessionStart", doc["hooks"]!["SessionStart"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+
+        mgr.UninstallCodexHook();
+        Assert.False(mgr.IsCodexHookInstalled());
+        var after = JsonNode.Parse(File.ReadAllText(codexPath))!.AsObject();
+        Assert.Single(after["hooks"]!["Stop"]!.AsArray());
+        Assert.Contains("custom-notify.exe", after["hooks"]!["Stop"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task CodexSessionWatcher_DetectsJsonlEventsAndLockFiles()
+    {
+        var codexDir = Path.Combine(_tempDir, "codex_root");
+        var sessionsDir = Path.Combine(codexDir, "sessions", "2026", "12", "22");
+        var locksDir = Path.Combine(codexDir, "thread-writer-locks");
+        Directory.CreateDirectory(sessionsDir);
+        Directory.CreateDirectory(locksDir);
+        File.WriteAllText(Path.Combine(codexDir, "session_index.jsonl"),
+            """{"id":"lock-abc","thread_name":"Refactor UI","updated_at":"2026-12-22T00:00:00Z"}""" + "\n");
+
+        using var watcher = new CodexSessionWatcher(codexDir, TimeSpan.FromSeconds(10));
+        var events = new List<AgentHookEvent>();
+        watcher.EventDetected += ev => { lock (events) events.Add(ev); };
+        watcher.Start();
+
+        await Task.Delay(120);
+
+        // 1. Write a new session JSONL file with session_meta -> working -> task_complete
+        var jsonlFile = Path.Combine(sessionsDir, "rollout-test.jsonl");
+        File.AppendAllText(jsonlFile,
+            """{"type":"session_meta","payload":{"id":"sess-1","cwd":"G:\\FloatingIsland"}}""" + "\n" +
+            """{"type":"event_msg","payload":{"type":"turn_started"}}""" + "\n");
+
+        // 2. Create and delete a lock file
+        var lockFile = Path.Combine(locksDir, "lock-abc.lock");
+        File.WriteAllText(lockFile, "1");
+
+        await Task.Delay(350);
+
+        File.AppendAllText(jsonlFile,
+            """{"type":"event_msg","payload":{"type":"task_complete"}}""" + "\n");
+        File.Delete(lockFile);
+
+        await Task.Delay(400);
+
+        lock (events)
+        {
+            Assert.Contains(events, e => e.SessionId == "sess-1" && e.EventName == "Working" && e.WorkspaceName == "FloatingIsland");
+            Assert.Contains(events, e => e.SessionId == "sess-1" && e.EventName == "Stop");
+            Assert.Contains(events, e => e.SessionId == "lock-abc" && e.EventName == "Working" && e.DisplayTitle == "Refactor UI");
+            Assert.Contains(events, e => e.SessionId == "lock-abc" && e.EventName == "Stop");
+        }
+    }
+
+    [Fact]
+    public async Task HookExecutable_FailOpenWhenNoPipeAndDeliversWhenListening()
+    {
+        var hookExe = FindHookExecutable();
+        if (hookExe is null)
+            return; // Only skip if Hook project hasn't been built separately
+
+        // 1. Fail-open when pipe is not listening
+        var unusedPipe = "FloatingIsland.NoServer." + Guid.NewGuid().ToString("N");
+        var sw = Stopwatch.StartNew();
+        var (exit1, stdout1) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent antigravity --pipe {unusedPipe}",
+            """{"conversationId":"c-failopen","hookEventName":"Stop","cwd":"G:\\FloatingIsland"}""");
+        sw.Stop();
+
+        Assert.Equal(0, exit1);
+        Assert.Equal("{}", stdout1.Trim());
+        Assert.True(sw.ElapsedMilliseconds < 3000, $"Hook took too long: {sw.ElapsedMilliseconds}ms");
+
+        // 2. Delivers event when pipe IS listening
+        var livePipe = "FloatingIsland.LiveHook." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var (exit2, stdout2) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent codex --pipe {livePipe}",
+            """{"thread_id":"t-live","hook_event_name":"PreToolUse","cwd":"G:\\FloatingIsland"}""");
+
+        Assert.Equal(0, exit2);
+        Assert.Equal("{}", stdout2.Trim());
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(AgentKind.Codex, received.Agent);
+        Assert.Equal("t-live", received.SessionId);
+        Assert.Equal("PreToolUse", received.EventName);
+        Assert.Equal("FloatingIsland", received.WorkspaceName);
+    }
+
+    [Fact]
+    public void SessionStore_ExpiresStaleWorkingSessions()
+    {
+        var store = new AgentSessionStore();
+        var transitions = new List<(AgentSessionStatus? Prev, AgentSessionStatus Next, string LastEvent)>();
+        store.SessionStatusTransitioned += (s, prev) => transitions.Add((prev, s.Status, s.LastEventName));
+
+        var start = DateTimeOffset.UtcNow.AddMinutes(-20);
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.Antigravity, "stale-1", "PreInvocation", @"G:\FloatingIsland", "FloatingIsland", start));
+
+        Assert.Equal(1, store.WorkingCount);
+
+        int expired = store.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), start.AddMinutes(16));
+        Assert.Equal(1, expired);
+        Assert.Equal(0, store.WorkingCount);
+        Assert.Contains(transitions, t => t.Prev == AgentSessionStatus.Working && t.Next == AgentSessionStatus.Done && t.LastEvent == "stale_timeout");
+    }
+
+    [Fact]
+    public async Task CodexSessionWatcher_SeedsExistingSessionMetaAndHandlesSplitJsonlLines()
+    {
+        var codexDir = Path.Combine(_tempDir, "codex_seed");
+        var sessionsDir = Path.Combine(codexDir, "sessions", "2026", "12", "22");
+        Directory.CreateDirectory(sessionsDir);
+
+        var existingFile = Path.Combine(sessionsDir, "rollout-2026-12-22-abc.jsonl");
+        File.WriteAllText(existingFile,
+            """{"type":"session_meta","payload":{"id":"seeded-id","cwd":"G:\\SeededRepo"}}""" + "\n" +
+            """{"type":"event_msg","payload":{"type":"turn_started"}}""" + "\n");
+
+        using var watcher = new CodexSessionWatcher(codexDir, TimeSpan.FromSeconds(10));
+        var events = new List<AgentHookEvent>();
+        watcher.EventDetected += ev => { lock (events) events.Add(ev); };
+        watcher.Start();
+
+        await Task.Delay(120);
+
+        // Historical turn_started should NOT have been replayed
+        lock (events)
+            Assert.Empty(events);
+
+        // Write a split JSONL line in two chunks (without trailing newline first)
+        File.AppendAllText(existingFile, """{"type":"event_msg","payload":{"type":"task_""");
+        await Task.Delay(180);
+        File.AppendAllText(existingFile, """complete"}}""" + "\n");
+        await Task.Delay(350);
+
+        lock (events)
+        {
+            Assert.Contains(events, e =>
+                e.SessionId == "seeded-id" &&
+                e.WorkspaceName == "SeededRepo" &&
+                e.EventName == "Stop");
+        }
+    }
+
+    [Fact]
+    public async Task HookExecutable_ExitsQuicklyOnOpenStdinAndPreservesCliEvent()
+    {
+        var hookExe = FindHookExecutable();
+        if (hookExe is null)
+            return;
+
+        var livePipe = "FloatingIsland.OpenStdin." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var psi = new ProcessStartInfo(hookExe, $"--agent antigravity --event Stop --pipe {livePipe}")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        var sw = Stopwatch.StartNew();
+        using var proc = Process.Start(psi)!;
+        // Intentionally leave StandardInput OPEN without writing EOF
+        var stdout = await proc.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        sw.Stop();
+
+        Assert.Equal(0, proc.ExitCode);
+        Assert.Equal("{}", stdout.Trim());
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Hook hung on open stdin: {sw.ElapsedMilliseconds}ms");
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal("Stop", received.EventName);
+    }
+
+    private static string? FindHookExecutable()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "src", "FloatingIsland.Hook", "bin", "Debug", "net8.0", "FloatingIsland.Hook.exe");
+            if (File.Exists(candidate))
+                return candidate;
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    private static async Task<(int ExitCode, string Stdout)> RunHookProcessAsync(string exePath, string arguments, string stdinJson)
+    {
+        var psi = new ProcessStartInfo(exePath, arguments)
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        using var proc = Process.Start(psi)!;
+        await proc.StandardInput.WriteAsync(stdinJson);
+        proc.StandardInput.Close();
+        var stdout = await proc.StandardOutput.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+        return (proc.ExitCode, stdout);
+    }
+}

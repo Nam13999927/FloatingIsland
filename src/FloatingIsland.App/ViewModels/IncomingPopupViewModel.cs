@@ -27,6 +27,8 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     [ObservableProperty] private string? _firstSavedFilePath;
 
     public event Action? RequestClosePopup;
+    public event Action<string>? BeforeTextCopiedToClipboard;
+    public event Action<string, string>? TextCopiedToClipboard;
 
     public Task<bool> PromptAsync(IncomingTransferRequest request)
     {
@@ -97,7 +99,9 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
                 var textToCopy = progress.ReceivedText ?? TextPreview;
                 if (!string.IsNullOrEmpty(textToCopy))
                 {
-                    TrySetClipboardText(textToCopy);
+                    BeforeTextCopiedToClipboard?.Invoke(textToCopy);
+                    if (TrySetClipboardText(textToCopy))
+                        TextCopiedToClipboard?.Invoke(textToCopy, SenderAlias);
                 }
                 IsTextCopied = true;
                 var sessionId = progress.SessionId;
@@ -170,14 +174,14 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         });
     }
 
-    private static void TrySetClipboardText(string text)
+    private static bool TrySetClipboardText(string text)
     {
         for (int attempt = 0; attempt < 3; attempt++)
         {
             try
             {
                 Clipboard.SetText(text);
-                return;
+                return true;
             }
             catch
             {
@@ -185,6 +189,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
                     Thread.Sleep(25);
             }
         }
+        return false;
     }
 
     private static string FormatBytes(long bytes)

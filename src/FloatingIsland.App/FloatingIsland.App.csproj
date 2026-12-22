@@ -13,7 +13,21 @@
   <ItemGroup>
     <ProjectReference Include="..\FloatingIsland.Core\FloatingIsland.Core.csproj" />
     <ProjectReference Include="..\FloatingIsland.Platform\FloatingIsland.Platform.csproj" />
+    <ProjectReference Include="..\FloatingIsland.Hook\FloatingIsland.Hook.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyHookExecutable" AfterTargets="Build">
+    <PropertyGroup>
+      <HookOutputDir>..\FloatingIsland.Hook\bin\$(Configuration)\net8.0\</HookOutputDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.exe" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.exe')" />
+      <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.dll" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.dll')" />
+      <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.runtimeconfig.json" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.runtimeconfig.json')" />
+      <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.deps.json" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.deps.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HookRuntimeFiles)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />

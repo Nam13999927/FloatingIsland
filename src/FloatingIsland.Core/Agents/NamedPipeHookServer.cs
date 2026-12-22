@@ -1,0 +1,239 @@
+using System.IO.Pipes;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+
+namespace FloatingIsland.Core.Agents;
+
+public sealed class NamedPipeHookServer : IAsyncDisposable
+{
+    private const int MaxPayloadBytes = 16 * 1024;
+
+    private readonly string _pipeName;
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _acceptLoopTask;
+
+    public event Action<AgentHookEvent>? EventReceived;
+
+    public NamedPipeHookServer(string pipeName = AgentModels.DefaultPipeName)
+    {
+        _pipeName = string.IsNullOrWhiteSpace(pipeName) ? AgentModels.DefaultPipeName : pipeName;
+    }
+
+    public void Start()
+    {
+        if (_acceptLoopTask is not null)
+            return;
+
+        _acceptLoopTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
+    }
+
+    private async Task AcceptLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            NamedPipeServerStream? server = null;
+            try
+            {
+                server = CreateCurrentUserPipeServer();
+                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
+
+                var connected = server;
+                server = null;
+                _ = Task.Run(() => HandleClientAsync(connected, ct), CancellationToken.None);
+            }
+            catch (OperationCanceledException)
+            {
+                server?.Dispose();
+                break;
+            }
+            catch
+            {
+                server?.Dispose();
+                try { await Task.Delay(150, ct).ConfigureAwait(false); } catch { break; }
+            }
+        }
+    }
+
+    private NamedPipeServerStream CreateCurrentUserPipeServer()
+    {
+        var pipeSecurity = new PipeSecurity();
+        var currentUser = WindowsIdentity.GetCurrent().User;
+        if (currentUser is not null)
+        {
+            pipeSecurity.AddAccessRule(new PipeAccessRule(
+                currentUser,
+                PipeAccessRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Allow));
+        }
+
+        return NamedPipeServerStreamAcl.Create(
+            _pipeName,
+            PipeDirection.In,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous,
+            4096,
+            4096,
+            pipeSecurity);
+    }
+
+    private async Task HandleClientAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        using (pipe)
+        {
+            try
+            {
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(TimeSpan.FromSeconds(2));
+
+                var buffer = new byte[MaxPayloadBytes];
+                int totalRead = 0;
+                while (totalRead < buffer.Length)
+                {
+                    int read = await pipe.ReadAsync(buffer.AsMemory(totalRead, buffer.Length - totalRead), readCts.Token)
+                        .ConfigureAwait(false);
+                    if (read == 0)
+                        break;
+
+                    totalRead += read;
+                    if (Array.IndexOf(buffer, (byte)'\n', totalRead - read, read) >= 0)
+                        break;
+                }
+
+                if (totalRead <= 0)
+                    return;
+
+                var line = Encoding.UTF8.GetString(buffer, 0, totalRead).Trim();
+                var nlIdx = line.IndexOf('\n');
+                if (nlIdx >= 0)
+                    line = line[..nlIdx].Trim();
+
+                var ev = ParseHookEvent(line);
+                if (ev is not null)
+                    EventReceived?.Invoke(ev);
+            }
+            catch
+            {
+                // Ignore malformed or aborted client connections
+            }
+        }
+    }
+
+    public static AgentHookEvent? ParseHookEvent(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var agentRaw = GetStringIgnoreCase(root, "agent");
+            var agent = string.Equals(agentRaw, "codex", StringComparison.OrdinalIgnoreCase)
+                ? AgentKind.Codex
+                : AgentKind.Antigravity;
+
+            var eventName =
+                GetStringIgnoreCase(root, "eventName") ??
+                GetStringIgnoreCase(root, "hookEventName") ??
+                GetStringIgnoreCase(root, "hook_event_name") ??
+                "Working";
+
+            var workspacePath =
+                GetStringIgnoreCase(root, "workspacePath") ??
+                GetStringIgnoreCase(root, "cwd") ??
+                GetFirstArrayStringIgnoreCase(root, "workspacePaths");
+
+            var workspaceName =
+                GetStringIgnoreCase(root, "workspaceName") ??
+                AgentModels.ExtractWorkspaceName(workspacePath, agent);
+
+            var sessionId =
+                GetStringIgnoreCase(root, "sessionId") ??
+                GetStringIgnoreCase(root, "conversationId") ??
+                GetStringIgnoreCase(root, "session_id") ??
+                GetStringIgnoreCase(root, "thread_id") ??
+                "default";
+
+            var displayTitle = GetStringIgnoreCase(root, "displayTitle");
+            var terminationReason =
+                GetStringIgnoreCase(root, "terminationReason") ??
+                GetStringIgnoreCase(root, "stop_reason");
+
+            var timestamp = DateTimeOffset.UtcNow;
+            var tsRaw = GetStringIgnoreCase(root, "timestampUtc");
+            if (!string.IsNullOrWhiteSpace(tsRaw) && DateTimeOffset.TryParse(tsRaw, out var parsedTs))
+                timestamp = parsedTs.ToUniversalTime();
+
+            return new AgentHookEvent(
+                Agent: agent,
+                SessionId: sessionId,
+                EventName: eventName,
+                WorkspacePath: workspacePath,
+                WorkspaceName: workspaceName,
+                TimestampUtc: timestamp,
+                DisplayTitle: displayTitle,
+                TerminationReason: terminationReason);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? GetStringIgnoreCase(JsonElement obj, string propName)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, propName, StringComparison.OrdinalIgnoreCase))
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                    return prop.Value.GetString();
+                if (prop.Value.ValueKind == JsonValueKind.Number)
+                    return prop.Value.GetRawText();
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static string? GetFirstArrayStringIgnoreCase(JsonElement obj, string propName)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, propName, StringComparison.OrdinalIgnoreCase) &&
+                prop.Value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in prop.Value.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                        return item.GetString();
+                }
+            }
+        }
+        return null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { _cts.Cancel(); } catch { }
+
+        if (_acceptLoopTask is not null)
+        {
+            try
+            {
+                await _acceptLoopTask.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Bounded shutdown
+            }
+        }
+
+        _cts.Dispose();
+    }
+}
