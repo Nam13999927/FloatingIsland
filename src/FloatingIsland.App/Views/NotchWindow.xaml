@@ -74,50 +74,111 @@
                     Height="36">
                 <Grid>
 
-                <!-- 1. Ultra-Thin Strip View (Height 24, CornerRadius 12 — no status dots) -->
-                <Grid x:Name="UltraThinView" Visibility="Collapsed" Margin="16,0" HorizontalAlignment="Center" VerticalAlignment="Center" Height="24">
-                    <!-- Playing: 4-bar adaptive spectrum centered -->
-                    <controls:SpectrumBars Width="24" Height="12"
-                                           VerticalAlignment="Center"
-                                           HorizontalAlignment="Center"
-                                           Levels="{Binding NowTab.SpectrumLevels}"
-                                           BarColors="{Binding NowTab.AdaptiveSpectrumColors}">
-                        <controls:SpectrumBars.Style>
-                            <Style TargetType="controls:SpectrumBars">
+                <!-- 1. Ultra-Thin Strip View (Height 24, CornerRadius 12 — optional Kiểu 1 Mic Privacy dot) -->
+                <Grid x:Name="UltraThinView" Visibility="Collapsed" Margin="16,0" HorizontalAlignment="Stretch" VerticalAlignment="Center" Height="24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <!-- Playing: 4-bar adaptive spectrum centered -->
+                        <controls:SpectrumBars Width="24" Height="12"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Center"
+                                               Levels="{Binding NowTab.SpectrumLevels}"
+                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}">
+                            <controls:SpectrumBars.Style>
+                                <Style TargetType="controls:SpectrumBars">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </controls:SpectrumBars.Style>
+                        </controls:SpectrumBars>
+
+                        <!-- Idle: centered 11 Medium clock -->
+                        <TextBlock Text="{Binding NowTab.ClockTime}"
+                                   FontFamily="{StaticResource AppFontFamily}"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   FontSize="11"
+                                   FontWeight="Medium"
+                                   Typography.NumeralAlignment="Tabular"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <!-- Kiểu 1 Mic Privacy indicator (click to mute/unmute without expanding) -->
+                    <Button Grid.Column="1" Width="20" Height="20" Margin="4,0,-6,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
+                        <Button.Style>
+                            <Style TargetType="Button">
                                 <Setter Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="Transparent" CornerRadius="10">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                    <DataTrigger Binding="{Binding IsMicInUse}" Value="True">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </controls:SpectrumBars.Style>
-                    </controls:SpectrumBars>
-
-                    <!-- Idle: centered 11 Medium clock -->
-                    <TextBlock Text="{Binding NowTab.ClockTime}"
-                               FontFamily="{StaticResource AppFontFamily}"
-                               Foreground="{StaticResource TextPrimaryBrush}"
-                               FontSize="11"
-                               FontWeight="Medium"
-                               Typography.NumeralAlignment="Tabular"
-                               VerticalAlignment="Center"
-                               HorizontalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Visible" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                        </Button.Style>
+                        <Grid>
+                            <Ellipse Width="6" Height="6" Fill="{StaticResource AccentAmberBrush}">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMicMuted}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <Path Data="{StaticResource IconMicOff}" Width="11" Height="11" Stroke="{StaticResource TextSecondaryBrush}">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMicMuted}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Button>
                 </Grid>
 
                 <!-- 2. Full Collapsed Pill View (36px standard, 44px ActiveTransfer — NO ScaleTransform) -->
                 <Grid x:Name="FullPillView" Visibility="Visible" Margin="16,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0">
 
                     <!-- Mode: Media Playing (264-320 x 36) -->
                     <Grid x:Name="PillMediaHost" VerticalAlignment="Center">
@@ -179,14 +240,18 @@
                                                BarColors="{Binding NowTab.AdaptiveSpectrumColors}" />
                     </Grid>
 
-                    <!-- Mode: Transient Toast (200-340 x 36, 2.5s auto-return) -->
-                    <Grid x:Name="PillToastHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- Mode: Transient Toast (200-340 x 36, 2.5s auto-return, clickable when actionable) -->
+                    <Grid x:Name="PillToastHost" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Background="Transparent" MouseLeftButtonUp="PillToastHost_MouseLeftButtonUp">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ActiveOuterMode}" Value="{x:Static notch:OuterPillMode.TransientToast}">
                                         <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasActionableToast}" Value="True">
+                                        <Setter Property="Cursor" Value="Hand" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -207,6 +272,9 @@
                                                 <DataTrigger Binding="{Binding ToastIconKind}" Value="Check">
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding ToastIconKind}" Value="Alert">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Path.Style>
@@ -218,6 +286,19 @@
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding ToastIconKind}" Value="Check">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                                <Path Data="{StaticResource IconAlertTriangle}" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path.Style>
+                                        <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                            <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ToastIconKind}" Value="Alert">
                                                     <Setter Property="Visibility" Value="Visible" />
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -339,6 +420,238 @@
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
+
+                    <!-- Mode: System Flyout (Volume / Brightness, 220 x 36) -->
+                    <Grid x:Name="PillSystemFlyoutHost" VerticalAlignment="Center">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActiveOuterMode}" Value="{x:Static notch:OuterPillMode.SystemFlyout}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="34" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Width="15" Height="15" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconVolume}" Stroke="{StaticResource TextPrimaryBrush}" Width="15" Height="15">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FlyoutIconKind}" Value="Volume">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <Path Data="{StaticResource IconVolumeMute}" Stroke="{StaticResource TextSecondaryBrush}" Width="15" Height="15">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FlyoutIconKind}" Value="VolumeMute">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <Path Data="{StaticResource IconSun}" Stroke="{StaticResource TextPrimaryBrush}" Width="15" Height="15">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FlyoutIconKind}" Value="Sun">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                        <ProgressBar Grid.Column="2" Style="{StaticResource RoundedProgressBarStyle}"
+                                     Height="4" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                     Background="#26FFFFFF" Foreground="{StaticResource TextPrimaryBrush}"
+                                     Value="{Binding FlyoutPercent, Mode=OneWay}" />
+                        <TextBlock Grid.Column="4" Text="{Binding FlyoutPercent, StringFormat={}{0}%}"
+                                   FontFamily="{StaticResource AppFontFamily}"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Mode: Screen Recording (196-224 x 36, pulsing #EF4444 / static #F59E0B dot + inline Pause/Stop) -->
+                    <Grid x:Name="PillRecordingHost" VerticalAlignment="Center">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActiveOuterMode}" Value="{x:Static notch:OuterPillMode.Recording}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent"
+                                    Cursor="Hand" MouseLeftButtonUp="RecordingTimer_MouseLeftButtonUp">
+                            <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource AccentRedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CaptureTab.IsRecordingPaused}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource AccentAmberBrush}" />
+                                                <Setter Property="Opacity" Value="1.0" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding CaptureTab.IsRecordingPaused}" Value="False">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard Name="RecPulse">
+                                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1.0" To="0.3" Duration="0:0:0.75" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <StopStoryboard BeginStoryboardName="RecPulse" />
+                                                </DataTrigger.ExitActions>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding CaptureTab.RecordingElapsedText}"
+                                       FontFamily="{StaticResource AppFontFamily}"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="13" FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="1" Height="14" Background="{StaticResource ShellRimBrush}" Margin="10,0,8,0" />
+                            <Button Width="24" Height="24" Margin="0,0,5,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                    ToolTip="Tạm dừng / Tiếp tục" Command="{Binding CaptureTab.ToggleRecordPauseCommand}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="{StaticResource UtilityCircleBgBrush}" CornerRadius="12">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource UtilityCircleHoverBgBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <Grid>
+                                    <Path Data="{StaticResource IconPause}" Width="10" Height="10" Fill="{StaticResource TextPrimaryBrush}" Stretch="Uniform">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CaptureTab.IsRecordingPaused}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <Path Data="{StaticResource IconPlay}" Width="10" Height="10" Fill="{StaticResource TextPrimaryBrush}" Stretch="Uniform" Margin="1,0,0,0">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CaptureTab.IsRecordingPaused}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                </Grid>
+                            </Button>
+                            <Button Width="24" Height="24" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                    ToolTip="Dừng quay" Command="{Binding CaptureTab.StopRecordingCommand}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="12">
+                                            <Rectangle Width="8" Height="8" RadiusX="1.5" RadiusY="1.5" Fill="White"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    </Grid>
+
+                    <!-- Kiểu 1 Mic Privacy indicator on FullPillView -->
+                    <Button Grid.Column="1" Width="20" Height="20" Margin="6,0,-4,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="Transparent" CornerRadius="10">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMicInUse}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Grid>
+                            <Ellipse Width="6" Height="6" Fill="{StaticResource AccentAmberBrush}">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMicMuted}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <Path Data="{StaticResource IconMicOff}" Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMicMuted}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Button>
                 </Grid>
 
                 <!-- 3. Expanded Panel View (620 x H, CornerRadius 28, Padding 16, inner cards 12) -->
@@ -710,6 +1023,49 @@
                                     Command="{Binding OpenSavedFileCommand}" />
                         </StackPanel>
                     </Grid>
+                </Grid>
+
+                <!-- 6. Capture Result Card (380x96, same visual grammar as IncomingApproval) -->
+                <Grid x:Name="CaptureResultView" Visibility="Collapsed" Margin="14,10"
+                      DataContext="{Binding CaptureTab}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9" Background="{StaticResource CardBgBrush}" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconVideo}" Style="{StaticResource LucideIconPathStyle}"
+                                  Width="15" Height="15" Stroke="{StaticResource AccentRedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CaptureResultTitle}" Style="{StaticResource BaseTextStyle}"
+                                       FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding CaptureResultSubtitle}" Style="{StaticResource BaseTextStyle}"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" FontWeight="Regular"
+                                       Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="30" Height="30"
+                                VerticalAlignment="Top" Command="{Binding DismissCaptureResultCommand}" ToolTip="Đóng">
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
+                                  Stroke="{StaticResource TextSecondaryBrush}" />
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                        <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="LocalSend" Height="32" Padding="12,0"
+                                Command="{Binding SendCaptureResultLocalSendCommand}" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Mở thư mục" Height="32" Padding="12,0"
+                                Command="{Binding OpenCaptureResultFolderCommand}" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="Mở file" Height="32" Padding="14,0"
+                                Command="{Binding OpenCaptureResultFileCommand}" />
+                    </StackPanel>
                 </Grid>
                 </Grid>
             </Border>

@@ -17,6 +17,7 @@ using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Notch;
+using FloatingIsland.Platform.Capture;
 using FloatingIsland.Platform.Windowing;
 using Microsoft.Win32;
 
@@ -41,8 +42,9 @@ public partial class NotchWindow : Window
     private readonly LocalSendTabView _localSendTabView;
     private readonly FrameworkElement _clipboardTabView;
     private readonly FrameworkElement _notesTabView;
-    private readonly ComingSoonTabView _screenshotPreview;
-    private readonly ComingSoonTabView _recordPreview;
+    private readonly FrameworkElement _screenshotTabView;
+    private readonly FrameworkElement _recordTabView;
+    private GlobalHotkeyService? _globalHotkeyService;
     private WpfClipboardMonitor? _clipboardMonitor;
     private DateTimeOffset _lastClipboardTimeRefresh = DateTimeOffset.MinValue;
 
@@ -121,8 +123,16 @@ public partial class NotchWindow : Window
             _notesTabView = new ComingSoonTabView("Ghi chú nhanh", "Scratchpad cục bộ lưu tự động.");
         }
 
-        _screenshotPreview = new ComingSoonTabView("Chụp màn hình vùng chọn (Chặng 3)", "Kéo chọn vùng màn hình, chú thích nhanh, copy hoặc gửi thẳng LocalSend.");
-        _recordPreview = new ComingSoonTabView("Quay màn hình .mp4 (Chặng 3)", "Quay màn hình tăng tốc phần cứng Windows.Graphics.Capture + âm thanh hệ thống.");
+        if (_viewModel.CaptureTab is not null)
+        {
+            _screenshotTabView = new ScreenshotTabView { DataContext = _viewModel.CaptureTab };
+            _recordTabView = new RecordTabView { DataContext = _viewModel.CaptureTab };
+        }
+        else
+        {
+            _screenshotTabView = new ComingSoonTabView("Chụp màn hình", "Kéo chọn vùng màn hình, chú thích nhanh, copy hoặc gửi thẳng LocalSend.");
+            _recordTabView = new ComingSoonTabView("Quay màn hình .mp4", "Quay màn hình tăng tốc phần cứng Windows.Graphics.Capture + âm thanh hệ thống.");
+        }
 
         if (clipboardStore is not null)
         {
@@ -139,7 +149,10 @@ public partial class NotchWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ToastStateChanged += OnToastStateChanged;
         _viewModel.IncomingStateChanged += OnIncomingStateChanged;
+        _viewModel.Stage3StateChanged += OnStage3StateChanged;
         _viewModel.IncomingApproval.RequestClosePopup += OnIncomingRequestClose;
+        if (_viewModel.CaptureTab is not null)
+            _viewModel.CaptureTab.RequestCollapseBeforeCapture += CollapseForCaptureAsync;
         _viewModel.NowTab.PropertyChanged += OnNowTabPropertyChanged;
         _viewModel.NowTab.LayoutHeightHintChanged += OnNowTabLayoutHeightHintChanged;
         _viewModel.LocalSendTab.PropertyChanged += OnLocalSendTabPropertyChanged;
@@ -276,6 +289,7 @@ public partial class NotchWindow : Window
         NotchVisualState.Expanded => ExpandedView,
         NotchVisualState.DropToSend => DropToSendView,
         NotchVisualState.IncomingApproval => IncomingApprovalView,
+        NotchVisualState.CaptureResult => CaptureResultView,
         _ => null
     };
 
@@ -295,8 +309,10 @@ public partial class NotchWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         WindowActivationHelper.SetToolWindowOnly(_hwnd);
+        WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
         _hwndSource = HwndSource.FromHwnd(_hwnd);
         _hwndSource?.AddHook(WndProc);
+        _globalHotkeyService?.Attach(_hwnd);
         _clipboardMonitor?.Attach(_hwnd);
         PositionFixedCanvasOnMonitor();
         ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
@@ -304,6 +320,12 @@ public partial class NotchWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (_globalHotkeyService?.ProcessWndProcMessage(msg, wParam) == true)
+        {
+            handled = true;
+            return IntPtr.Zero;
+        }
+
         if (msg == WindowActivationHelper.WmNcHitTest)
         {
             int screenX = unchecked((short)(lParam.ToInt64() & 0xFFFF));
@@ -329,11 +351,32 @@ public partial class NotchWindow : Window
 
     public IntPtr GetWindowHandle() => _hwnd != IntPtr.Zero ? _hwnd : new WindowInteropHelper(this).Handle;
 
+    public void AttachGlobalHotkeyService(GlobalHotkeyService? service)
+    {
+        _globalHotkeyService = service;
+        if (_hwnd != IntPtr.Zero && service is not null)
+            service.Attach(_hwnd);
+    }
+
+    public async Task CollapseForCaptureAsync()
+    {
+        await Dispatcher.InvokeAsync(() =>
+        {
+            _pointerTracker.SuppressHoverUntilExit();
+            _viewModel.IsPinnedOpen = false;
+            _viewModel.IsPointerInsideNotch = false;
+            _viewModel.ResetCollapseDelay();
+            ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
+        });
+    }
+
     public void RefreshSettings()
     {
         _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
+        WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
         _viewModel.SyncVisualSettings();
+        _viewModel.CaptureTab?.SyncFromSettings();
         SyncShellShape();
         _viewModel.NowTab.UpdateClock();
         _viewModel.NowTab.RefreshVisualPreferences();
@@ -460,6 +503,12 @@ public partial class NotchWindow : Window
     }
 
     private void OnIncomingStateChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true));
+    }
+
+    private void OnStage3StateChanged()
     {
         Dispatcher.BeginInvoke(() =>
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true));
@@ -630,7 +679,7 @@ public partial class NotchWindow : Window
         {
             _viewModel.CollapseNowCommand.Execute(null);
         }
-        else if (_viewModel.VisualState != NotchVisualState.IncomingApproval)
+        else if (_viewModel.VisualState != NotchVisualState.IncomingApproval && _viewModel.VisualState != NotchVisualState.CaptureResult)
         {
             _wasInsideWhilePinned = false;
             _viewModel.IsPinnedOpen = true;
@@ -671,6 +720,20 @@ public partial class NotchWindow : Window
             DateTimeOffset.UtcNow);
 
         _viewModel.IncomingApproval.IsPointerHovering = isInside && _viewModel.VisualState == NotchVisualState.IncomingApproval;
+        if (_viewModel.CaptureTab is not null)
+            _viewModel.CaptureTab.IsResultCardHovering = isInside && _viewModel.VisualState == NotchVisualState.CaptureResult;
+
+        bool suppressFullPillHoverExpand = _viewModel.VisualState == NotchVisualState.FullPill &&
+            (_viewModel.ActiveOuterMode == OuterPillMode.Recording ||
+             (_viewModel.ActiveOuterMode == OuterPillMode.TransientToast && _viewModel.HasActionableToast));
+
+        _viewModel.IsHoveringActionableToast = isInside &&
+            _viewModel.VisualState == NotchVisualState.FullPill &&
+            _viewModel.ActiveOuterMode == OuterPillMode.TransientToast &&
+            _viewModel.HasActionableToast;
+
+        if (suppressFullPillHoverExpand && !_viewModel.IsPinnedOpen)
+            isInside = false;
 
         if (_viewModel.IsPinnedOpen)
         {
@@ -724,7 +787,7 @@ public partial class NotchWindow : Window
         _lastTab = _viewModel.ActiveTab;
 
         if (previousState == NotchVisualState.Expanded &&
-            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.IncomingApproval &&
+            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.IncomingApproval or NotchVisualState.CaptureResult &&
             IsKeyboardFocusWithin)
         {
             Keyboard.ClearFocus();
@@ -756,6 +819,7 @@ public partial class NotchWindow : Window
         ExpandedView.Visibility = state == NotchVisualState.Expanded ? Visibility.Visible : Visibility.Collapsed;
         DropToSendView.Visibility = state == NotchVisualState.DropToSend ? Visibility.Visible : Visibility.Collapsed;
         IncomingApprovalView.Visibility = state == NotchVisualState.IncomingApproval ? Visibility.Visible : Visibility.Collapsed;
+        CaptureResultView.Visibility = state == NotchVisualState.CaptureResult ? Visibility.Visible : Visibility.Collapsed;
 
         double w, h, topOffset, corner, ear, shellOp, shadowOp;
 
@@ -781,6 +845,7 @@ public partial class NotchWindow : Window
                     double clockW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.ClockTime, 11.0, FontWeights.Medium, dpi);
                     w = PillLayoutMath.ComputePillWidth(0, clockW, 0, 0, 96.0, 132.0);
                 }
+                w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 156.0);
                 h = 24.0;
                 topOffset = isPill ? 6.0 : 0.0;
                 corner = 12.0;
@@ -818,6 +883,16 @@ public partial class NotchWindow : Window
             case NotchVisualState.IncomingApproval:
                 w = 380.0;
                 h = (_viewModel.IncomingApproval.IsAwaitingDecision && _viewModel.IncomingApproval.IsTextOnly) ? 172.0 : 96.0;
+                topOffset = pillTop;
+                corner = 24.0;
+                ear = isPill ? 0.0 : 12.0;
+                shellOp = 1.0;
+                shadowOp = 1.0;
+                break;
+
+            case NotchVisualState.CaptureResult:
+                w = 380.0;
+                h = 96.0;
                 topOffset = pillTop;
                 corner = 24.0;
                 ear = isPill ? 0.0 : 12.0;
@@ -905,6 +980,21 @@ public partial class NotchWindow : Window
                         : 0.0;
                     double gaps = _viewModel.NowTab.HasMediaArtist ? 22.0 : 16.0;
                     double w = PillLayoutMath.ComputePillWidth(24.0, titleW + artistW, 24.0, gaps, 264.0, 320.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 342.0);
+                    return (w, 36.0, isPill ? 0.0 : 8.0);
+                }
+
+            case OuterPillMode.SystemFlyout:
+                {
+                    double w = PillLayoutMath.AddMicIndicatorWidth(220.0, _viewModel.IsMicInUse, 242.0);
+                    return (w, 36.0, isPill ? 0.0 : 8.0);
+                }
+
+            case OuterPillMode.Recording:
+                {
+                    double elapsedW = PillWidthMeasurer.MeasureTextWidth(_viewModel.CaptureTab?.RecordingElapsedText ?? "00:00", 13.0, FontWeights.SemiBold, dpi);
+                    double w = PillLayoutMath.ComputePillWidth(16.0, elapsedW, 71.0, 10.0, 196.0, 224.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 246.0);
                     return (w, 36.0, isPill ? 0.0 : 8.0);
                 }
 
@@ -916,6 +1006,7 @@ public partial class NotchWindow : Window
                         : Math.Min(172.0, PillWidthMeasurer.MeasureTextWidth(_viewModel.ToastSubtitle, 12.0, FontWeights.Regular, dpi));
                     double gaps = string.IsNullOrEmpty(_viewModel.ToastSubtitle) ? 8.0 : 15.0;
                     double w = PillLayoutMath.ComputePillWidth(20.0, titleW + subW, 0.0, gaps, 200.0, 340.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 362.0);
                     return (w, 36.0, isPill ? 0.0 : 8.0);
                 }
 
@@ -924,6 +1015,7 @@ public partial class NotchWindow : Window
                     double aiW = PillWidthMeasurer.MeasureTextWidth("AI", 13.0, FontWeights.SemiBold, dpi);
                     double badgeW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.AgentSummaryText, 11.0, FontWeights.Medium, dpi) + 14.0;
                     double w = PillLayoutMath.ComputePillWidth(14.0, aiW, badgeW, 15.0, 168.0, 220.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 242.0);
                     return (w, 36.0, isPill ? 0.0 : 8.0);
                 }
 
@@ -932,6 +1024,7 @@ public partial class NotchWindow : Window
                     double labelW = PillWidthMeasurer.MeasureTextWidth("Đang gửi", 12.0, FontWeights.Medium, dpi);
                     double pctW = PillWidthMeasurer.MeasureTextWidth("100%", 12.0, FontWeights.SemiBold, dpi);
                     double w = PillLayoutMath.ComputePillWidth(13.0, labelW, pctW, 14.0, 220.0, 300.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 322.0);
                     return (w, 44.0, isPill ? 0.0 : 9.0);
                 }
 
@@ -942,27 +1035,33 @@ public partial class NotchWindow : Window
                     {
                         double dateW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.ClockDate, 12.0, FontWeights.Regular, dpi);
                         double w = PillLayoutMath.ComputePillWidth(0.0, dateW + clockW, 0.0, 10.0, 196.0, 240.0);
+                        w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 262.0);
                         return (w, 36.0, isPill ? 0.0 : 8.0);
                     }
                     double simpleW = PillLayoutMath.ComputePillWidth(0.0, clockW, 0.0, 0.0, 132.0, 168.0);
+                    simpleW = PillLayoutMath.AddMicIndicatorWidth(simpleW, _viewModel.IsMicInUse, 190.0);
                     return (simpleW, 36.0, isPill ? 0.0 : 8.0);
                 }
         }
     }
 
-    private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab) => tab switch
+    private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab)
     {
-        NotchTabKind.Now => _viewModel.NowTab.HasMedia
-            ? (620.0, 276.0)
-            : (620.0, 248.0),
-        NotchTabKind.Clipboard => (620.0, 316.0),
-        NotchTabKind.FileTray => (620.0, 304.0),
-        NotchTabKind.Notes => (620.0, 316.0),
-        NotchTabKind.LocalSend => (620.0, 328.0),
-        NotchTabKind.Screenshot => (620.0, 232.0),
-        NotchTabKind.Record => (620.0, 232.0),
-        _ => (620.0, 276.0)
-    };
+        double btExtra = _viewModel.NowTab.HasBluetoothDevices ? 30.0 : 0.0;
+        return tab switch
+        {
+            NotchTabKind.Now => _viewModel.NowTab.HasMedia
+                ? (620.0, 276.0 + btExtra)
+                : (620.0, 248.0 + btExtra),
+            NotchTabKind.Clipboard => (620.0, 316.0),
+            NotchTabKind.FileTray => (620.0, 304.0),
+            NotchTabKind.Notes => (620.0, 316.0),
+            NotchTabKind.LocalSend => (620.0, 328.0),
+            NotchTabKind.Screenshot => (620.0, 232.0),
+            NotchTabKind.Record => (620.0, 232.0),
+            _ => (620.0, 276.0)
+        };
+    }
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
@@ -978,6 +1077,7 @@ public partial class NotchWindow : Window
         if (e.Key == Key.Escape)
         {
             bool wasIncoming = _viewModel.VisualState == NotchVisualState.IncomingApproval;
+            bool wasCaptureResult = _viewModel.VisualState == NotchVisualState.CaptureResult;
             _viewModel.IsPinnedOpen = false;
             _viewModel.IsPointerInsideNotch = false;
             _viewModel.IsDragOverDropZone = false;
@@ -986,6 +1086,12 @@ public partial class NotchWindow : Window
                 _pointerTracker.SuppressHoverUntilExit();
                 _viewModel.ResetCollapseDelay();
                 _viewModel.IncomingApproval.DismissCommand.Execute(null);
+            }
+            else if (wasCaptureResult)
+            {
+                _pointerTracker.SuppressHoverUntilExit();
+                _viewModel.ResetCollapseDelay();
+                _viewModel.CaptureTab?.DismissCaptureResultCommand.Execute(null);
             }
             Keyboard.ClearFocus();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false);
@@ -1167,6 +1273,38 @@ public partial class NotchWindow : Window
         _viewModel.OpenSettingsCommand.Execute(null);
     }
 
+    private void MicPrivacyButton_Click(object sender, RoutedEventArgs e)
+    {
+        _pointerTracker.SuppressHoverUntilExit();
+        _viewModel.IsPinnedOpen = false;
+        _viewModel.IsPointerInsideNotch = false;
+        _viewModel.ResetCollapseDelay();
+        _viewModel.ToggleMicMuteCommand.Execute(null);
+        e.Handled = true;
+    }
+
+    private void PillToastHost_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_viewModel.HasActionableToast)
+            return;
+        _pointerTracker.SuppressHoverUntilExit();
+        _viewModel.IsPinnedOpen = false;
+        _viewModel.IsPointerInsideNotch = false;
+        _viewModel.ResetCollapseDelay();
+        _viewModel.InvokeToastClick();
+        e.Handled = true;
+    }
+
+    private void RecordingTimer_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _viewModel.SelectTabCommand.Execute(NotchTabKind.Record);
+        _wasInsideWhilePinned = false;
+        _viewModel.IsPinnedOpen = true;
+        UpdateActiveTabContent();
+        ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+        e.Handled = true;
+    }
+
     private void UpdateActiveTabContent()
     {
         TabContentHost.Content = _viewModel.ActiveTab switch
@@ -1176,8 +1314,8 @@ public partial class NotchWindow : Window
             NotchTabKind.FileTray => _fileTrayTabView,
             NotchTabKind.Notes => _notesTabView,
             NotchTabKind.LocalSend => _localSendTabView,
-            NotchTabKind.Screenshot => _screenshotPreview,
-            NotchTabKind.Record => _recordPreview,
+            NotchTabKind.Screenshot => _screenshotTabView,
+            NotchTabKind.Record => _recordTabView,
             _ => _nowTabView
         };
     }
@@ -1188,7 +1326,10 @@ public partial class NotchWindow : Window
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.ToastStateChanged -= OnToastStateChanged;
         _viewModel.IncomingStateChanged -= OnIncomingStateChanged;
+        _viewModel.Stage3StateChanged -= OnStage3StateChanged;
         _viewModel.IncomingApproval.RequestClosePopup -= OnIncomingRequestClose;
+        if (_viewModel.CaptureTab is not null)
+            _viewModel.CaptureTab.RequestCollapseBeforeCapture -= CollapseForCaptureAsync;
         _viewModel.NowTab.PropertyChanged -= OnNowTabPropertyChanged;
         _viewModel.NowTab.LayoutHeightHintChanged -= OnNowTabLayoutHeightHintChanged;
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;
