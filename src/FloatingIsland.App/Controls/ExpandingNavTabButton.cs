@@ -63,7 +63,11 @@ public sealed class ExpandingNavTabButton : Button
 
     public ExpandingNavTabButton()
     {
-        Loaded += (_, _) => UpdateRevealState(snap: !_hasSnappedInitial);
+        Loaded += (_, _) =>
+        {
+            UpdateRevealState(snap: true);
+            _hasSnappedInitial = true;
+        };
     }
 
     public override void OnApplyTemplate()
@@ -87,6 +91,13 @@ public sealed class ExpandingNavTabButton : Button
     {
         base.OnMouseLeave(e);
         UpdateRevealState(snap: false);
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == IsPressedProperty && _pillBorder is not null)
+            _pillBorder.Opacity = IsPressed ? 0.82 : 1.0;
     }
 
     private static void OnVisualStatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -113,6 +124,8 @@ public sealed class ExpandingNavTabButton : Button
                 _pillBorder.Background = hoverBg;
             else
                 _pillBorder.Background = Brushes.Transparent;
+
+            _pillBorder.Opacity = IsPressed ? 0.82 : 1.0;
         }
 
         if (_labelHost is null || _labelText is null)

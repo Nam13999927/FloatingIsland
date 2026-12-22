@@ -398,7 +398,7 @@ public partial class NotchWindow : Window
         if (_viewModel.IsDragOverDropZone && !WindowActivationHelper.IsAnyMouseButtonDown())
             _viewModel.IsDragOverDropZone = false;
 
-        bool isTypingInTextBox = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+        bool isTypingInTextBox = IsKeyboardFocusWithin && Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
         bool keepOpen = isTypingInTextBox || _viewModel.IsPopupOpen || IsInternalDragActive;
         bool isInside = _pointerTracker.Evaluate(
             new IslandPointerInput(
@@ -462,7 +462,8 @@ public partial class NotchWindow : Window
         _lastTab = _viewModel.ActiveTab;
 
         if (previousState == NotchVisualState.Expanded &&
-            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden)
+            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden &&
+            IsKeyboardFocusWithin)
         {
             Keyboard.ClearFocus();
         }

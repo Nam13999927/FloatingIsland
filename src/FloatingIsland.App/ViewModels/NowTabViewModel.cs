@@ -114,7 +114,6 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _plainLyricsText = string.Empty;
     [ObservableProperty] private string _lyricsStatusText = "Chưa có lời bài hát";
     [ObservableProperty] private bool _showAiInRightColumn;
-    [ObservableProperty] private bool _showBottomAiStrip;
 
     [ObservableProperty] private string _localSendStatusText = "LocalSend LAN sẵn sàng";
     [ObservableProperty] private bool _isLocalSendPortInUse;
@@ -182,8 +181,10 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
         }
         else if (_latestTrack.HasSession && _rawLyricLines.Count == 0 && !HasPlainLyrics)
         {
-            _lastTrackKey = string.Empty;
-            TriggerLyricsFetch(_latestTrack);
+            var meta = MediaMetadataNormalizer.Normalize(
+                _latestTrack.Title, _latestTrack.Artist, _latestTrack.AlbumTitle, _latestTrack.SourceAppId);
+            _lastTrackKey = $"{meta.DisplayTitle}|{meta.CleanArtist}";
+            TriggerLyricsFetch(_latestTrack with { Title = meta.DisplayTitle, Artist = meta.CleanArtist });
         }
     }
 
@@ -476,7 +477,6 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     {
         bool hasActiveAi = HasWorkingAgent || HasRecentDoneAgent;
         ShowAiInRightColumn = HasMedia && hasActiveAi;
-        ShowBottomAiStrip = false;
     }
 
     private void ExtractPaletteAsync(byte[] thumbBytes)

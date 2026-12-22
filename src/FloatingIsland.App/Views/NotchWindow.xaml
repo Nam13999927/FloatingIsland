@@ -293,7 +293,8 @@
                                                                 IconData="{StaticResource IconMusic}"
                                                                 HideIconWhenActive="True">
                                     <controls:ExpandingNavTabButton.Style>
-                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}">
+                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
+                                               BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
                                             <Setter Property="IsActive" Value="False" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Now}">
@@ -311,7 +312,8 @@
                                                                 Label="Clipboard"
                                                                 IconData="{StaticResource IconClipboard}">
                                     <controls:ExpandingNavTabButton.Style>
-                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}">
+                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
+                                               BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
                                             <Setter Property="IsActive" Value="False" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Clipboard}">
@@ -329,7 +331,8 @@
                                                                 Label="File Tray"
                                                                 IconData="{StaticResource IconBookmark}">
                                     <controls:ExpandingNavTabButton.Style>
-                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}">
+                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
+                                               BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
                                             <Setter Property="IsActive" Value="False" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.FileTray}">
@@ -347,7 +350,8 @@
                                                                 Label="Notes"
                                                                 IconData="{StaticResource IconFileText}">
                                     <controls:ExpandingNavTabButton.Style>
-                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}">
+                                        <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
+                                               BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
                                             <Setter Property="IsActive" Value="False" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Notes}">

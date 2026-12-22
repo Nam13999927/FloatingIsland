@@ -39,6 +39,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly DpapiSecretStore? _secretStore;
     private readonly DispatcherTimer _visualSaveTimer;
     private bool _isLoading = true;
+    private bool _initialAntigravityHookEnabled;
+    private bool _antigravityHookModified;
 
     public IReadOnlyList<SegmentOption> ShapeOptions { get; } = new[]
     {
@@ -172,6 +174,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ClipboardMaxDiskSizeMb = _settings.ClipboardMaxDiskSizeMb;
 
         AntigravityHookEnabled = _hookConfigManager?.IsAntigravityHookInstalled() ?? _settings.AntigravityHookEnabled;
+        _initialAntigravityHookEnabled = AntigravityHookEnabled;
+        _antigravityHookModified = false;
         CodexHookEnabled = _hookConfigManager?.IsCodexHookInstalled() ?? _settings.CodexHookEnabled;
         CodexSessionWatcherEnabled = _settings.CodexSessionWatcherEnabled;
 
@@ -187,6 +191,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsPreviewPill));
         ApplyVisualLive();
+    }
+
+    partial void OnAntigravityHookEnabledChanged(bool value)
+    {
+        if (!_isLoading)
+            _antigravityHookModified = true;
     }
 
     partial void OnIslandScaleChanged(double value)
@@ -382,7 +392,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             : "Đang ở chế độ chỉ lưu RAM (xóa khi thoát).";
 
         _settings.AntigravityHookEnabled = AntigravityHookEnabled;
-        _settings.AntigravityHookUserOptedOut = !AntigravityHookEnabled;
+        if (AntigravityHookEnabled)
+            _settings.AntigravityHookUserOptedOut = false;
+        else if (_antigravityHookModified || _initialAntigravityHookEnabled)
+            _settings.AntigravityHookUserOptedOut = true;
         _settings.CodexHookEnabled = CodexHookEnabled;
         _settings.CodexSessionWatcherEnabled = CodexSessionWatcherEnabled;
 
@@ -393,7 +406,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 if (AntigravityHookEnabled)
                     _hookConfigManager.InstallAntigravityHook();
-                else
+                else if (_antigravityHookModified || _initialAntigravityHookEnabled)
                     _hookConfigManager.UninstallAntigravityHook();
 
                 if (CodexHookEnabled)
@@ -408,7 +421,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             }
         }
         if (!hookUpdateFailed)
+        {
+            _initialAntigravityHookEnabled = AntigravityHookEnabled;
+            _antigravityHookModified = false;
             RefreshHookStatus();
+        }
 
         if (_codexWatcher is not null)
         {

@@ -275,9 +275,26 @@
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="AI sessions" Style="{StaticResource CaptionTextStyle}"
-                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
-                                   FontWeight="SemiBold" Margin="4,4,0,10" />
+                        <Grid Grid.Row="0" Margin="4,4,2,10">
+                            <TextBlock Text="AI sessions" Style="{StaticResource CaptionTextStyle}"
+                                       FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Content="Xóa xong"
+                                    Command="{Binding ClearCompletedSessionsCommand}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Padding="6,2" FontSize="10">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasRecentDoneAgent}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </Grid>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding AgentSessions}" ItemTemplate="{DynamicResource CompactSessionTemplate}" />
                         </ScrollViewer>
@@ -367,10 +384,53 @@
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="46" />
                                                         </Grid.ColumnDefinitions>
-                                                        <Border Grid.Column="0" Width="26" Height="26" CornerRadius="7" Background="{StaticResource CardHoverBgBrush}" Margin="0,0,10,0">
-                                                            <TextBlock Text="{Binding AgentBadge}" FontSize="9" FontWeight="Bold"
-                                                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        <Border Grid.Column="0" Width="26" Height="26" CornerRadius="7" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="#23232C" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding AgentBadge}" Value="AG">
+                                                                            <Setter Property="Background" Value="#F7F7FA" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <Grid>
+                                                                <Path Data="{StaticResource IconAntigravityA}" Width="14" Height="14" Stretch="Uniform"
+                                                                      StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Path.Stroke>
+                                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                                            <GradientStop Color="#4F7CFF" Offset="0.0" />
+                                                                            <GradientStop Color="#22C55E" Offset="0.55" />
+                                                                            <GradientStop Color="#F59E0B" Offset="1.0" />
+                                                                        </LinearGradientBrush>
+                                                                    </Path.Stroke>
+                                                                    <Path.Style>
+                                                                        <Style TargetType="Path">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding AgentBadge}" Value="AG">
+                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Path.Style>
+                                                                </Path>
+                                                                <TextBlock Text="{Binding AgentBadge}" FontSize="8.5" FontWeight="Bold" Foreground="#F4F4F7"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding AgentBadge}" Value="AG">
+                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Grid>
                                                         </Border>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource SubtitleTextStyle}"
@@ -488,7 +548,7 @@
                                                 </Style>
                                             </Path.Style>
                                         </Path>
-                                        <TextBlock Text="CDX" FontSize="8.5" FontWeight="Bold" Foreground="#F4F4F7"
+                                        <TextBlock Text="{Binding AgentBadge}" FontSize="8.5" FontWeight="Bold" Foreground="#F4F4F7"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">

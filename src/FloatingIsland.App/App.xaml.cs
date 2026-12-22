@@ -214,7 +214,9 @@ public partial class App : Application
                 var agConfigDir = Path.GetDirectoryName(_hookConfigManager.AntigravityHooksPath);
                 if (!string.IsNullOrWhiteSpace(agConfigDir) && Directory.Exists(agConfigDir))
                 {
-                    _hookConfigManager.InstallAntigravityHook();
+                    if (!_hookConfigManager.IsAntigravityHookCurrent())
+                        _hookConfigManager.InstallAntigravityHook();
+
                     if (!_settings.AntigravityHookEnabled)
                     {
                         _settings.AntigravityHookEnabled = true;

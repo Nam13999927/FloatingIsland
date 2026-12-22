@@ -40,7 +40,7 @@ public sealed class MediaSessionService : IDisposable
                 if (!ok)
                 {
                     var playback = session.GetPlaybackInfo();
-                    if (playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    if (playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
                         await session.TryPauseAsync();
                     else
                         await session.TryPlayAsync();

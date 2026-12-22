@@ -185,6 +185,169 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         Assert.Equal("Recovered line", second.SyncedLines[0].Text);
     }
 
+    [Fact]
+    public async Task GetLyricsAsync_FreeTextSearchFiltersWrongArtistAndOutOfRangeDuration()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("/api/search?q="))
+            {
+                var body = """
+                    [
+                      {"trackName":"Night Sky","artistName":"Wrong Artist","duration":180,"syncedLyrics":"[00:01.00]Wrong artist"},
+                      {"trackName":"Night Sky","artistName":"Real Artist","duration":210,"syncedLyrics":"[00:01.00]Wrong duration"},
+                      {"trackName":"Night Sky","artistName":"Real Artist","duration":182,"syncedLyrics":"[00:01.00]Exact match"}
+                    ]
+                    """;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Night Sky", "Real Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsSynced);
+        Assert.Equal("Exact match", result.SyncedLines[0].Text);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_WhenLrclibThrowsNetworkError_FallsBackToNetEase()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lrclib.net"))
+                throw new HttpRequestException("Simulated DNS failure");
+
+            if (uri.Contains("music.163.com/api/search/get"))
+            {
+                var body = """{"code":200,"result":{"songs":[{"id":42,"name":"Fallback Song","duration":200000,"artists":[{"name":"Good Artist"}]}]}}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            var lyricBody = """{"code":200,"lrc":{"lyric":"[00:02.00]NetEase saved the day"}}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(lyricBody, Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Fallback Song", "Good Artist", TimeSpan.FromSeconds(200), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsSynced);
+        Assert.Equal("NetEase saved the day", result.SyncedLines[0].Text);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_WhenExactReturnsPlainAndLaterStagesFail_PreservesPlainLyrics()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("/api/get"))
+            {
+                var body = """{"syncedLyrics":null,"plainLyrics":"Line one\nLine two"}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            throw new HttpRequestException("Upstream down");
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Plain Track", "Artist", TimeSpan.FromSeconds(190), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.False(result.IsSynced);
+        Assert.Equal("Line one\nLine two", result.PlainLyrics);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_NetEaseAntiBotCode_IsNotNegativeCached()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        bool antiBot = true;
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lrclib.net"))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            if (uri.Contains("music.163.com/api/search/get"))
+            {
+                var body = antiBot
+                    ? """{"code":-460,"msg":"Cheating"}"""
+                    : """{"code":200,"result":{"songs":[{"id":77,"name":"Throttled Song","duration":180000,"artists":[{"name":"Singer"}]}]}}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            var lyricBody = """{"code":200,"lrc":{"lyric":"[00:01.00]Retry succeeded"}}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(lyricBody, Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var first = await service.GetLyricsAsync("Throttled Song", "Singer", TimeSpan.FromSeconds(180), CancellationToken.None);
+        Assert.False(first.Found);
+
+        antiBot = false;
+        var second = await service.GetLyricsAsync("Throttled Song", "Singer", TimeSpan.FromSeconds(180), CancellationToken.None);
+        Assert.True(second.Found);
+        Assert.Equal("Retry succeeded", second.SyncedLines[0].Text);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_OneCharTitleDoesNotSubstringMatchLongerTitle()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("/api/search?q="))
+            {
+                var body = """[{"trackName":"Very Long Song","artistName":"Artist","duration":180,"syncedLyrics":"[00:01.00]Wrong song"}]""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("V", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.False(result.Found);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_cacheDir))
