@@ -121,8 +121,8 @@
                         </TextBlock>
                     </Grid>
 
-                    <!-- Kiểu 1 Mic Privacy indicator (click to mute/unmute without expanding) -->
-                    <Button Grid.Column="1" Width="20" Height="20" Margin="4,0,-6,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                    <!-- Kiểu 1 Mic Privacy indicator (click to mute/unmute without expanding; 20x20 inline inside 24px strip) -->
+                    <Button Grid.Column="1" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
                             ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                         <Button.Style>
                             <Style TargetType="Button">
@@ -144,7 +144,7 @@
                             </Style>
                         </Button.Style>
                         <Grid>
-                            <Ellipse Width="6" Height="6" Fill="{StaticResource AccentAmberBrush}">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource AccentAmberBrush}">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
                                         <Setter Property="Visibility" Value="Visible" />
@@ -156,7 +156,8 @@
                                     </Style>
                                 </Ellipse.Style>
                             </Ellipse>
-                            <Path Data="{StaticResource IconMicOff}" Width="11" Height="11" Stroke="{StaticResource TextSecondaryBrush}">
+                            <!-- 12px icon exception inside 20px UltraThinStrip button -->
+                            <Path Data="{StaticResource IconMicOff}" Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -199,8 +200,10 @@
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="24" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Background="#23232C" ClipToBounds="True">
+                        <!-- Documented exception: 24x24 song avatar on Pill keeps CornerRadius 6 -->
+                        <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Background="{StaticResource CardHoverBgBrush}" ClipToBounds="True">
                             <Grid>
+                                <!-- 12px icon exception inside 24px Pill avatar -->
                                 <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
                                       Width="12" Height="12" Stroke="{StaticResource TextMutedBrush}"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -214,13 +217,13 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{Binding NowTab.MediaTitle}" Style="{StaticResource BaseTextStyle}"
                                        Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                       FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                       FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding NowTab.MediaArtist}"
-                                       Margin="6,0,0,0" MaxWidth="74" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                       Margin="8,0,0,0" MaxWidth="76" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                                         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                                        <Setter Property="FontSize" Value="12" />
+                                        <Setter Property="FontSize" Value="11" />
                                         <Setter Property="FontWeight" Value="Regular" />
                                         <Setter Property="Visibility" Value="Visible" />
                                         <Style.Triggers>
@@ -258,12 +261,13 @@
                         </Grid.Style>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Background="#22222A" Margin="0,0,8,0">
+                        <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Background="{StaticResource CardHoverBgBrush}" Margin="0,0,8,0">
                             <Grid>
-                                <Path Data="{StaticResource IconCopy}" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <!-- 12px icon exception inside 20px Pill badge -->
+                                <Path Data="{StaticResource IconCopy}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path.Style>
                                         <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                             <Setter Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
@@ -279,7 +283,7 @@
                                         </Style>
                                     </Path.Style>
                                 </Path>
-                                <Path Data="{StaticResource IconCheck}" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconCheck}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path.Style>
                                         <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                             <Setter Property="Stroke" Value="{StaticResource DoneFgBrush}" />
@@ -292,7 +296,7 @@
                                         </Style>
                                     </Path.Style>
                                 </Path>
-                                <Path Data="{StaticResource IconAlertTriangle}" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconAlertTriangle}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path.Style>
                                         <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                             <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
@@ -309,14 +313,14 @@
                         </Border>
                         <TextBlock Grid.Column="1" Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                   FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                   FontSize="12" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="{Binding ToastSubtitle}"
-                                   Margin="7,0,0,0" MaxWidth="168" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                   Margin="8,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                                     <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
                                     <Setter Property="FontWeight" Value="Regular" />
-                                    <Setter Property="FontSize" Value="12" />
+                                    <Setter Property="FontSize" Value="11" />
                                     <Setter Property="Visibility" Value="Visible" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding ToastSubtitle}" Value="">
@@ -344,13 +348,14 @@
                             </Style>
                         </StackPanel.Style>
                         <Path Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
-                              Width="14" Height="14" Stroke="{StaticResource WorkingFgBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                              Width="16" Height="16" Stroke="{StaticResource WorkingFgBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBlock Text="AI" Style="{StaticResource BaseTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                   FontSize="13" VerticalAlignment="Center" />
-                        <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="9" Padding="7,2" Margin="9,0,0,0" VerticalAlignment="Center">
+                                   FontSize="12" VerticalAlignment="Center" />
+                        <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="12" Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding NowTab.AgentSummaryText}" Style="{StaticResource BaseTextStyle}"
-                                       Foreground="{StaticResource WorkingFgBrush}" FontSize="11" FontWeight="Medium" />
+                                       Foreground="{StaticResource WorkingFgBrush}" FontSize="11" FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular" />
                         </Border>
                     </StackPanel>
 
@@ -369,7 +374,7 @@
                         <Grid>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="13" Height="13" Stroke="{StaticResource AccentPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                      Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                 <TextBlock Text="Đang gửi" Style="{StaticResource BaseTextStyle}"
                                            Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
                                            FontSize="12" VerticalAlignment="Center" />
@@ -380,7 +385,7 @@
                                        HorizontalAlignment="Right" VerticalAlignment="Center" />
                         </Grid>
                         <ProgressBar Style="{StaticResource RoundedProgressBarStyle}"
-                                     Height="4" Margin="0,5,0,0"
+                                     Height="4" Margin="0,4,0,0"
                                      Minimum="0" Maximum="100"
                                      Foreground="{StaticResource AccentPrimaryBrush}"
                                      Value="{Binding LocalSendTab.ActiveProgressPercent, Mode=OneWay}" />
@@ -401,8 +406,8 @@
                         <TextBlock Text="{Binding NowTab.ClockDate}"
                                    FontFamily="{StaticResource AppFontFamily}"
                                    Foreground="{StaticResource TextSecondaryBrush}"
-                                   FontSize="12" FontWeight="Regular"
-                                   Margin="0,0,10,0" VerticalAlignment="Center">
+                                   FontSize="11" FontWeight="Regular"
+                                   Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -435,13 +440,13 @@
                         </Grid.Style>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="36" />
                         </Grid.ColumnDefinitions>
-                        <Grid Grid.Column="0" Width="15" Height="15" VerticalAlignment="Center">
-                            <Path Data="{StaticResource IconVolume}" Stroke="{StaticResource TextPrimaryBrush}" Width="15" Height="15">
+                        <Grid Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconVolume}" Stroke="{StaticResource TextPrimaryBrush}" Width="16" Height="16">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -453,7 +458,7 @@
                                     </Style>
                                 </Path.Style>
                             </Path>
-                            <Path Data="{StaticResource IconVolumeMute}" Stroke="{StaticResource TextSecondaryBrush}" Width="15" Height="15">
+                            <Path Data="{StaticResource IconVolumeMute}" Stroke="{StaticResource TextSecondaryBrush}" Width="16" Height="16">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -465,7 +470,7 @@
                                     </Style>
                                 </Path.Style>
                             </Path>
-                            <Path Data="{StaticResource IconSun}" Stroke="{StaticResource TextPrimaryBrush}" Width="15" Height="15">
+                            <Path Data="{StaticResource IconSun}" Stroke="{StaticResource TextPrimaryBrush}" Width="16" Height="16">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -536,13 +541,13 @@
                             <TextBlock Text="{Binding CaptureTab.RecordingElapsedText}"
                                        FontFamily="{StaticResource AppFontFamily}"
                                        Foreground="{StaticResource TextPrimaryBrush}"
-                                       FontSize="13" FontWeight="SemiBold"
+                                       FontSize="12" FontWeight="SemiBold"
                                        Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="1" Height="14" Background="{StaticResource ShellRimBrush}" Margin="10,0,8,0" />
-                            <Button Width="24" Height="24" Margin="0,0,5,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Border Width="1" Height="16" Background="{StaticResource ShellRimBrush}" Margin="8,0" />
+                            <Button Width="24" Height="24" Margin="0,0,4,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
                                     ToolTip="Tạm dừng / Tiếp tục" Command="{Binding CaptureTab.ToggleRecordPauseCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -553,11 +558,15 @@
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource UtilityCircleHoverBgBrush}" />
                                             </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                                            </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Button.Template>
                                 <Grid>
-                                    <Path Data="{StaticResource IconPause}" Width="10" Height="10" Fill="{StaticResource TextPrimaryBrush}" Stretch="Uniform">
+                                    <!-- 12px icon exception inside 24px inline Pill button -->
+                                    <Path Data="{StaticResource IconPause}" Width="12" Height="12" Fill="{StaticResource TextPrimaryBrush}" Stretch="Uniform">
                                         <Path.Style>
                                             <Style TargetType="Path">
                                                 <Setter Property="Visibility" Value="Visible" />
@@ -569,7 +578,8 @@
                                             </Style>
                                         </Path.Style>
                                     </Path>
-                                    <Path Data="{StaticResource IconPlay}" Width="10" Height="10" Fill="{StaticResource TextPrimaryBrush}" Stretch="Uniform" Margin="1,0,0,0">
+                                    <!-- Optical centering for play triangle -->
+                                    <Path Data="{StaticResource IconPlay}" Width="12" Height="12" Fill="{StaticResource TextPrimaryBrush}" Stretch="Uniform" Margin="2,0,0,0">
                                         <Path.Style>
                                             <Style TargetType="Path">
                                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -588,12 +598,15 @@
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="12">
-                                            <Rectangle Width="8" Height="8" RadiusX="1.5" RadiusY="1.5" Fill="White"
+                                            <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -603,8 +616,8 @@
                     </Grid>
                     </Grid>
 
-                    <!-- Kiểu 1 Mic Privacy indicator on FullPillView -->
-                    <Button Grid.Column="1" Width="20" Height="20" Margin="6,0,-4,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                    <!-- Kiểu 1 Mic Privacy indicator on FullPillView (20x20 inline inside 36px Pill) -->
+                    <Button Grid.Column="1" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
                             ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                         <Button.Style>
                             <Style TargetType="Button">
@@ -626,7 +639,7 @@
                             </Style>
                         </Button.Style>
                         <Grid>
-                            <Ellipse Width="6" Height="6" Fill="{StaticResource AccentAmberBrush}">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource AccentAmberBrush}">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
                                         <Setter Property="Visibility" Value="Visible" />
@@ -638,6 +651,7 @@
                                     </Style>
                                 </Ellipse.Style>
                             </Ellipse>
+                            <!-- 12px icon exception inside 20px inline Pill button -->
                             <Path Data="{StaticResource IconMicOff}" Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
@@ -660,19 +674,19 @@
                         <TranslateTransform x:Name="ContentSlideTransform" Y="0" />
                     </Grid.RenderTransform>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="36" />
+                        <RowDefinition Height="40" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Static 36 DIP Top Navigation Bar (fixed icons on all tabs) -->
+                    <!-- Static 40 DIP Top Navigation Bar (6 main tabs total: 4 left + 2 right) -->
                     <Grid Grid.Row="0">
-                        <!-- Left Capsule: Primary Tabs -->
+                        <!-- Left Capsule: 4 Primary Tabs (40px height, half-height radius 20, padding 4) -->
                         <Border Background="{StaticResource NavTrackBgBrush}"
                                 BorderBrush="{StaticResource HairlineBrush}"
                                 BorderThickness="1"
-                                Height="36"
-                                CornerRadius="18"
-                                Padding="3"
+                                Height="40"
+                                CornerRadius="20"
+                                Padding="4"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
@@ -754,7 +768,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Right Circular Utility Actions (32x32) -->
+                        <!-- Right Circular Utility Actions (32x32 half-height radius 16; LocalSend, Capture | Settings) -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Grid>
                                 <Button x:Name="BtnLocalSend" Click="TabButton_Click" Tag="LocalSend" ToolTip="LocalSend (LAN)">
@@ -767,10 +781,10 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
-                                    <Path Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
+                                    <Path Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
                                 </Button>
-                                <Ellipse Width="6" Height="6" Fill="{StaticResource DoneFgBrush}"
-                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" IsHitTestVisible="False">
+                                <Ellipse Width="8" Height="8" Fill="{StaticResource DoneFgBrush}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -784,37 +798,24 @@
                                 </Ellipse>
                             </Grid>
 
-                            <Button x:Name="BtnScreenshot" Margin="6,0,0,0" Click="TabButton_Click" Tag="Screenshot" ToolTip="Chụp màn hình">
+                            <Button x:Name="BtnCapture" Margin="8,0,0,0" Click="TabButton_Click" Tag="Capture" ToolTip="Chụp &amp; Quay màn hình">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Screenshot}">
+                                            <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Capture}">
                                                 <Setter Property="Background" Value="{StaticResource NavActiveBgBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Button.Style>
-                                <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
+                                <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
                             </Button>
 
-                            <Button x:Name="BtnRecord" Margin="6,0,0,0" Click="TabButton_Click" Tag="Record" ToolTip="Quay màn hình">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ActiveTab}" Value="{x:Static vm:NotchTabKind.Record}">
-                                                <Setter Property="Background" Value="{StaticResource NavActiveBgBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <Path Data="{StaticResource IconVideo}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
-                            </Button>
-
-                            <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="10,0" VerticalAlignment="Center" />
+                            <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="8,0" VerticalAlignment="Center" />
 
                             <Button x:Name="BtnSettings" Style="{StaticResource UtilityCircleButtonStyle}"
                                     Click="SettingsButton_Click" ToolTip="Cài đặt">
-                                <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
+                                <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -826,9 +827,9 @@
                 <!-- 4. Drop-to-Send View (0-1 peer: 360x120 2 tiles; 2+ peers: compact row <= 620x136/244) -->
                 <Grid x:Name="DropToSendView" Visibility="Collapsed" Margin="12">
                     <!-- 0-1 peer: strictly 2 equal dashed tiles side by side -->
-                    <UniformGrid Columns="2" Rows="1">
-                        <UniformGrid.Style>
-                            <Style TargetType="UniformGrid">
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Visible" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding LocalSendTab.HasMultiplePeers}" Value="True">
@@ -836,9 +837,14 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </UniformGrid.Style>
+                        </Grid.Style>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                        <Border Margin="0,0,5,0" Background="{StaticResource CardBgBrush}"
+                        <Border Grid.Column="0" Background="{StaticResource CardBgBrush}"
                                 BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
                                 AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver"
                                 DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
@@ -848,14 +854,14 @@
                                            StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                     <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="24" Height="24" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
+                                          Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="Khay file" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="Medium"
                                                Margin="0,8,0,0" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <Border Margin="5,0,0,0" Background="{StaticResource CardBgBrush}"
+                        <Border Grid.Column="2" Background="{StaticResource CardBgBrush}"
                                 BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
                                 AllowDrop="True" Drop="DropToLocalSendTile_Drop" DragOver="DropTarget_DragOver"
                                 DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
@@ -863,16 +869,16 @@
                                 <Rectangle RadiusX="12" RadiusY="12"
                                            Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
                                            StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,0">
                                     <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="24" Height="24" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
+                                          Width="20" Height="20" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="{Binding LocalSendTab.DropLocalSendLabel}" Style="{StaticResource BaseTextStyle}"
                                                FontSize="12" FontWeight="Medium" Margin="0,8,0,0"
                                                HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
                         </Border>
-                    </UniformGrid>
+                    </Grid>
 
                     <!-- 2+ peers: compact horizontal wrap panel preserving 1-step direct peer drops -->
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -890,8 +896,8 @@
                     </ScrollViewer>
                 </Grid>
 
-                <!-- 5. Unified Incoming Approval View (380x96 file/progress/done, 380x172 text preview) -->
-                <Grid x:Name="IncomingApprovalView" Visibility="Collapsed" Margin="14,10"
+                <!-- 5. Unified Incoming Approval View (380x104 file/progress/done, 380x180 text preview, outer CornerRadius 28) -->
+                <Grid x:Name="IncomingApprovalView" Visibility="Collapsed" Margin="16,12"
                       DataContext="{Binding IncomingApproval}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -903,30 +909,30 @@
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9" Background="{StaticResource CardBgBrush}" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="12" Background="{StaticResource CardBgBrush}" VerticalAlignment="Center">
                             <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
-                                  Width="15" Height="15" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding SummaryTitle}" Style="{StaticResource BaseTextStyle}"
-                                       FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding SummarySubtitle}" Style="{StaticResource BaseTextStyle}"
-                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" FontWeight="Regular"
-                                       Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding SummaryTitle}" Style="{StaticResource TitleTextStyle}"
+                                       FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding SummarySubtitle}" Style="{StaticResource CaptionTextStyle}"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
+                                       Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="30" Height="30"
+                        <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="32" Height="32"
                                 VerticalAlignment="Top" Command="{Binding DismissCommand}" ToolTip="Đóng">
-                            <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16"
                                   Stroke="{StaticResource TextSecondaryBrush}" />
                         </Button>
                     </Grid>
 
                     <!-- Optional 3-line text preview -->
-                    <Border Grid.Row="1" Margin="0,8,0,8" Background="{StaticResource CardBgBrush}" CornerRadius="10" Padding="10,7">
+                    <Border Grid.Row="1" Margin="0,8,0,8" Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12,8">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -992,9 +998,9 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <Grid Margin="0,0,0,5">
-                                <TextBlock Text="Đang nhận..." Style="{StaticResource BaseTextStyle}"
-                                           Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" HorizontalAlignment="Left" />
+                            <Grid Margin="0,0,0,4">
+                                <TextBlock Text="Đang nhận..." Style="{StaticResource CaptionTextStyle}"
+                                           Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Left" />
                                 <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0:0}%}"
                                            Style="{StaticResource BaseTextStyle}" Foreground="{StaticResource TextPrimaryBrush}"
                                            FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" />
@@ -1025,8 +1031,8 @@
                     </Grid>
                 </Grid>
 
-                <!-- 6. Capture Result Card (380x96, same visual grammar as IncomingApproval) -->
-                <Grid x:Name="CaptureResultView" Visibility="Collapsed" Margin="14,10"
+                <!-- 6. Capture Result Card (380x104, outer CornerRadius 28) -->
+                <Grid x:Name="CaptureResultView" Visibility="Collapsed" Margin="16,12"
                       DataContext="{Binding CaptureTab}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -1036,34 +1042,34 @@
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9" Background="{StaticResource CardBgBrush}" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="12" Background="{StaticResource CardBgBrush}" VerticalAlignment="Center">
                             <Path Data="{StaticResource IconVideo}" Style="{StaticResource LucideIconPathStyle}"
-                                  Width="15" Height="15" Stroke="{StaticResource AccentRedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  Width="16" Height="16" Stroke="{StaticResource AccentRedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CaptureResultTitle}" Style="{StaticResource BaseTextStyle}"
-                                       FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding CaptureResultSubtitle}" Style="{StaticResource BaseTextStyle}"
-                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" FontWeight="Regular"
-                                       Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding CaptureResultTitle}" Style="{StaticResource TitleTextStyle}"
+                                       FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding CaptureResultSubtitle}" Style="{StaticResource CaptionTextStyle}"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
+                                       Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="30" Height="30"
+                        <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="32" Height="32"
                                 VerticalAlignment="Top" Command="{Binding DismissCaptureResultCommand}" ToolTip="Đóng">
-                            <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16"
                                   Stroke="{StaticResource TextSecondaryBrush}" />
                         </Button>
                     </Grid>
 
                     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                        <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="LocalSend" Height="32" Padding="12,0"
+                        <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="LocalSend" Padding="12,0"
                                 Command="{Binding SendCaptureResultLocalSendCommand}" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Mở thư mục" Height="32" Padding="12,0"
+                        <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Mở thư mục" Padding="12,0"
                                 Command="{Binding OpenCaptureResultFolderCommand}" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="Mở file" Height="32" Padding="14,0"
+                        <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="Mở file" Padding="16,0"
                                 Command="{Binding OpenCaptureResultFileCommand}" />
                     </StackPanel>
                 </Grid>

@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace FloatingIsland.App.Views.Tabs;
 
-public partial class ScreenshotTabView : UserControl
+public partial class CaptureTabView : UserControl
 {
-    public ScreenshotTabView()
+    public CaptureTabView()
     {
         InitializeComponent();
     }

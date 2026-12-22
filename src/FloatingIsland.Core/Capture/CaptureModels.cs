@@ -38,3 +38,24 @@ public sealed record WindowCaptureCandidate(
     nint Handle,
     string Title,
     PixelRect Bounds);
+
+public enum CaptureSubMode
+{
+    Screenshot,
+    Record
+}
+
+public static class CaptureModeHelper
+{
+    public const CaptureSubMode DefaultMode = CaptureSubMode.Screenshot;
+    public const CaptureSubMode RecordingTimerTargetMode = CaptureSubMode.Record;
+
+    public static bool IsScreenshot(CaptureSubMode mode) => mode == CaptureSubMode.Screenshot;
+    public static bool IsRecord(CaptureSubMode mode) => mode == CaptureSubMode.Record;
+
+    public static double ResolveExpandedHeight(CaptureSubMode mode) => mode switch
+    {
+        CaptureSubMode.Record => 280.0,
+        _ => 296.0
+    };
+}

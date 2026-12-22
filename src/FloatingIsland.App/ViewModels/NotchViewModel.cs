@@ -12,8 +12,7 @@ public enum NotchTabKind
     FileTray,
     Notes,
     LocalSend,
-    Screenshot,
-    Record
+    Capture
 }
 
 public sealed partial class NotchViewModel : ObservableObject

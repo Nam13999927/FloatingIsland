@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FloatingIsland.App.Controls;
 using FloatingIsland.App.Services;
 using FloatingIsland.App.Views;
 using FloatingIsland.Core.Capture;
@@ -31,6 +32,29 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     private bool _isGameModeSuppressingResult;
     private bool _isBusyCapturing;
     private DateTimeOffset _lastScreenshotTime;
+
+    public IReadOnlyList<SegmentOption> CaptureModeOptions { get; } = new[]
+    {
+        new SegmentOption("Chụp ảnh", CaptureSubMode.Screenshot),
+        new SegmentOption("Quay màn hình", CaptureSubMode.Record)
+    };
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsScreenshotMode), nameof(IsRecordMode), nameof(SelectedCaptureModeValue))]
+    private CaptureSubMode _activeCaptureMode = CaptureModeHelper.DefaultMode;
+
+    public object SelectedCaptureModeValue
+    {
+        get => ActiveCaptureMode;
+        set
+        {
+            if (value is CaptureSubMode mode)
+                ActiveCaptureMode = mode;
+        }
+    }
+
+    public bool IsScreenshotMode => CaptureModeHelper.IsScreenshot(ActiveCaptureMode);
+    public bool IsRecordMode => CaptureModeHelper.IsRecord(ActiveCaptureMode);
 
     [ObservableProperty] private BitmapSource? _lastScreenshot;
     [ObservableProperty] private bool _hasLastScreenshot;
