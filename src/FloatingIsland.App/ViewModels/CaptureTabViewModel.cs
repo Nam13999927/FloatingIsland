@@ -28,6 +28,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
 
     private RecordingRegionBorderWindow? _regionBorderWindow;
     private bool _isResultCardHovering;
+    private bool _isGameModeSuppressingResult;
     private bool _isBusyCapturing;
     private DateTimeOffset _lastScreenshotTime;
 
@@ -63,14 +64,24 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
             if (_isResultCardHovering == value)
                 return;
             _isResultCardHovering = value;
-            if (HasCaptureResult)
-            {
-                if (value)
-                    _resultAutoDismissTimer.Stop();
-                else
-                    RestartResultDismissTimer();
-            }
+            UpdateResultDismissTimer();
         }
+    }
+
+    public void SetGameModeActive(bool isGameModeActive)
+    {
+        if (_isGameModeSuppressingResult == isGameModeActive)
+            return;
+        _isGameModeSuppressingResult = isGameModeActive;
+        UpdateResultDismissTimer();
+    }
+
+    private void UpdateResultDismissTimer()
+    {
+        if (!HasCaptureResult || _isResultCardHovering || _isGameModeSuppressingResult)
+            _resultAutoDismissTimer.Stop();
+        else
+            RestartResultDismissTimer();
     }
 
     public event Func<Task>? RequestCollapseBeforeCapture;
@@ -333,6 +344,8 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
                 return;
 
             regionPx = overlay.Result.BoundsPx;
+            if (!string.IsNullOrWhiteSpace(overlay.Result.MonitorDeviceName))
+                monitorDevice = overlay.Result.MonitorDeviceName;
             ShowRegionBorder(regionPx.Value);
         }
 
@@ -447,7 +460,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     private void RestartResultDismissTimer()
     {
         _resultAutoDismissTimer.Stop();
-        if (HasCaptureResult && !_isResultCardHovering)
+        if (HasCaptureResult && !_isResultCardHovering && !_isGameModeSuppressingResult)
             _resultAutoDismissTimer.Start();
     }
 

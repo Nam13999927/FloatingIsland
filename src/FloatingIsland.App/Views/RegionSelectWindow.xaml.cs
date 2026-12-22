@@ -18,7 +18,8 @@ public enum RegionSelectionMode
 
 public sealed record RegionSelectionResult(
     PixelRect BoundsPx,
-    WindowCaptureCandidate? Window = null);
+    WindowCaptureCandidate? Window = null,
+    string? MonitorDeviceName = null);
 
 public partial class RegionSelectWindow : Window
 {
@@ -199,7 +200,7 @@ public partial class RegionSelectWindow : Window
                     finalRect,
                     new PixelRect(mb.Left, mb.Top, mb.Width, mb.Height));
             }
-            Result = new RegionSelectionResult(finalRect);
+            Result = new RegionSelectionResult(finalRect, MonitorDeviceName: _dragStartMonitor?.DeviceName);
             DialogResult = true;
             Close();
         }

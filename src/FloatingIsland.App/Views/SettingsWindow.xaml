@@ -174,6 +174,60 @@
                         </Button.Template>
                     </Button>
 
+                    <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Capture}"
+                            Margin="0,0,0,3" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="10,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path x:Name="Ico" Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}"
+                                              Width="14" Height="14" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                        <TextBlock x:Name="Lbl" Text="Quay &amp; Chụp" Style="{StaticResource SubtitleTextStyle}"
+                                                   FontWeight="Medium" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#161822" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Capture}">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1D1F2A" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
+                    <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.SystemFlyouts}"
+                            Margin="0,0,0,3" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="10,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path x:Name="Ico" Data="{StaticResource IconVolume}" Style="{StaticResource LucideIconPathStyle}"
+                                              Width="14" Height="14" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                        <TextBlock x:Name="Lbl" Text="Tiện ích hệ thống" Style="{StaticResource SubtitleTextStyle}"
+                                                   FontWeight="Medium" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#161822" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.SystemFlyouts}">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1D1F2A" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.About}"
                             Margin="0,0,0,3" Cursor="Hand" FocusVisualStyle="{x:Null}">
                         <Button.Template>
@@ -377,6 +431,20 @@
                     <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,4"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Khởi động cùng Windows" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Tự chạy FloatingIsland nền khi đăng nhập (không cần quyền Admin)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -826,6 +894,181 @@
                         <TextBlock Text="{Binding TelegramStatusText}" Style="{StaticResource CaptionTextStyle}"
                                    VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
                     </StackPanel>
+                </StackPanel>
+
+                <!-- STAGE 3: CAPTURE & RECORDING PAGE -->
+                <StackPanel>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Capture}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+
+                    <TextBlock Text="Quay &amp; Chụp màn hình" Style="{StaticResource TitleTextStyle}" FontSize="20" FontWeight="Bold" />
+                    <TextBlock Text="Tất cả ảnh chụp và video MP4 được xử lý và lưu 100% cục bộ trên máy."
+                               Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,18" />
+
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,4"
+                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" Margin="0,0,0,14">
+                        <StackPanel>
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Thư mục lưu" Style="{StaticResource TitleTextStyle}" FontSize="12.5" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding CaptureSaveDir}" Margin="0,0,8,0" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                    <Button Style="{StaticResource PillActionButtonStyle}" Content="Chọn" Command="{Binding BrowseCaptureDirCommand}" Margin="0,0,6,0" />
+                                    <Button Style="{StaticResource PillActionButtonStyle}" Content="Mở" Command="{Binding OpenCaptureDirCommand}" />
+                                </StackPanel>
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Ẩn đảo khỏi ảnh chụp &amp; video quay" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Dùng WDA_EXCLUDEFROMCAPTURE. Tắt đi nếu bạn muốn quay/chụp thấy luôn thanh đảo." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding HideIslandFromCapture, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Tự lưu thêm file PNG khi chụp" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Mặc định chụp xong copy thẳng vào Clipboard không hỏi." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding AutoSaveScreenshotPng, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <TextBlock Text="Tốc độ khung hình (FPS)" Style="{StaticResource TitleTextStyle}" FontSize="12.5" VerticalAlignment="Center" />
+                                <controls:SegmentedControl HorizontalAlignment="Right" Width="170" Height="30"
+                                                           Options="{Binding FpsOptions}"
+                                                           SelectedValue="{Binding SelectedRecordingFps, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <TextBlock Text="Chất lượng video MP4" Style="{StaticResource TitleTextStyle}" FontSize="12.5" VerticalAlignment="Center" />
+                                <controls:SegmentedControl HorizontalAlignment="Right" Width="210" Height="30"
+                                                           Options="{Binding RecordingQualityOptions}"
+                                                           SelectedValue="{Binding SelectedRecordingQuality, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,4"
+                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" Margin="0,0,0,14">
+                        <StackPanel>
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Phím tắt chụp vùng" Style="{StaticResource TitleTextStyle}" FontSize="12.5" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding ScreenshotHotkey, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="Screenshot" />
+                                <TextBlock Grid.Column="2" Text="{Binding ScreenshotHotkeyStatus}" Foreground="{StaticResource DangerFgBrush}"
+                                           FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Phím tắt quay / dừng" Style="{StaticResource TitleTextStyle}" FontSize="12.5" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding RecordHotkey, UpdateSourceTrigger=PropertyChanged}"
+                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="Record" />
+                                <TextBlock Grid.Column="2" Text="{Binding RecordHotkeyStatus}" Foreground="{StaticResource DangerFgBrush}"
+                                           FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{StaticResource AccentPrimaryBrush}"
+                                BorderBrush="Transparent" Foreground="#FFFFFF" Padding="16,7"
+                                Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" />
+                        <TextBlock Text="Nhấn tổ hợp phím trực tiếp vào ô phím tắt rồi bấm Lưu &amp; Áp dụng."
+                                   Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- STAGE 3: SYSTEM FLYOUTS PAGE -->
+                <StackPanel>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.SystemFlyouts}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+
+                    <TextBlock Text="Tiện ích hệ thống" Style="{StaticResource TitleTextStyle}" FontSize="20" FontWeight="Bold" />
+                    <TextBlock Text="Hiển thị trạng thái âm lượng, độ sáng, quyền riêng tư micro và pin Bluetooth ngay trên đảo."
+                               Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,18" />
+
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,4"
+                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Thanh âm lượng (Volume Flyout)" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Trượt hiện pill % trong 1.5 giây khi thay đổi âm lượng hệ thống." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableVolumeFlyout, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Thanh độ sáng (Brightness Flyout)" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Tự động bỏ qua êm trên màn hình rời không hỗ trợ WMI." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableBrightnessFlyout, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Chấm cảnh báo Micro (Mic Privacy)" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Hiện chấm cam cạnh phải pill khi có app dùng mic. Bấm để tắt/bật nhanh mic." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableMicPrivacyIndicator, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{StaticResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Pin thiết bị Bluetooth" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
+                                    <TextBlock Text="Hiện chip pin gọn trong tab Now và nhắc nhẹ khi pin xuống dưới 20%." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableBluetoothBattery, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- 6. ABOUT PAGE -->

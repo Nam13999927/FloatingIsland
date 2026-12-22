@@ -290,6 +290,8 @@ public sealed partial class NotchViewModel : ObservableObject
             IsRecording: isRecording,
             HasCaptureResult: hasCaptureResult);
 
+        CaptureTab?.SetGameModeActive(IsGameModeActive);
+
         var next = _stateMachine.Evaluate(snapshot, now);
         if (next != VisualState)
             VisualState = next;

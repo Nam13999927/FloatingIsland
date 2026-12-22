@@ -1,23 +1,31 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using FloatingIsland.App.Services;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.App.Views;
 using FloatingIsland.Core.Agents;
+using FloatingIsland.Core.Capture;
 using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Media;
 using FloatingIsland.Core.Notes;
 using FloatingIsland.Core.Security;
+using FloatingIsland.Core.SystemFlyouts;
 using FloatingIsland.Core.Telegram;
+using FloatingIsland.Platform.Capture;
 using FloatingIsland.Platform.Media;
+using FloatingIsland.Platform.SystemFlyouts;
 using FloatingIsland.Platform.Windowing;
 
 namespace FloatingIsland.App;
 
 public partial class App : Application
 {
+    private const int HotkeyIdScreenshot = 1;
+    private const int HotkeyIdRecord = 2;
+
     private Mutex? _singleInstanceMutex;
     private SettingsStore? _settingsStore;
     private AppSettings? _settings;
@@ -38,6 +46,14 @@ public partial class App : Application
     private WasapiSpectrumService? _spectrumService;
     private SyncedLyricsService? _lyricsService;
     private NowTabViewModel? _nowTabVm;
+    private ScreenCaptureService? _screenshotService;
+    private ScreenRecorderLibService? _recorderService;
+    private CaptureTabViewModel? _captureTabVm;
+    private VolumeMonitorService? _volumeMonitor;
+    private BrightnessMonitorService? _brightnessMonitor;
+    private MicPrivacyService? _micPrivacyService;
+    private BluetoothBatteryService? _bluetoothBatteryService;
+    private GlobalHotkeyService? _globalHotkeyService;
     private WindowStateDetector? _windowStateDetector;
     private NotchWindow? _notchWindow;
     private SettingsWindow? _settingsWindow;
@@ -107,13 +123,24 @@ public partial class App : Application
         _lyricsService = new SyncedLyricsService(_settings);
         _windowStateDetector = new WindowStateDetector();
 
+        // Stage 3 services
+        CapturedImageHelper.CleanupTempCaptureFiles();
+        _screenshotService = new ScreenCaptureService();
+        _recorderService = new ScreenRecorderLibService();
+        _volumeMonitor = new VolumeMonitorService();
+        _brightnessMonitor = new BrightnessMonitorService();
+        _micPrivacyService = new MicPrivacyService();
+        _bluetoothBatteryService = new BluetoothBatteryService();
+        _globalHotkeyService = new GlobalHotkeyService();
+
         _nowTabVm = new NowTabViewModel(_settings, _mediaService, _spectrumService, _agentSessionStore, _lyricsService);
         var nowVm = _nowTabVm;
         var localSendVm = new LocalSendTabViewModel(peerRegistry, _discoveryService, _localSendClient, fileTrayStore);
         var clipboardVm = new ClipboardTabViewModel(_clipboardStore, localSendVm);
         _notesTabVm = new NotesTabViewModel(_notesStore, localSendVm, _clipboardStore);
         var popupVm = new IncomingPopupViewModel();
-        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm, popupVm);
+        _captureTabVm = new CaptureTabViewModel(_settings, _screenshotService, _recorderService, localSendVm, _clipboardStore, Dispatcher);
+        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm, popupVm, _captureTabVm);
 
         nowVm.AgentSessionCompleted += session =>
         {
@@ -135,6 +162,116 @@ public partial class App : Application
         };
 
         _notchWindow = new NotchWindow(_settings, notchVm, _clipboardStore);
+        _notchWindow.AttachGlobalHotkeyService(_globalHotkeyService);
+
+        string? lastScreenshotHotkeyErr = null;
+        string? lastRecordHotkeyErr = null;
+
+        void RegisterStage3Hotkeys()
+        {
+            lastScreenshotHotkeyErr = null;
+            lastRecordHotkeyErr = null;
+            if (!string.IsNullOrWhiteSpace(_settings.ScreenshotHotkey))
+                _globalHotkeyService.TryRegister(HotkeyIdScreenshot, _settings.ScreenshotHotkey, out lastScreenshotHotkeyErr);
+            else
+                _globalHotkeyService.Unregister(HotkeyIdScreenshot);
+
+            if (!string.IsNullOrWhiteSpace(_settings.RecordHotkey))
+                _globalHotkeyService.TryRegister(HotkeyIdRecord, _settings.RecordHotkey, out lastRecordHotkeyErr);
+            else
+                _globalHotkeyService.Unregister(HotkeyIdRecord);
+
+            _settingsVm?.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
+        }
+
+        void ApplyStage3FlyoutStates()
+        {
+            if (_settings.EnableVolumeFlyout) _volumeMonitor.Start();
+            else _volumeMonitor.Stop();
+
+            if (_settings.EnableBrightnessFlyout) _brightnessMonitor.Start();
+            else _brightnessMonitor.Stop();
+
+            if (_settings.EnableMicPrivacyIndicator)
+            {
+                _micPrivacyService.SetPollingActive(!notchVm.IsGameModeActive);
+                _micPrivacyService.Start();
+            }
+            else
+            {
+                _micPrivacyService.SetPollingActive(false);
+                _micPrivacyService.Stop();
+                notchVm.UpdateMicPrivacy(false, false, string.Empty);
+            }
+
+            if (_settings.EnableBluetoothBattery)
+            {
+                _bluetoothBatteryService.Start();
+            }
+            else
+            {
+                _bluetoothBatteryService.Stop();
+                nowVm.UpdateBluetoothDevices(Array.Empty<BluetoothBatteryDevice>());
+            }
+        }
+
+        _volumeMonitor.VolumeChanged += (pct, muted) =>
+        {
+            if (_settings.EnableVolumeFlyout)
+                Dispatcher.BeginInvoke(() => notchVm.ShowSystemFlyout(muted ? "VolumeMute" : "Volume", pct, muted));
+        };
+        _brightnessMonitor.BrightnessChanged += pct =>
+        {
+            if (_settings.EnableBrightnessFlyout)
+                Dispatcher.BeginInvoke(() => notchVm.ShowSystemFlyout("Sun", pct));
+        };
+        _micPrivacyService.StateChanged += () =>
+        {
+            Dispatcher.BeginInvoke(() =>
+                notchVm.UpdateMicPrivacy(_micPrivacyService.IsMicInUse, _micPrivacyService.IsMuted, _micPrivacyService.ActiveAppsSummary));
+        };
+        notchVm.ToggleMicMuteRequested += () => _micPrivacyService.ToggleDefaultMicMute();
+
+        _bluetoothBatteryService.DevicesChanged += () =>
+        {
+            if (_settings.EnableBluetoothBattery)
+                nowVm.UpdateBluetoothDevices(_bluetoothBatteryService.Devices);
+        };
+        _bluetoothBatteryService.AlertRaised += ev =>
+        {
+            if (!_settings.EnableBluetoothBattery)
+                return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (ev.Kind == BluetoothBatteryEventKind.LowBattery)
+                    notchVm.ShowTransientToast("Pin Bluetooth yếu", $"{ev.Device.Name} · {ev.Device.BatteryPercent}%", "Alert");
+                else
+                    notchVm.ShowTransientToast("Đã kết nối Bluetooth", $"{ev.Device.Name} · {ev.Device.BatteryPercent}%", "Check");
+            });
+        };
+
+        _globalHotkeyService.HotkeyPressed += id =>
+        {
+            Dispatcher.BeginInvoke(async () =>
+            {
+                if (id == HotkeyIdScreenshot)
+                {
+                    if (notchVm.IsGameModeActive) return;
+                    await _captureTabVm.CaptureRegionAsync();
+                }
+                else if (id == HotkeyIdRecord)
+                {
+                    if (_recorderService.State is RecordingState.Recording or RecordingState.Paused)
+                    {
+                        await _captureTabVm.StopRecordingAsync();
+                    }
+                    else if (!notchVm.IsGameModeActive)
+                    {
+                        await _captureTabVm.StartRecordingAsync();
+                    }
+                }
+            });
+        };
 
         void OpenSettings()
         {
@@ -156,17 +293,26 @@ public partial class App : Application
                 _telegramNotifier,
                 _secretStore);
 
+            settingsVm.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
             settingsVm.VisualSettingsChanged += () =>
             {
                 _trayIconService?.SetGameModeChecked(_settings.GameModeManualEnabled);
                 _notchWindow.RefreshSettings();
                 _windowStateDetector.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
+                _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !notchVm.IsGameModeActive);
+            };
+            settingsVm.Stage3SettingsChanged += () =>
+            {
+                _notchWindow.RefreshSettings();
+                ApplyStage3FlyoutStates();
             };
             settingsVm.SettingsApplied += () =>
             {
                 _trayIconService?.SetGameModeChecked(_settings.GameModeManualEnabled);
                 _notchWindow.RefreshSettings();
                 _windowStateDetector.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
+                RegisterStage3Hotkeys();
+                ApplyStage3FlyoutStates();
                 nowVm.UpdateLocalSendStatus(_localSendServer.Status, _settings.LocalSendPort, peerRegistry.GetPeers().Count);
                 localSendVm.UpdateServerBanner(_localSendServer.Status, _localSendServer.StatusMessage);
             };
@@ -224,6 +370,8 @@ public partial class App : Application
 
         _notchWindow.Show();
         _windowStateDetector.Start(_notchWindow.GetWindowHandle(), _settings.SelectedMonitorDeviceName);
+        RegisterStage3Hotkeys();
+        ApplyStage3FlyoutStates();
         _startupCompleted = true;
 
         if (!_settings.AntigravityHookUserOptedOut && File.Exists(hookExePath))
@@ -350,6 +498,14 @@ public partial class App : Application
 
         _trayIconService?.Dispose();
         _windowStateDetector?.Dispose();
+        _globalHotkeyService?.Dispose();
+        _volumeMonitor?.Dispose();
+        _brightnessMonitor?.Dispose();
+        _micPrivacyService?.Dispose();
+        _bluetoothBatteryService?.Dispose();
+        _captureTabVm?.Dispose();
+        _recorderService?.Dispose();
+        CapturedImageHelper.CleanupTempCaptureFiles();
         _codexWatcher?.Dispose();
         _telegramNotifier?.Dispose();
         _nowTabVm?.Dispose();

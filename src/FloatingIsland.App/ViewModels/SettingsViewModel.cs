@@ -20,6 +20,8 @@ public enum SettingsSection
     DynamicIsland,
     LocalSend,
     Clipboard,
+    Capture,
+    SystemFlyouts,
     AiAgents,
     Telegram,
     About
@@ -53,6 +55,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new SegmentOption("Dải mỏng", NotchDisplayMode.AutoSlim),
         new SegmentOption("Luôn hiện", NotchDisplayMode.AlwaysFullPill),
         new SegmentOption("Auto hide", NotchDisplayMode.MakeRoom)
+    };
+
+    public IReadOnlyList<SegmentOption> FpsOptions { get; } = new[]
+    {
+        new SegmentOption("30 fps", 30),
+        new SegmentOption("60 fps", 60)
+    };
+
+    public IReadOnlyList<SegmentOption> RecordingQualityOptions { get; } = new[]
+    {
+        new SegmentOption("Nhẹ", "Compact"),
+        new SegmentOption("Chuẩn", "Standard"),
+        new SegmentOption("Cao", "High")
     };
 
     [ObservableProperty] private SettingsSection _activeSection = SettingsSection.DynamicIsland;
@@ -109,6 +124,31 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasSavedTelegramToken;
     [ObservableProperty] private string _telegramTokenInput = string.Empty;
     [ObservableProperty] private string _telegramStatusText = string.Empty;
+
+    // Stage 3: Capture & Recording
+    [ObservableProperty] private string _captureSaveDir = string.Empty;
+    [ObservableProperty] private bool _autoSaveScreenshotPng;
+    [ObservableProperty] private bool _hideIslandFromCapture;
+    [ObservableProperty] private object _selectedRecordingFps = 30;
+    [ObservableProperty] private object _selectedRecordingQuality = "Standard";
+    [ObservableProperty] private string _screenshotHotkey = "Ctrl+Shift+S";
+    [ObservableProperty] private string _recordHotkey = "Ctrl+Shift+R";
+    [ObservableProperty] private string _screenshotHotkeyStatus = string.Empty;
+    [ObservableProperty] private string _recordHotkeyStatus = string.Empty;
+
+    // Stage 3: System Flyouts & Startup
+    [ObservableProperty] private bool _enableVolumeFlyout;
+    [ObservableProperty] private bool _enableBrightnessFlyout;
+    [ObservableProperty] private bool _enableMicPrivacyIndicator;
+    [ObservableProperty] private bool _enableBluetoothBattery;
+    [ObservableProperty] private bool _startWithWindows;
+
+    public event Action? Stage3SettingsChanged;
+    public void SetHotkeyStatuses(string? screenshotError, string? recordError)
+    {
+        ScreenshotHotkeyStatus = screenshotError ?? string.Empty;
+        RecordHotkeyStatus = recordError ?? string.Empty;
+    }
 
     public ObservableCollection<MonitorBounds> Monitors { get; } = new();
     public ObservableCollection<LocalSendPeer> Peers { get; } = new();
@@ -193,6 +233,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         TelegramNotifyOnDone = _settings.TelegramNotifyOnDone;
         TelegramDebounceSeconds = _settings.TelegramDebounceSeconds;
         HasSavedTelegramToken = !string.IsNullOrWhiteSpace(_settings.TelegramBotTokenProtected);
+
+        CaptureSaveDir = _settings.CaptureSaveDir;
+        AutoSaveScreenshotPng = _settings.AutoSaveScreenshotPng;
+        HideIslandFromCapture = _settings.HideIslandFromCapture;
+        SelectedRecordingFps = _settings.RecordingFps >= 60 ? 60 : 30;
+        SelectedRecordingQuality = _settings.RecordingQuality is "Compact" or "High" ? _settings.RecordingQuality : "Standard";
+        ScreenshotHotkey = _settings.ScreenshotHotkey;
+        RecordHotkey = _settings.RecordHotkey;
+
+        EnableVolumeFlyout = _settings.EnableVolumeFlyout;
+        EnableBrightnessFlyout = _settings.EnableBrightnessFlyout;
+        EnableMicPrivacyIndicator = _settings.EnableMicPrivacyIndicator;
+        EnableBluetoothBattery = _settings.EnableBluetoothBattery;
+        StartWithWindows = WindowsStartupService.IsEnabled();
+        _settings.StartWithWindows = StartWithWindows;
     }
 
     partial void OnSelectedIslandShapeChanged(object value)
@@ -223,6 +278,64 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnShowClockDateOnPillChanged(bool value) => ApplyVisualLive();
     partial void OnAnimationSpeedChanged(double value) => ApplyVisualLive();
     partial void OnSelectedMonitorDeviceNameChanged(string? value) => ApplyVisualLive();
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (_isLoading) return;
+        _settings.StartWithWindows = value;
+        WindowsStartupService.SetEnabled(value);
+        _settingsStore.Save(_settings);
+    }
+    partial void OnHideIslandFromCaptureChanged(bool value) => ApplyStage3Live();
+    partial void OnAutoSaveScreenshotPngChanged(bool value) => ApplyStage3Live();
+    partial void OnSelectedRecordingFpsChanged(object value) => ApplyStage3Live();
+    partial void OnSelectedRecordingQualityChanged(object value) => ApplyStage3Live();
+    partial void OnEnableVolumeFlyoutChanged(bool value) => ApplyStage3Live();
+    partial void OnEnableBrightnessFlyoutChanged(bool value) => ApplyStage3Live();
+    partial void OnEnableMicPrivacyIndicatorChanged(bool value) => ApplyStage3Live();
+    partial void OnEnableBluetoothBatteryChanged(bool value) => ApplyStage3Live();
+
+    private void ApplyStage3Live()
+    {
+        if (_isLoading) return;
+        _settings.HideIslandFromCapture = HideIslandFromCapture;
+        _settings.AutoSaveScreenshotPng = AutoSaveScreenshotPng;
+        _settings.RecordingFps = SelectedRecordingFps is int f && f >= 60 ? 60 : 30;
+        _settings.RecordingQuality = SelectedRecordingQuality is string q && q is "Compact" or "High" ? q : "Standard";
+        _settings.EnableVolumeFlyout = EnableVolumeFlyout;
+        _settings.EnableBrightnessFlyout = EnableBrightnessFlyout;
+        _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
+        _settings.EnableBluetoothBattery = EnableBluetoothBattery;
+        Stage3SettingsChanged?.Invoke();
+        _visualSaveTimer.Stop();
+        _visualSaveTimer.Start();
+    }
+
+    [RelayCommand]
+    private void BrowseCaptureDir()
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Chọn thư mục lưu ảnh chụp và video quay",
+            InitialDirectory = System.IO.Directory.Exists(CaptureSaveDir) ? CaptureSaveDir : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+        };
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            CaptureSaveDir = dialog.FolderName;
+            _settings.CaptureSaveDir = dialog.FolderName;
+            _settingsStore.Save(_settings);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenCaptureDir()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(CaptureSaveDir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CaptureSaveDir) { UseShellExecute = true });
+        }
+        catch { }
+    }
 
     private void ApplyVisualLive()
     {
@@ -465,6 +578,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.TelegramNotifyOnWorking = TelegramNotifyOnWorking;
         _settings.TelegramNotifyOnDone = TelegramNotifyOnDone;
         _settings.TelegramDebounceSeconds = Math.Clamp(TelegramDebounceSeconds, 0, 300);
+
+        _settings.CaptureSaveDir = string.IsNullOrWhiteSpace(CaptureSaveDir) ? _settings.CaptureSaveDir : CaptureSaveDir.Trim();
+        _settings.AutoSaveScreenshotPng = AutoSaveScreenshotPng;
+        _settings.HideIslandFromCapture = HideIslandFromCapture;
+        _settings.RecordingFps = SelectedRecordingFps is int fpsVal && fpsVal >= 60 ? 60 : 30;
+        _settings.RecordingQuality = SelectedRecordingQuality is string qVal && qVal is "Compact" or "High" ? qVal : "Standard";
+        _settings.ScreenshotHotkey = ScreenshotHotkey?.Trim() ?? string.Empty;
+        _settings.RecordHotkey = RecordHotkey?.Trim() ?? string.Empty;
+        _settings.EnableVolumeFlyout = EnableVolumeFlyout;
+        _settings.EnableBrightnessFlyout = EnableBrightnessFlyout;
+        _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
+        _settings.EnableBluetoothBattery = EnableBluetoothBattery;
+        _settings.StartWithWindows = StartWithWindows;
+        WindowsStartupService.SetEnabled(StartWithWindows);
 
         if (!string.IsNullOrWhiteSpace(TelegramTokenInput) && _secretStore is not null)
         {
