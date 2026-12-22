@@ -151,6 +151,7 @@ public static class UiSnapshotHarness
             var applyStateMethod = typeof(NotchWindow).GetMethod("ApplyVisualState", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var updateTabMethod = typeof(NotchWindow).GetMethod("UpdateActiveTabContent", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var revealMethod = typeof(NotchWindow).GetMethod("RevealContentHost", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var navRevealMethod = typeof(Controls.ExpandingNavTabButton).GetMethod("UpdateRevealState", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var rootGrid = (FrameworkElement)notchWindow.FindName("RootGrid");
 
             // Stop live timers so deterministic sample states stay pinned
@@ -183,6 +184,11 @@ public static class UiSnapshotHarness
                 applyStateMethod.Invoke(notchWindow, new object[] { state, true, true });
                 FlushDispatcher();
                 ForceAllHostsOpaque();
+                foreach (var btnName in new[] { "BtnNow", "BtnClipboard", "BtnFileTray", "BtnNotes" })
+                {
+                    if (notchWindow.FindName(btnName) is Controls.ExpandingNavTabButton navBtn)
+                        navRevealMethod.Invoke(navBtn, new object[] { true });
+                }
                 FlushDispatcher();
                 SaveVisualPng(rootGrid, Path.Combine(outputDir, fileName), NotchWindow.FixedCanvasWidth, NotchWindow.FixedCanvasHeight, Color.FromRgb(0x18, 0x1A, 0x22));
             }
@@ -316,6 +322,11 @@ public static class UiSnapshotHarness
                 if (notchWindow.FindName("ExpandedView") is FrameworkElement expanded)
                     revealMethod.Invoke(notchWindow, new object[] { expanded, true, false });
                 ForceAllHostsOpaque();
+                foreach (var btnName in new[] { "BtnNow", "BtnClipboard", "BtnFileTray", "BtnNotes" })
+                {
+                    if (notchWindow.FindName(btnName) is Controls.ExpandingNavTabButton navBtn)
+                        navRevealMethod.Invoke(navBtn, new object[] { true });
+                }
                 FlushDispatcher();
                 SaveVisualPng(rootGrid, Path.Combine(outputDir, fileName), NotchWindow.FixedCanvasWidth, NotchWindow.FixedCanvasHeight, Color.FromRgb(0x18, 0x1A, 0x22));
             }

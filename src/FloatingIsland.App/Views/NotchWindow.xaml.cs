@@ -1075,7 +1075,7 @@ public partial class NotchWindow : Window
             NotchTabKind.Clipboard => (620.0, 320.0),
             NotchTabKind.FileTray => (620.0, 308.0),
             NotchTabKind.Notes => (620.0, 320.0),
-            NotchTabKind.LocalSend => (620.0, 336.0),
+            NotchTabKind.LocalSend => (620.0, 380.0),
             NotchTabKind.Capture => CaptureModeHelper.ResolveExpandedHeight(_viewModel.CaptureTab?.ActiveCaptureMode ?? CaptureModeHelper.DefaultMode) is double capH
                 ? (620.0, capH)
                 : (620.0, 296.0),

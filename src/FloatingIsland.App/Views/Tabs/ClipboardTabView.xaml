@@ -3,8 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid Margin="0,12,0,0">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="132" />
-            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="136" />
+            <ColumnDefinition Width="12" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -17,12 +17,14 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="4,2,2,8">
-                    <TextBlock Text="Thư mục" Style="{StaticResource CaptionTextStyle}"
+                <Grid Grid.Row="0" Margin="4,0,0,8">
+                    <TextBlock Text="Thư mục" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
                                Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <Button HorizontalAlignment="Right" Style="{StaticResource NavIconButtonStyle}" Width="20" Height="20"
+                    <!-- Compact 24x24 header action exception (Spec 4.6) -->
+                    <Button HorizontalAlignment="Right" Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24"
                             Command="{Binding ToggleAddFolderCommand}" ToolTip="Tạo thư mục mới">
-                        <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}" Width="10" Height="10" />
+                        <!-- 12px icon exception inside 24px header button -->
+                        <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
                     </Button>
                 </Grid>
 
@@ -32,10 +34,10 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Command="{Binding DataContext.SelectFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" Margin="0,0,0,2" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                            CommandParameter="{Binding}" Margin="0,0,0,4" Cursor="Hand" FocusVisualStyle="{x:Null}">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Pill" Background="Transparent" CornerRadius="8" Padding="8,6">
+                                                <Border x:Name="Pill" Background="Transparent" CornerRadius="12" Padding="8,8">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <TextBlock x:Name="Lbl" Text="{Binding Label}" Style="{StaticResource CaptionTextStyle}"
                                                                    Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
@@ -68,7 +70,7 @@
                         </ItemsControl>
 
                         <!-- Inline Add Folder Input -->
-                        <StackPanel Margin="0,6,0,0">
+                        <StackPanel Margin="0,8,0,0">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -80,12 +82,12 @@
                                 </Style>
                             </StackPanel.Style>
                             <TextBox Text="{Binding NewFolderName, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource DarkTextBoxStyle}" Padding="7,5" FontSize="11"
+                                     Style="{StaticResource DarkTextBoxStyle}" Padding="8,4" FontSize="11"
                                      KeyDown="NewFolderBox_KeyDown" ToolTip="Tên thư mục mới (Enter để tạo)" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0">
-                                <Button Style="{StaticResource SubtleActionPillStyle}" Padding="6,2" FontSize="10"
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                                <Button Style="{StaticResource SubtleActionPillStyle}" Padding="8,4" FontSize="11"
                                         Content="Hủy" Command="{Binding ToggleAddFolderCommand}" />
-                                <Button Style="{StaticResource PillActionButtonStyle}" Padding="8,2" FontSize="10" Margin="4,0,0,0"
+                                <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="24" Padding="8,4" FontSize="11" Margin="4,0,0,0"
                                         Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
                                         Content="Tạo" Command="{Binding ConfirmAddFolderCommand}" />
                             </StackPanel>
@@ -93,8 +95,8 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <TextBlock Grid.Row="2" Text="Lưu cục bộ trên máy" Style="{StaticResource CaptionTextStyle}"
-                           FontSize="9.5" Margin="4,6,0,2" />
+                <TextBlock Grid.Row="2" Text="Lưu cục bộ" Style="{StaticResource CaptionTextStyle}"
+                           Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="4,8,0,0" />
             </Grid>
         </Border>
 
@@ -114,36 +116,36 @@
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" Background="{StaticResource InputBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="8,4">
+                        BorderThickness="1" CornerRadius="12" Padding="12,0" Height="32">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Path Grid.Column="0" Data="{StaticResource IconSearch}" Style="{StaticResource LucideIconPathStyle}"
-                              Width="11" Height="11" Stroke="{StaticResource TextMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                              Width="16" Height="16" Stroke="{StaticResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBox Grid.Column="1" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                  Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"
-                                 BorderThickness="0" FontSize="11.5" VerticalAlignment="Center"
+                                 BorderThickness="0" FontSize="12" VerticalAlignment="Center"
                                  CaretBrush="{StaticResource TextPrimaryBrush}"
                                  ToolTip="Tìm trong lịch sử Clipboard..." />
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
-                    <Button Command="{Binding TogglePauseCommand}" Width="26" Height="26" Margin="0,0,2,0"
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Button Command="{Binding TogglePauseCommand}" Width="32" Height="32" Margin="0,0,4,0"
                             ToolTip="Tạm dừng / Tiếp tục ghi Clipboard">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NavIconButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsPaused}" Value="True">
-                                        <Setter Property="Background" Value="#3A2B12" />
+                                        <Setter Property="Background" Value="#33F59E0B" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
                         <Grid>
-                            <Path Data="{StaticResource IconPause}" Width="10" Height="10">
+                            <Path Data="{StaticResource IconPause}" Width="16" Height="16">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Visible" />
@@ -155,7 +157,7 @@
                                     </Style>
                                 </Path.Style>
                             </Path>
-                            <Path Data="{StaticResource IconPlay}" Width="10" Height="10" Stroke="{StaticResource AccentAmberBrush}">
+                            <Path Data="{StaticResource IconPlay}" Width="16" Height="16" Stroke="{StaticResource AccentAmberBrush}">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -180,8 +182,8 @@
                 <ItemsControl ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="RowCard" Background="{StaticResource CardBgBrush}" CornerRadius="10"
-                                    Padding="8,7" Margin="0,0,0,5" Cursor="Hand"
+                            <Border x:Name="RowCard" Background="{StaticResource CardBgBrush}" CornerRadius="12"
+                                    Padding="8" Margin="0,0,0,8" Cursor="Hand"
                                     PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
                                     MouseMove="Item_MouseMove"
                                     MouseLeftButtonUp="Item_MouseLeftButtonUp"
@@ -202,9 +204,9 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <!-- Type icon or 44x32 Thumbnail -->
-                                    <Grid Grid.Column="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <Border Width="32" Height="30" CornerRadius="7" Background="{StaticResource CardHoverBgBrush}">
+                                    <!-- Type icon or 48x32 Thumbnail -->
+                                    <Grid Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Border Width="32" Height="32" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -216,11 +218,11 @@
                                                 </Style>
                                             </Border.Style>
                                             <Path Data="{StaticResource IconFileText}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="13" Height="13" Stroke="{StaticResource TextSecondaryBrush}"
+                                                  Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
 
-                                        <Border Width="32" Height="30" CornerRadius="7" Background="#1E283A">
+                                        <Border Width="32" Height="32" CornerRadius="12" Background="{StaticResource WorkingBgBrush}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -232,11 +234,11 @@
                                                 </Style>
                                             </Border.Style>
                                             <Path Data="{StaticResource IconFolder}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="13" Height="13" Stroke="{StaticResource AccentPrimaryBrush}"
+                                                  Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
 
-                                        <Border Width="44" Height="32" CornerRadius="6" Background="{StaticResource CardHoverBgBrush}" ClipToBounds="True">
+                                        <Border Width="48" Height="32" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}" ClipToBounds="True">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -252,15 +254,16 @@
                                     </Grid>
 
                                     <!-- Text & meta -->
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,6,0">
-                                        <TextBlock Text="{Binding PreviewText}" Style="{StaticResource SubtitleTextStyle}"
-                                                   Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
-                                                   TextTrimming="CharacterEllipsis" MaxHeight="18" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock Text="{Binding RelativeTimeText}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
-                                            <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="10" />
-                                            <TextBlock Text="{Binding SourceAppLabel}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
-                                            <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="4" Padding="4,0" Margin="6,0,0,0">
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding PreviewText}" Style="{StaticResource BaseTextStyle}"
+                                                   FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding RelativeTimeText}" Style="{StaticResource CaptionTextStyle}"
+                                                       FontSize="11" Typography.NumeralAlignment="Tabular" />
+                                            <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                            <TextBlock Text="{Binding SourceAppLabel}" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                            <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="12" Padding="8,0" Margin="8,0,0,0">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -272,17 +275,18 @@
                                                     </Style>
                                                 </Border.Style>
                                                 <TextBlock Text="{Binding FolderName}" Style="{StaticResource CaptionTextStyle}"
-                                                           FontSize="9.5" Foreground="{StaticResource WorkingFgBrush}" />
+                                                           FontSize="11" Foreground="{StaticResource WorkingFgBrush}" />
                                             </Border>
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <!-- Hover-revealed Actions -->
+                                    <!-- Compact 24x24 hover-revealed row micro-controls (Spec 4.6 exception) -->
                                     <StackPanel x:Name="RowActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.0" IsHitTestVisible="False">
-                                        <Button Width="22" Height="22" Style="{StaticResource NavIconButtonStyle}" ToolTip="Ghim / Bỏ ghim"
+                                        <Button Width="24" Height="24" Style="{StaticResource NavIconButtonStyle}" ToolTip="Ghim / Bỏ ghim"
                                                 Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}">
-                                            <Path Data="{StaticResource IconPin}" Width="10" Height="10">
+                                            <!-- 12px icon exception inside 24px row micro-button -->
+                                            <Path Data="{StaticResource IconPin}" Width="12" Height="12">
                                                 <Path.Style>
                                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                                         <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
@@ -296,17 +300,17 @@
                                             </Path>
                                         </Button>
 
-                                        <Button Width="22" Height="22" Style="{StaticResource NavIconButtonStyle}" Margin="2,0,0,0"
+                                        <Button Width="24" Height="24" Style="{StaticResource NavIconButtonStyle}" Margin="4,0,0,0"
                                                 ToolTip="Gửi nhanh qua LocalSend" Click="SendLocalSendButton_Click" Tag="{Binding}">
                                             <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="10" Height="10" Stroke="{StaticResource AccentPrimaryBrush}" />
+                                                  Width="12" Height="12" Stroke="{StaticResource AccentPrimaryBrush}" />
                                         </Button>
 
-                                        <Button Width="22" Height="22" Style="{StaticResource NavIconButtonStyle}" Margin="2,0,0,0" ToolTip="Xóa mục"
+                                        <Button Width="24" Height="24" Style="{StaticResource NavIconButtonStyle}" Margin="4,0,0,0" ToolTip="Xóa mục"
                                                 Command="{Binding DataContext.DeleteItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}">
                                             <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="9" Height="9" Stroke="{StaticResource TextMutedBrush}" />
+                                                  Width="12" Height="12" Stroke="{StaticResource TextMutedBrush}" />
                                         </Button>
                                     </StackPanel>
                                 </Grid>
@@ -341,12 +345,12 @@
                 </StackPanel.Style>
                 <Path Data="{StaticResource IconClipboard}" Style="{StaticResource LucideIconPathStyle}"
                       Width="20" Height="20" Stroke="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
-                <TextBlock Text="Chưa có mục Clipboard nào" Style="{StaticResource SubtitleTextStyle}" Margin="0,6,0,2" HorizontalAlignment="Center" />
-                <TextBlock Text="Copy văn bản, ảnh hoặc tệp để lưu cục bộ" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
+                <TextBlock Text="Chưa có mục Clipboard nào" Style="{StaticResource BaseTextStyle}" FontSize="12" Margin="0,8,0,4" HorizontalAlignment="Center" />
+                <TextBlock Text="Copy văn bản, ảnh hoặc tệp để lưu cục bộ" Style="{StaticResource CaptionTextStyle}" FontSize="11" HorizontalAlignment="Center" />
             </StackPanel>
 
             <!-- Transient feedback -->
-            <TextBlock Grid.Row="2" Text="{Binding StatusBannerText}" Foreground="{StaticResource DoneFgBrush}" Margin="2,4,0,0">
+            <TextBlock Grid.Row="2" Text="{Binding StatusBannerText}" Foreground="{StaticResource DoneFgBrush}" Margin="0,4,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
                         <Setter Property="Visibility" Value="Visible" />

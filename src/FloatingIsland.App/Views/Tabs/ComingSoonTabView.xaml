@@ -3,13 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Border Margin="0,12,0,0" Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="20">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-            <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}" HorizontalAlignment="Center">
+            <Border Width="40" Height="40" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}" HorizontalAlignment="Center">
                 <Path Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
-                      Width="18" Height="18" Stroke="{StaticResource AccentPrimaryBrush}"
+                      Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <TextBlock x:Name="TitleBlock" Style="{StaticResource TitleTextStyle}" Margin="0,12,0,4" HorizontalAlignment="Center" />
-            <TextBlock x:Name="DescBlock" Style="{StaticResource SubtitleTextStyle}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
+            <TextBlock x:Name="TitleBlock" Style="{StaticResource TitleTextStyle}" FontSize="15" Margin="0,12,0,4" HorizontalAlignment="Center" />
+            <TextBlock x:Name="DescBlock" Style="{StaticResource CaptionTextStyle}" FontSize="11" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
         </StackPanel>
     </Border>
 </UserControl>
