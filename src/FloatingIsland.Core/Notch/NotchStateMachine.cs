@@ -11,7 +11,7 @@ public sealed class NotchStateMachine
 
     public NotchStateMachine(TimeSpan? collapseDelay = null)
     {
-        _collapseDelay = collapseDelay ?? TimeSpan.FromMilliseconds(350);
+        _collapseDelay = collapseDelay ?? TimeSpan.FromMilliseconds(300);
     }
 
     public NotchVisualState Evaluate(NotchEnvironmentSnapshot snapshot, DateTimeOffset now)
@@ -23,8 +23,13 @@ public sealed class NotchStateMachine
             return CurrentState;
         }
 
-        var restingState = snapshot.DisplayMode == NotchDisplayMode.AutoSlim && snapshot.HasMaximizedWindow
-            ? NotchVisualState.UltraThinStrip
+        var restingState = snapshot.HasMaximizedWindow
+            ? snapshot.DisplayMode switch
+            {
+                NotchDisplayMode.MakeRoom => NotchVisualState.AutoHidden,
+                NotchDisplayMode.AutoSlim => NotchVisualState.UltraThinStrip,
+                _ => NotchVisualState.FullPill
+            }
             : NotchVisualState.FullPill;
 
         if (snapshot.IsWindowMovingOrResizing)
@@ -52,6 +57,12 @@ public sealed class NotchStateMachine
             (now - _lastExpandedActivityAt) < _collapseDelay)
         {
             return NotchVisualState.Expanded;
+        }
+
+        if (snapshot.HasTransientToast)
+        {
+            CurrentState = NotchVisualState.FullPill;
+            return CurrentState;
         }
 
         CurrentState = restingState;

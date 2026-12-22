@@ -20,7 +20,12 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(_settingsPath);
         var settings = store.Load();
 
-        Assert.Equal(NotchDisplayMode.AutoSlim, settings.DisplayMode);
+        Assert.Equal(NotchDisplayMode.MakeRoom, settings.DisplayMode);
+        Assert.Equal(IslandShape.Notch, settings.IslandShape);
+        Assert.Equal(1.0, settings.IslandScale);
+        Assert.True(settings.ShowCopyToastOnIsland);
+        Assert.True(settings.LyricsSyncEnabled);
+        Assert.True(settings.AdaptiveSpectrumColors);
         Assert.True(settings.HideOnExclusiveFullscreen);
         Assert.Equal(53317, settings.LocalSendPort);
         Assert.True(settings.LocalSendEnabled);
@@ -75,8 +80,25 @@ public sealed class SettingsStoreTests : IDisposable
 
         var settings = store.Load();
 
-        Assert.Equal(NotchDisplayMode.AutoSlim, settings.DisplayMode);
+        Assert.Equal(NotchDisplayMode.MakeRoom, settings.DisplayMode);
         Assert.Equal(53317, settings.LocalSendPort);
+    }
+
+    [Fact]
+    public void Load_LegacyJsonWithoutUiOverhaulFields_PreservesDisplayModeAndAppliesNewDefaults()
+    {
+        File.WriteAllText(_settingsPath, """{"displayMode":"AutoSlim","localSendPort":53318}""");
+        var store = new SettingsStore(_settingsPath);
+
+        var settings = store.Load();
+
+        Assert.Equal(NotchDisplayMode.AutoSlim, settings.DisplayMode);
+        Assert.Equal(53318, settings.LocalSendPort);
+        Assert.Equal(IslandShape.Notch, settings.IslandShape);
+        Assert.Equal(1.0, settings.IslandScale);
+        Assert.True(settings.ShowCopyToastOnIsland);
+        Assert.True(settings.LyricsSyncEnabled);
+        Assert.True(settings.AdaptiveSpectrumColors);
     }
 
     public void Dispose()

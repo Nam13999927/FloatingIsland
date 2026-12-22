@@ -5,6 +5,7 @@ namespace FloatingIsland.Core.Notch;
 public enum NotchVisualState
 {
     Hidden,
+    AutoHidden,
     UltraThinStrip,
     FullPill,
     Expanded,
@@ -21,4 +22,5 @@ public sealed record NotchEnvironmentSnapshot(
     bool IsPinnedOpen,
     bool IsDragOverDropZone,
     bool IsMediaPlaying,
-    bool HasActiveTransfer);
+    bool HasActiveTransfer,
+    bool HasTransientToast = false);

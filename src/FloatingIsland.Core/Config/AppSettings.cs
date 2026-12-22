@@ -3,12 +3,24 @@ namespace FloatingIsland.Core.Config;
 public enum NotchDisplayMode
 {
     AutoSlim,
-    AlwaysFullPill
+    AlwaysFullPill,
+    MakeRoom
+}
+
+public enum IslandShape
+{
+    Notch,
+    Pill
 }
 
 public sealed class AppSettings
 {
-    public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.AutoSlim;
+    public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.MakeRoom;
+    public IslandShape IslandShape { get; set; } = IslandShape.Notch;
+    public double IslandScale { get; set; } = 1.0;
+    public bool ShowCopyToastOnIsland { get; set; } = true;
+    public bool LyricsSyncEnabled { get; set; } = true;
+    public bool AdaptiveSpectrumColors { get; set; } = true;
     public bool HideOnExclusiveFullscreen { get; set; } = true;
     public bool Use24HourClock { get; set; } = true;
     public bool ShowClockSeconds { get; set; } = false;
@@ -26,4 +38,23 @@ public sealed class AppSettings
 
     public bool AutoAcceptTrustedFingerprints { get; set; } = false;
     public List<string> TrustedFingerprints { get; set; } = new();
+
+    // Stage 2: Clipboard
+    public bool ClipboardPersistToDisk { get; set; } = false;
+    public int ClipboardMaxItems { get; set; } = 100;
+    public int ClipboardMaxDiskSizeMb { get; set; } = 50;
+    public bool ClipboardCapturePaused { get; set; } = false;
+
+    // Stage 2: AI Agents
+    public bool AntigravityHookEnabled { get; set; } = false;
+    public bool CodexHookEnabled { get; set; } = false;
+    public bool CodexSessionWatcherEnabled { get; set; } = true;
+
+    // Stage 2: Telegram Bot (1-way)
+    public bool TelegramEnabled { get; set; } = false;
+    public string? TelegramBotTokenProtected { get; set; }
+    public string TelegramChatId { get; set; } = string.Empty;
+    public bool TelegramNotifyOnWorking { get; set; } = false;
+    public bool TelegramNotifyOnDone { get; set; } = true;
+    public int TelegramDebounceSeconds { get; set; } = 5;
 }

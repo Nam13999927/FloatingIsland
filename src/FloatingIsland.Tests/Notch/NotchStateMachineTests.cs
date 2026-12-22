@@ -114,4 +114,31 @@ public sealed class NotchStateMachineTests
 
         Assert.Equal(NotchVisualState.DropToSend, state);
     }
+
+    [Fact]
+    public void Evaluate_MakeRoom_AutoHidesOnMaximizedAndPeeksOnTransientToast()
+    {
+        var sm = new NotchStateMachine();
+        var t0 = DateTimeOffset.UtcNow;
+
+        Assert.Equal(
+            NotchVisualState.FullPill,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: false), t0));
+
+        Assert.Equal(
+            NotchVisualState.AutoHidden,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true), t0));
+
+        Assert.Equal(
+            NotchVisualState.FullPill,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { HasTransientToast = true }, t0));
+
+        Assert.Equal(
+            NotchVisualState.AutoHidden,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { HasTransientToast = false }, t0));
+
+        Assert.Equal(
+            NotchVisualState.AutoHidden,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true, isWindowMovingOrResizing: true) with { HasTransientToast = true }, t0));
+    }
 }
