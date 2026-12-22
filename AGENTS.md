@@ -7,7 +7,7 @@
   ```
 - What the script guarantees (and manual checklist if running steps separately):
   1. Publishes self-contained `win-x64` into `publish\FloatingIsland-v<version>-win-x64\`.
-  2. Copies `FloatingIsland.Hook.dll` alongside `FloatingIsland.Hook.exe` (because `ReferenceOutputAssembly="false"` omits it during `dotnet publish`).
-  3. Strips `*.pdb` and `ScreenRecorderLib.xml`, creates the portable `.zip`, and compiles `installer\FloatingIsland.iss` with Inno Setup 6 (`ISCC.exe`) into `publish\FloatingIsland-v<version>-Setup.exe`.
+  2. Copies `FloatingIsland.Hook.dll` alongside `FloatingIsland.Hook.exe` AND compiles/copies `FloatingIsland.Updater.exe` (`net48` WinExe supervisor helper).
+  3. Strips `*.pdb` and `ScreenRecorderLib.xml`, creates the portable `.zip`, compiles `installer\FloatingIsland.iss` with Inno Setup 6 (`ISCC.exe`) into `publish\FloatingIsland-v<version>-Setup.exe`, and generates mandatory `publish\SHA256SUMS.txt` for both `Setup.exe` and `.zip`.
   4. Never kills a running `FloatingIsland.exe` process without asking; publishing into `publish\...` avoids locks in `bin\Release\`.
-  5. Report clickable `file:///` links to `FloatingIsland-v<version>-Setup.exe` and `FloatingIsland.exe` at the end of the reply.
+  5. Report clickable `file:///` links to `FloatingIsland-v<version>-Setup.exe`, `FloatingIsland.exe`, and `SHA256SUMS.txt` at the end of the reply.

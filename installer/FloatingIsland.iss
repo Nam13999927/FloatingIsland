@@ -2,7 +2,7 @@
 ; Build via: ISCC.exe /DMyAppVersion=1.0.2 /DPublishDir=..\publish\FloatingIsland-v1.0.2-win-x64 installer\FloatingIsland.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.2"
+  #define MyAppVersion "2.0.0"
 #endif
 
 #ifndef PublishDir

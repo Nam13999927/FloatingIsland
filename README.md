@@ -10,11 +10,18 @@ A Windows 10/11 Dynamic Island overlay built with **WPF** and **.NET 8** featuri
 
 ## Download (Windows 10/11)
 
-1. Tải file **`FloatingIsland-v1.0.1-win-x64.zip`** từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
-2. Giải nén vào thư mục bất kỳ.
-3. Chạy **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
+1. Tải **`FloatingIsland-v2.0.0-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.0.0-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
+2. Chạy bộ cài hoặc giải nén rồi mở **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
+3. Từ bản **v2.0.0** trở đi, FloatingIsland hỗ trợ **tự kiểm tra và cập nhật ngay trong app** (kèm kiểm tra bắt buộc `SHA256SUMS.txt` và helper giám sát `FloatingIsland.Updater.exe`).
 
 > Nếu Windows SmartScreen hiện cảnh báo cho ứng dụng chưa ký số ở lần chạy đầu, bấm **More info** → **Run anyway**.
+
+### Release Checklist (Maintainers)
+
+Mỗi lần phát hành lên GitHub Release **bắt buộc** chạy `scripts/build-release.ps1 -Version <X.Y.Z>` và đính kèm đủ **3 tệp**:
+- `FloatingIsland-vX.Y.Z-Setup.exe`
+- `FloatingIsland-vX.Y.Z-win-x64.zip`
+- `SHA256SUMS.txt` (chứa mã SHA-256 của cả hai tệp trên — updater trong app sẽ từ chối cài nếu thiếu hoặc sai checksum).
 
 ## Features
 
