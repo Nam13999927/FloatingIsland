@@ -16,3 +16,6 @@ publish/
 *.pfx
 *.dpapi
 *.tmp
+
+# Local code graph artifacts
+graphify-out/
