@@ -40,7 +40,6 @@ public partial class App : Application
     private NowTabViewModel? _nowTabVm;
     private WindowStateDetector? _windowStateDetector;
     private NotchWindow? _notchWindow;
-    private IncomingPopupWindow? _incomingPopupWindow;
     private SettingsWindow? _settingsWindow;
     private SettingsViewModel? _settingsVm;
     private TrayIconService? _trayIconService;
@@ -113,13 +112,13 @@ public partial class App : Application
         var localSendVm = new LocalSendTabViewModel(peerRegistry, _discoveryService, _localSendClient, fileTrayStore);
         var clipboardVm = new ClipboardTabViewModel(_clipboardStore, localSendVm);
         _notesTabVm = new NotesTabViewModel(_notesStore, localSendVm, _clipboardStore);
-        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm);
         var popupVm = new IncomingPopupViewModel();
+        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm, popupVm);
 
         nowVm.AgentSessionCompleted += session =>
         {
             var label = string.IsNullOrWhiteSpace(session.DisplayTitle) ? session.WorkspaceName : session.DisplayTitle!;
-            notchVm.ShowTransientToast("AI đã xong", label, "Check", TimeSpan.FromSeconds(2), isInterruptive: true);
+            notchVm.ShowTransientToast("AI đã xong", label, "Check", TimeSpan.FromMilliseconds(2500), isInterruptive: true);
         };
         localSendVm.TransferCompletedToast += (title, subtitle) =>
         {
@@ -136,13 +135,6 @@ public partial class App : Application
         };
 
         _notchWindow = new NotchWindow(_settings, notchVm, _clipboardStore);
-        _incomingPopupWindow = new IncomingPopupWindow(popupVm);
-
-        _notchWindow.LayoutPositionUpdated += (centerXPx, bottomPx, dpiScale) =>
-        {
-            if (_incomingPopupWindow.Visibility == Visibility.Visible)
-                _incomingPopupWindow.PositionBelowNotchPixels(centerXPx, bottomPx, dpiScale);
-        };
 
         void OpenSettings()
         {
@@ -199,8 +191,7 @@ public partial class App : Application
                     return Task.FromResult(false);
 
                 var task = popupVm.PromptAsync(req);
-                var (centerXPx, bottomPx, dpiScale) = _notchWindow.GetNotchAnchorPixels();
-                _incomingPopupWindow.ShowPopup(centerXPx, bottomPx, dpiScale);
+                _notchWindow.OnIncomingTransferStarted();
                 return task;
             }).Task.Unwrap();
         };

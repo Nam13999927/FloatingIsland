@@ -38,13 +38,16 @@ public sealed partial class NotchViewModel : ObservableObject
     [ObservableProperty] private string _toastTitle = string.Empty;
     [ObservableProperty] private string _toastSubtitle = string.Empty;
     [ObservableProperty] private string _toastIconKind = "Copy";
+    [ObservableProperty] private bool _showClockDateOnPill;
 
     public NowTabViewModel NowTab { get; }
     public LocalSendTabViewModel LocalSendTab { get; }
     public ClipboardTabViewModel? ClipboardTab { get; }
     public NotesTabViewModel? NotesTab { get; }
+    public IncomingPopupViewModel IncomingApproval { get; }
     public event Action? OpenSettingsRequested;
     public event Action? ToastStateChanged;
+    public event Action? IncomingStateChanged;
 
     public bool IsGameModeActive =>
         _settings.GameModeManualEnabled || (IsExclusiveFullscreen && _settings.HideOnExclusiveFullscreen);
@@ -54,13 +57,29 @@ public sealed partial class NotchViewModel : ObservableObject
         NowTabViewModel nowTab,
         LocalSendTabViewModel localSendTab,
         ClipboardTabViewModel? clipboardTab = null,
-        NotesTabViewModel? notesTab = null)
+        NotesTabViewModel? notesTab = null,
+        IncomingPopupViewModel? incomingApproval = null)
     {
         _settings = settings;
         NowTab = nowTab;
         LocalSendTab = localSendTab;
         ClipboardTab = clipboardTab;
         NotesTab = notesTab;
+        IncomingApproval = incomingApproval ?? new IncomingPopupViewModel();
+        _showClockDateOnPill = _settings.ShowClockDateOnPill;
+
+        IncomingApproval.StateChanged += () =>
+        {
+            EvaluateState();
+            IncomingStateChanged?.Invoke();
+        };
+        IncomingApproval.TextCopiedToastRequested += (title, sub) =>
+            ShowTransientToast(title, sub, "Check", TimeSpan.FromMilliseconds(2500));
+    }
+
+    public void SyncVisualSettings()
+    {
+        ShowClockDateOnPill = _settings.ShowClockDateOnPill;
     }
 
     public void ShowTransientToast(
@@ -77,7 +96,7 @@ public sealed partial class NotchViewModel : ObservableObject
         ToastSubtitle = subtitle;
         ToastIconKind = iconKind;
         IsInterruptiveToast = isInterruptive;
-        _toastExpiresAtUtc = DateTimeOffset.UtcNow + (duration ?? TimeSpan.FromMilliseconds(1800));
+        _toastExpiresAtUtc = DateTimeOffset.UtcNow + (duration ?? TimeSpan.FromMilliseconds(2500));
         HasActiveToast = true;
         EvaluateState();
         ToastStateChanged?.Invoke();
@@ -122,7 +141,8 @@ public sealed partial class NotchViewModel : ObservableObject
             HasActiveTransfer: LocalSendTab.IsSending,
             HasTransientToast: HasActiveToast,
             HasInterruptiveToast: HasActiveToast && IsInterruptiveToast,
-            IsGameModeManual: _settings.GameModeManualEnabled);
+            IsGameModeManual: _settings.GameModeManualEnabled,
+            HasIncomingApproval: IncomingApproval.IsVisible);
 
         var next = _stateMachine.Evaluate(snapshot, now);
         if (next != VisualState)

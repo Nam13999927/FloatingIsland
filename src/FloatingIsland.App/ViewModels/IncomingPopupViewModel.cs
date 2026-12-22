@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FloatingIsland.Core.LocalSend;
@@ -12,6 +13,8 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     private TaskCompletionSource<bool>? _decisionTcs;
     private string? _activeSessionId;
     private CancellationTokenRegistration _cancelReg;
+    private readonly DispatcherTimer _completedAutoCloseTimer;
+    private bool _isPointerHovering;
 
     [ObservableProperty] private bool _isVisible;
     [ObservableProperty] private bool _isTextOnly;
@@ -26,12 +29,51 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     [ObservableProperty] private double _progressPercent;
     [ObservableProperty] private string? _firstSavedFilePath;
 
+    public bool IsPointerHovering
+    {
+        get => _isPointerHovering;
+        set
+        {
+            if (_isPointerHovering == value)
+                return;
+            _isPointerHovering = value;
+            if (!IsCompleted || !IsVisible)
+                return;
+
+            if (_isPointerHovering)
+                _completedAutoCloseTimer.Stop();
+            else
+                StartCompletedAutoCloseTimer();
+        }
+    }
+
     public event Action? RequestClosePopup;
+    public event Action? StateChanged;
+    public event Action<string, string>? TextCopiedToastRequested;
     public event Action<string>? BeforeTextCopiedToClipboard;
     public event Action<string, string>? TextCopiedToClipboard;
 
+    public IncomingPopupViewModel()
+    {
+        _completedAutoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        _completedAutoCloseTimer.Tick += (_, _) =>
+        {
+            _completedAutoCloseTimer.Stop();
+            if (IsCompleted && IsVisible && !_isPointerHovering)
+                Dismiss();
+        };
+    }
+
+    private void StartCompletedAutoCloseTimer()
+    {
+        _completedAutoCloseTimer.Stop();
+        if (!_isPointerHovering && IsCompleted && IsVisible)
+            _completedAutoCloseTimer.Start();
+    }
+
     public Task<bool> PromptAsync(IncomingTransferRequest request)
     {
+        _completedAutoCloseTimer.Stop();
         _cancelReg.Dispose();
         _decisionTcs?.TrySetResult(false);
         _decisionTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -63,6 +105,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         }
 
         IsVisible = true;
+        StateChanged?.Invoke();
 
         _cancelReg = request.CancellationToken.Register(() =>
         {
@@ -87,6 +130,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
             IsAwaitingDecision = false;
             IsTransferring = true;
             ProgressPercent = progress.Percentage;
+            StateChanged?.Invoke();
         }
         else if (progress.Status == TransferStatus.Completed)
         {
@@ -104,13 +148,15 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
                         TextCopiedToClipboard?.Invoke(textToCopy, SenderAlias);
                 }
                 IsTextCopied = true;
-                var sessionId = progress.SessionId;
-                _ = AutoCloseAfterDelayAsync(sessionId, 1500);
+                TextCopiedToastRequested?.Invoke("Đã copy", SenderAlias);
+                Dismiss();
             }
             else
             {
                 FirstSavedFilePath = progress.SavedFilePaths?.FirstOrDefault();
                 IsCompleted = true;
+                StateChanged?.Invoke();
+                StartCompletedAutoCloseTimer();
             }
         }
         else if (progress.Status is TransferStatus.Cancelled or TransferStatus.Failed or TransferStatus.Rejected)
@@ -125,6 +171,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         IsAwaitingDecision = false;
         if (!IsTextOnly)
             IsTransferring = true;
+        StateChanged?.Invoke();
         _decisionTcs?.TrySetResult(true);
     }
 
@@ -158,20 +205,15 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     [RelayCommand]
     private void Dismiss()
     {
+        _completedAutoCloseTimer.Stop();
         _cancelReg.Dispose();
         _decisionTcs?.TrySetResult(false);
         IsVisible = false;
+        IsAwaitingDecision = false;
+        IsTransferring = false;
+        IsCompleted = false;
+        StateChanged?.Invoke();
         RequestClosePopup?.Invoke();
-    }
-
-    private async Task AutoCloseAfterDelayAsync(string sessionId, int delayMs)
-    {
-        await Task.Delay(delayMs);
-        Application.Current?.Dispatcher.Invoke(() =>
-        {
-            if (_activeSessionId == sessionId)
-                Dismiss();
-        });
     }
 
     private static bool TrySetClipboardText(string text)

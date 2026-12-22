@@ -59,6 +59,11 @@ public partial class NotchWindow : Window
     public double CurrentNotchHeight => Math.Max(0, _curH);
     public event Action<int, int, double>? LayoutPositionUpdated;
 
+    public void OnIncomingTransferStarted()
+    {
+        ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+    }
+
     public NotchWindow(AppSettings settings, NotchViewModel viewModel, ClipboardHistoryStore? clipboardStore = null)
     {
         _settings = settings;
