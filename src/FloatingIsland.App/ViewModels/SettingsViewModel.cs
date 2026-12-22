@@ -43,6 +43,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private bool _isLoading = true;
     private bool _initialAntigravityHookEnabled;
     private bool _antigravityHookModified;
+    private bool _initialClaudeCodeHookEnabled;
+    private bool _claudeCodeHookModified;
 
     public IReadOnlyList<SegmentOption> ShapeOptions { get; } = new[]
     {
@@ -113,6 +115,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _antigravityHookEnabled;
     [ObservableProperty] private bool _codexHookEnabled;
     [ObservableProperty] private bool _codexSessionWatcherEnabled;
+    [ObservableProperty] private bool _claudeCodeHookEnabled;
     [ObservableProperty] private string _hookStatusText = string.Empty;
 
     // Telegram Bot
@@ -226,6 +229,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _antigravityHookModified = false;
         CodexHookEnabled = _hookConfigManager?.IsCodexHookInstalled() ?? _settings.CodexHookEnabled;
         CodexSessionWatcherEnabled = _settings.CodexSessionWatcherEnabled;
+        ClaudeCodeHookEnabled = _hookConfigManager?.IsClaudeCodeHookInstalled() ?? _settings.ClaudeCodeHookEnabled;
+        _initialClaudeCodeHookEnabled = ClaudeCodeHookEnabled;
+        _claudeCodeHookModified = false;
 
         TelegramEnabled = _settings.TelegramEnabled;
         TelegramChatId = _settings.TelegramChatId;
@@ -260,6 +266,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (!_isLoading)
             _antigravityHookModified = true;
+    }
+
+    partial void OnClaudeCodeHookEnabledChanged(bool value)
+    {
+        if (!_isLoading)
+            _claudeCodeHookModified = true;
     }
 
     partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
@@ -415,7 +427,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         var ag = _hookConfigManager.IsAntigravityHookInstalled() ? "Đã gắn" : "Chưa gắn";
         var cdx = _hookConfigManager.IsCodexHookInstalled() ? "Đã gắn" : "Chưa gắn";
-        HookStatusText = $"Antigravity: {ag} · Codex: {cdx} (chỉ đọc metadata, không chặn lệnh)";
+        var cc = _hookConfigManager.IsClaudeCodeHookInstalled() ? "Đã gắn" : "Chưa gắn";
+        HookStatusText = $"Antigravity: {ag} · Codex: {cdx} · Claude Code: {cc} (chỉ đọc metadata, không chặn lệnh)";
     }
 
     [RelayCommand]
@@ -536,6 +549,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _settings.AntigravityHookUserOptedOut = true;
         _settings.CodexHookEnabled = CodexHookEnabled;
         _settings.CodexSessionWatcherEnabled = CodexSessionWatcherEnabled;
+        _settings.ClaudeCodeHookEnabled = ClaudeCodeHookEnabled;
+        if (ClaudeCodeHookEnabled)
+            _settings.ClaudeCodeHookUserOptedOut = false;
+        else if (_claudeCodeHookModified || _initialClaudeCodeHookEnabled)
+            _settings.ClaudeCodeHookUserOptedOut = true;
 
         bool hookUpdateFailed = false;
         if (_hookConfigManager is not null)
@@ -551,6 +569,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     _hookConfigManager.InstallCodexHook();
                 else
                     _hookConfigManager.UninstallCodexHook();
+
+                if (ClaudeCodeHookEnabled)
+                    _hookConfigManager.InstallClaudeCodeHook();
+                else if (_claudeCodeHookModified || _initialClaudeCodeHookEnabled)
+                    _hookConfigManager.UninstallClaudeCodeHook();
             }
             catch (Exception ex)
             {
@@ -562,6 +585,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             _initialAntigravityHookEnabled = AntigravityHookEnabled;
             _antigravityHookModified = false;
+            _initialClaudeCodeHookEnabled = ClaudeCodeHookEnabled;
+            _claudeCodeHookModified = false;
             RefreshHookStatus();
         }
 

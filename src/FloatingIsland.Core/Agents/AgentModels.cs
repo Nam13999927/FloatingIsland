@@ -3,7 +3,8 @@ namespace FloatingIsland.Core.Agents;
 public enum AgentKind
 {
     Antigravity,
-    Codex
+    Codex,
+    ClaudeCode
 }
 
 public enum AgentSessionStatus
@@ -44,7 +45,12 @@ public static class AgentModels
     public static string ExtractWorkspaceName(string? workspacePath, AgentKind agent)
     {
         if (string.IsNullOrWhiteSpace(workspacePath))
-            return agent == AgentKind.Antigravity ? "Antigravity" : "Codex";
+            return agent switch
+            {
+                AgentKind.Codex => "Codex",
+                AgentKind.ClaudeCode => "Claude Code",
+                _ => "Antigravity"
+            };
 
         var trimmed = workspacePath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var name = Path.GetFileName(trimmed);

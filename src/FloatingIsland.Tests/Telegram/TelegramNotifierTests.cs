@@ -140,10 +140,19 @@ public sealed class TelegramNotifierTests
             WorkspaceName = @"G:\Repos\FloatingIsland",
             Status = AgentSessionStatus.Done
         };
+        var claudeSession = new AgentSessionInfo
+        {
+            Agent = AgentKind.ClaudeCode,
+            WorkspaceName = "ClaudeRepo",
+            Status = AgentSessionStatus.Done,
+            Duration = TimeSpan.FromSeconds(8)
+        };
 
         Assert.Contains("Fix CI/CD", TelegramNotifier.FormatNotificationMessage(titleSession));
         Assert.Contains("FloatingIsland", TelegramNotifier.FormatNotificationMessage(pathSession));
         Assert.DoesNotContain(@"G:\Repos", TelegramNotifier.FormatNotificationMessage(pathSession));
+        Assert.Contains("[Claude Code]", TelegramNotifier.FormatNotificationMessage(claudeSession));
+        Assert.Contains("ClaudeRepo", TelegramNotifier.FormatNotificationMessage(claudeSession));
     }
 
     [Fact]

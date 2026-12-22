@@ -155,7 +155,9 @@ public static class WindowActivationHelper
     {
         var agentKeywords = agentName.Contains("codex", StringComparison.OrdinalIgnoreCase)
             ? new[] { "codex", "openai" }
-            : new[] { "antigravity", "gemini" };
+            : agentName.Contains("claude", StringComparison.OrdinalIgnoreCase)
+                ? new[] { "claude" }
+                : new[] { "antigravity", "gemini" };
 
         IntPtr bestBoth = IntPtr.Zero;
         IntPtr bestAgent = IntPtr.Zero;
@@ -163,7 +165,8 @@ public static class WindowActivationHelper
 
         bool hasWorkspace = !string.IsNullOrWhiteSpace(workspaceName) &&
                             !string.Equals(workspaceName, "Antigravity", StringComparison.OrdinalIgnoreCase) &&
-                            !string.Equals(workspaceName, "Codex", StringComparison.OrdinalIgnoreCase);
+                            !string.Equals(workspaceName, "Codex", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(workspaceName, "Claude Code", StringComparison.OrdinalIgnoreCase);
 
         NativeMethods.EnumWindows((hwnd, _) =>
         {

@@ -32,10 +32,25 @@ public sealed partial class AgentSessionItemViewModel : ObservableObject
 {
     public AgentSessionInfo Info { get; }
     public AgentKind Agent => Info.Agent;
-    public string AgentBadge => Info.Agent == AgentKind.Antigravity ? "AG" : "CDX";
-    public string AgentLabel => Info.Agent == AgentKind.Antigravity ? "Antigravity" : "Codex";
+    public string AgentBadge => Info.Agent switch
+    {
+        AgentKind.Codex => "CDX",
+        AgentKind.ClaudeCode => "CC",
+        _ => "AG"
+    };
+    public string AgentLabel => Info.Agent switch
+    {
+        AgentKind.Codex => "Codex",
+        AgentKind.ClaudeCode => "Claude Code",
+        _ => "Antigravity"
+    };
     public string WorkspaceName => string.IsNullOrWhiteSpace(Info.DisplayTitle) ? Info.WorkspaceName : Info.DisplayTitle!;
-    public string SubtitleText => Info.Agent == AgentKind.Antigravity ? "Antigravity · IDE" : "Codex · Windows";
+    public string SubtitleText => Info.Agent switch
+    {
+        AgentKind.Codex => "Codex · Windows",
+        AgentKind.ClaudeCode => "Claude Code · CLI",
+        _ => "Antigravity · IDE"
+    };
     public bool IsWorking => Info.Status == AgentSessionStatus.Working;
     public string StatusLabel => IsWorking ? "Working" : "Done";
 

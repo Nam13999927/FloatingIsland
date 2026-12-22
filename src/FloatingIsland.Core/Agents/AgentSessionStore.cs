@@ -87,7 +87,7 @@ public sealed class AgentSessionStore
                 }
                 else if (!string.IsNullOrWhiteSpace(ev.WorkspaceName) &&
                          (string.IsNullOrWhiteSpace(session.WorkspaceName) ||
-                          session.WorkspaceName is "Antigravity" or "Codex"))
+                          session.WorkspaceName is "Antigravity" or "Codex" or "Claude Code"))
                 {
                     session.WorkspaceName = ev.WorkspaceName;
                 }

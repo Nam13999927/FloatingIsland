@@ -53,6 +53,8 @@ public sealed class AppSettings
     public bool AntigravityHookUserOptedOut { get; set; } = false;
     public bool CodexHookEnabled { get; set; } = false;
     public bool CodexSessionWatcherEnabled { get; set; } = true;
+    public bool ClaudeCodeHookEnabled { get; set; } = true;
+    public bool ClaudeCodeHookUserOptedOut { get; set; } = false;
 
     // Stage 2: Telegram Bot (1-way)
     public bool TelegramEnabled { get; set; } = false;

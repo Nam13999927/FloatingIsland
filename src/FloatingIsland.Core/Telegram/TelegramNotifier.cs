@@ -116,7 +116,12 @@ public sealed class TelegramNotifier : IDisposable
 
     public static string FormatNotificationMessage(AgentSessionInfo session)
     {
-        var agentLabel = session.Agent == AgentKind.Antigravity ? "Antigravity" : "Codex";
+        var agentLabel = session.Agent switch
+        {
+            AgentKind.Codex => "Codex",
+            AgentKind.ClaudeCode => "Claude Code",
+            _ => "Antigravity"
+        };
         string safeWorkspace;
         if (string.IsNullOrWhiteSpace(session.WorkspaceName))
         {

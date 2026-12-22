@@ -388,14 +388,188 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Equal("Stop", received.EventName);
     }
 
+    [Fact]
+    public async Task NamedPipeHookServer_ReceivesClaudeCodePayload()
+    {
+        var pipeName = "FloatingIsland.TestPipe.Claude." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(pipeName);
+        var tcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => tcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly))
+        {
+            client.Connect(1000);
+            var json = """{"agent":"claude","session_id":"cc-1","hook_event_name":"UserPromptSubmit","cwd":"G:\\ClaudeApp"}""" + "\n";
+            var bytes = Encoding.UTF8.GetBytes(json);
+            await client.WriteAsync(bytes);
+            await client.FlushAsync();
+        }
+
+        var received = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(AgentKind.ClaudeCode, received.Agent);
+        Assert.Equal("cc-1", received.SessionId);
+        Assert.Equal("UserPromptSubmit", received.EventName);
+        Assert.Equal("ClaudeApp", received.WorkspaceName);
+    }
+
+    [Fact]
+    public void HookConfigManager_ClaudeCodeInstallPreservesSettingsTracksCurrentAndUninstallsCleanly()
+    {
+        var claudePath = Path.Combine(_tempDir, "claude_settings.json");
+        File.WriteAllText(claudePath, """
+            {
+              "model": "claude-sonnet-4-6",
+              "permissions": { "allow": ["Read"] },
+              "hooks": {
+                "Stop": [
+                  {
+                    "hooks": [
+                      { "type": "command", "command": "other-claude-hook.exe" }
+                    ]
+                  }
+                ]
+              }
+            }
+            """);
+
+        var mgrV1 = new HookConfigManager(
+            @"C:\Apps\v1\FloatingIsland.Hook.exe",
+            antigravityHooksPath: Path.Combine(_tempDir, "unused_ag.json"),
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: claudePath);
+
+        Assert.False(mgrV1.IsClaudeCodeHookInstalled());
+        Assert.False(mgrV1.IsClaudeCodeHookCurrent());
+
+        mgrV1.InstallClaudeCodeHook();
+        mgrV1.InstallClaudeCodeHook(); // idempotent
+
+        Assert.True(mgrV1.IsClaudeCodeHookInstalled());
+        Assert.True(mgrV1.IsClaudeCodeHookCurrent());
+        Assert.True(File.Exists(claudePath + ".floatingisland.bak"));
+
+        var doc = JsonNode.Parse(File.ReadAllText(claudePath))!.AsObject();
+        Assert.Equal("claude-sonnet-4-6", doc["model"]!.GetValue<string>());
+        Assert.NotNull(doc["permissions"]);
+        var hooks = doc["hooks"]!.AsObject();
+        Assert.Equal(2, hooks["Stop"]!.AsArray().Count); // existing + FloatingIsland
+        Assert.Contains("--agent claude --event UserPromptSubmit", hooks["UserPromptSubmit"]!.ToJsonString());
+        Assert.Contains("--agent claude --event SessionEnd", hooks["SessionEnd"]!.ToJsonString());
+        Assert.Equal(".*", hooks["PreToolUse"]![0]!["matcher"]!.GetValue<string>());
+        Assert.Equal(".*", hooks["PostToolUse"]![0]!["matcher"]!.GetValue<string>());
+        Assert.Null(hooks["Stop"]![1]!["matcher"]);
+
+        var mgrV2 = new HookConfigManager(
+            @"C:\Apps\v2\FloatingIsland.Hook.exe",
+            antigravityHooksPath: Path.Combine(_tempDir, "unused_ag.json"),
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: claudePath);
+        Assert.True(mgrV2.IsClaudeCodeHookInstalled());
+        Assert.False(mgrV2.IsClaudeCodeHookCurrent());
+
+        mgrV1.UninstallClaudeCodeHook();
+        Assert.False(mgrV1.IsClaudeCodeHookInstalled());
+        var after = JsonNode.Parse(File.ReadAllText(claudePath))!.AsObject();
+        Assert.Equal("claude-sonnet-4-6", after["model"]!.GetValue<string>());
+        Assert.NotNull(after["permissions"]);
+        Assert.Single(after["hooks"]!["Stop"]!.AsArray());
+        Assert.Contains("other-claude-hook.exe", after["hooks"]!["Stop"]!.ToJsonString());
+        Assert.Null(after["hooks"]!["UserPromptSubmit"]);
+        Assert.Null(after["hooks"]!["PreToolUse"]);
+        Assert.Null(after["hooks"]!["PostToolUse"]);
+        Assert.Null(after["hooks"]!["SessionEnd"]);
+
+        // Empty hooks object should be removed when no other hooks remain
+        var soloPath = Path.Combine(_tempDir, "claude_solo.json");
+        File.WriteAllText(soloPath, """{"model":"opus"}""");
+        var soloMgr = new HookConfigManager(
+            @"C:\Apps\v1\FloatingIsland.Hook.exe",
+            antigravityHooksPath: Path.Combine(_tempDir, "unused_ag.json"),
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: soloPath);
+        soloMgr.InstallClaudeCodeHook();
+        soloMgr.UninstallClaudeCodeHook();
+        var soloAfter = JsonNode.Parse(File.ReadAllText(soloPath))!.AsObject();
+        Assert.Equal("opus", soloAfter["model"]!.GetValue<string>());
+        Assert.Null(soloAfter["hooks"]);
+    }
+
+    [Fact]
+    public void SessionStore_TracksClaudeCodeLifecycle()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow.AddSeconds(-30);
+
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.ClaudeCode, "cc-session", "UserPromptSubmit", @"G:\MyClaudeRepo", "MyClaudeRepo", t0));
+        Assert.Equal(1, store.WorkingCount);
+
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.ClaudeCode, "cc-session", "Stop", @"G:\MyClaudeRepo", "MyClaudeRepo", t0.AddSeconds(15)));
+        Assert.Equal(0, store.WorkingCount);
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentKind.ClaudeCode, session.Agent);
+        Assert.Equal(AgentSessionStatus.Done, session.Status);
+        Assert.Equal(TimeSpan.FromSeconds(15), session.Duration);
+
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.ClaudeCode, "cc-session", "UserPromptSubmit", @"G:\MyClaudeRepo", "MyClaudeRepo", t0.AddSeconds(20)));
+        Assert.Equal(1, store.WorkingCount);
+
+        store.IngestEvent(new AgentHookEvent(
+            AgentKind.ClaudeCode, "cc-session", "SessionEnd", @"G:\MyClaudeRepo", "MyClaudeRepo", t0.AddSeconds(30)));
+        Assert.Equal(0, store.WorkingCount);
+    }
+
+    [Fact]
+    public async Task HookExecutable_DeliversClaudeCodeEventEndToEnd()
+    {
+        var hookExe = FindHookExecutable();
+        if (hookExe is null)
+            return;
+
+        var livePipe = "FloatingIsland.ClaudeHook." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var (exit, stdout) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent claude --event UserPromptSubmit --pipe {livePipe}",
+            """{"session_id":"cc-live","hook_event_name":"UserPromptSubmit","cwd":"G:\\FloatingIsland"}""");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("{}", stdout.Trim());
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(AgentKind.ClaudeCode, received.Agent);
+        Assert.Equal("cc-live", received.SessionId);
+        Assert.Equal("UserPromptSubmit", received.EventName);
+        Assert.Equal("FloatingIsland", received.WorkspaceName);
+    }
+
     private static string? FindHookExecutable()
     {
+#if DEBUG
+        const string preferredConfig = "Debug";
+        const string fallbackConfig = "Release";
+#else
+        const string preferredConfig = "Release";
+        const string fallbackConfig = "Debug";
+#endif
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "src", "FloatingIsland.Hook", "bin", "Debug", "net8.0", "FloatingIsland.Hook.exe");
-            if (File.Exists(candidate))
-                return candidate;
+            var preferred = Path.Combine(dir.FullName, "src", "FloatingIsland.Hook", "bin", preferredConfig, "net8.0", "FloatingIsland.Hook.exe");
+            if (File.Exists(preferred))
+                return preferred;
+            var fallback = Path.Combine(dir.FullName, "src", "FloatingIsland.Hook", "bin", fallbackConfig, "net8.0", "FloatingIsland.Hook.exe");
+            if (File.Exists(fallback))
+                return fallback;
             dir = dir.Parent;
         }
         return null;

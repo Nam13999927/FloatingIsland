@@ -36,5 +36,6 @@
 
   <ItemGroup>
     <Resource Include="Assets\Fonts\*.ttf" />
+    <Resource Include="Assets\Agents\*.png" />
   </ItemGroup>
 </Project>

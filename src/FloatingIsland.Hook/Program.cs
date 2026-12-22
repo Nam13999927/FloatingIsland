@@ -73,10 +73,16 @@ try
             sessionId = "default";
     }
 
-    string workspaceName = ExtractWorkspaceName(workspacePath, agent);
+    string normalizedAgent = agent.Trim().ToLowerInvariant() switch
+    {
+        "codex" => "codex",
+        "claude" or "claudecode" or "claude-code" or "claude_code" => "claude",
+        _ => "antigravity"
+    };
+    string workspaceName = ExtractWorkspaceName(workspacePath, normalizedAgent);
     var payload = JsonSerializer.Serialize(new
     {
-        agent = string.Equals(agent, "codex", StringComparison.OrdinalIgnoreCase) ? "codex" : "antigravity",
+        agent = normalizedAgent,
         sessionId,
         eventName,
         workspacePath,
@@ -166,7 +172,12 @@ static string? GetFirstArrayString(JsonElement obj, string propName)
 static string ExtractWorkspaceName(string? workspacePath, string agent)
 {
     if (string.IsNullOrWhiteSpace(workspacePath))
-        return string.Equals(agent, "codex", StringComparison.OrdinalIgnoreCase) ? "Codex" : "Antigravity";
+        return agent switch
+        {
+            "codex" => "Codex",
+            "claude" => "Claude Code",
+            _ => "Antigravity"
+        };
 
     var trimmed = workspacePath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     var name = Path.GetFileName(trimmed);

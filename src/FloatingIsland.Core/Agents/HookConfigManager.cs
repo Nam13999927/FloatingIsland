@@ -22,19 +22,23 @@ public sealed class HookConfigManager
     private readonly string _hookExePath;
     private readonly string _antigravityHooksPath;
     private readonly string _codexHooksPath;
+    private readonly string _claudeCodeHooksPath;
 
     public string AntigravityHooksPath => _antigravityHooksPath;
     public string CodexHooksPath => _codexHooksPath;
+    public string ClaudeCodeHooksPath => _claudeCodeHooksPath;
 
     public HookConfigManager(
         string hookExePath,
         string? antigravityHooksPath = null,
-        string? codexHooksPath = null)
+        string? codexHooksPath = null,
+        string? claudeCodeHooksPath = null)
     {
         _hookExePath = hookExePath;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _antigravityHooksPath = antigravityHooksPath ?? Path.Combine(home, ".gemini", "config", "hooks.json");
         _codexHooksPath = codexHooksPath ?? Path.Combine(home, ".codex", "hooks.json");
+        _claudeCodeHooksPath = claudeCodeHooksPath ?? Path.Combine(home, ".claude", "settings.json");
     }
 
     public bool IsAntigravityHookInstalled()
@@ -132,7 +136,7 @@ public sealed class HookConfigManager
         {
             var cmd = $"\"{_hookExePath}\" --agent codex --event {ev}";
             var arr = hooksObj[ev] as JsonArray ?? new JsonArray();
-            RemoveCodexFloatingIslandEntries(arr);
+            RemoveFloatingIslandHookEntries(arr);
             arr.Add(new JsonObject
             {
                 ["matcher"] = ".*",
@@ -161,7 +165,7 @@ public sealed class HookConfigManager
         {
             if (kv.Value is JsonArray arr)
             {
-                if (RemoveCodexFloatingIslandEntries(arr))
+                if (RemoveFloatingIslandHookEntries(arr))
                     changed = true;
                 if (arr.Count == 0)
                     hooksObj.Remove(kv.Key);
@@ -172,7 +176,121 @@ public sealed class HookConfigManager
             BackupOnceAndWriteAtomic(_codexHooksPath, root);
     }
 
-    private static bool RemoveCodexFloatingIslandEntries(JsonArray eventArray)
+    public bool IsClaudeCodeHookInstalled()
+    {
+        var root = TryReadJsonObject(_claudeCodeHooksPath);
+        if (root is null || root["hooks"] is not JsonObject hooksObj)
+            return false;
+
+        return hooksObj.ToJsonString().Contains(HookExeMarker, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool IsClaudeCodeHookCurrent()
+    {
+        var root = TryReadJsonObject(_claudeCodeHooksPath);
+        if (root is null || root["hooks"] is not JsonObject hooksObj)
+            return false;
+
+        bool HasEventWithCurrentExe(string eventName)
+        {
+            if (hooksObj[eventName] is not JsonArray arr || arr.Count == 0)
+                return false;
+
+            foreach (var item in arr)
+            {
+                if (item is JsonObject obj && obj["hooks"] is JsonArray innerHooks)
+                {
+                    foreach (var inner in innerHooks)
+                    {
+                        var cmd = (inner as JsonObject)?["command"]?.GetValue<string>();
+                        if (cmd is not null &&
+                            cmd.Contains(_hookExePath, StringComparison.OrdinalIgnoreCase) &&
+                            cmd.Contains($"--agent claude --event {eventName}", StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        return HasEventWithCurrentExe("UserPromptSubmit") &&
+               HasEventWithCurrentExe("PreToolUse") &&
+               HasEventWithCurrentExe("PostToolUse") &&
+               HasEventWithCurrentExe("Stop") &&
+               HasEventWithCurrentExe("SessionEnd");
+    }
+
+    public void InstallClaudeCodeHook()
+    {
+        var root = ReadOrCreateJsonObjectForWrite(_claudeCodeHooksPath);
+        if (root["hooks"] is not JsonObject hooksObj)
+        {
+            hooksObj = new JsonObject();
+            root["hooks"] = hooksObj;
+        }
+
+        var events = new[]
+        {
+            (Name: "UserPromptSubmit", WithMatcher: false),
+            (Name: "PreToolUse", WithMatcher: true),
+            (Name: "PostToolUse", WithMatcher: true),
+            (Name: "Stop", WithMatcher: false),
+            (Name: "SessionEnd", WithMatcher: false)
+        };
+
+        foreach (var (ev, withMatcher) in events)
+        {
+            var cmd = $"\"{_hookExePath}\" --agent claude --event {ev}";
+            var arr = hooksObj[ev] as JsonArray ?? new JsonArray();
+            RemoveFloatingIslandHookEntries(arr);
+
+            var block = new JsonObject();
+            if (withMatcher)
+                block["matcher"] = ".*";
+            block["hooks"] = new JsonArray(
+                new JsonObject
+                {
+                    ["type"] = "command",
+                    ["command"] = cmd,
+                    ["timeout"] = 5
+                });
+
+            arr.Add(block);
+            hooksObj[ev] = arr;
+        }
+
+        BackupOnceAndWriteAtomic(_claudeCodeHooksPath, root);
+    }
+
+    public void UninstallClaudeCodeHook()
+    {
+        var root = TryReadJsonObject(_claudeCodeHooksPath);
+        if (root is null || root["hooks"] is not JsonObject hooksObj)
+            return;
+
+        bool changed = false;
+        foreach (var kv in hooksObj.ToList())
+        {
+            if (kv.Value is JsonArray arr)
+            {
+                if (RemoveFloatingIslandHookEntries(arr))
+                    changed = true;
+                if (arr.Count == 0)
+                    hooksObj.Remove(kv.Key);
+            }
+        }
+
+        if (changed)
+        {
+            if (hooksObj.Count == 0)
+                root.Remove("hooks");
+            BackupOnceAndWriteAtomic(_claudeCodeHooksPath, root);
+        }
+    }
+
+    private static bool RemoveFloatingIslandHookEntries(JsonArray eventArray)
     {
         bool changed = false;
         for (int i = eventArray.Count - 1; i >= 0; i--)

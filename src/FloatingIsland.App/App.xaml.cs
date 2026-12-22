@@ -403,6 +403,29 @@ public partial class App : Application
             }
         }
 
+        if (!_settings.ClaudeCodeHookUserOptedOut && File.Exists(hookExePath))
+        {
+            try
+            {
+                var claudeConfigDir = Path.GetDirectoryName(_hookConfigManager.ClaudeCodeHooksPath);
+                if (!string.IsNullOrWhiteSpace(claudeConfigDir) && Directory.Exists(claudeConfigDir))
+                {
+                    if (!_hookConfigManager.IsClaudeCodeHookCurrent())
+                        _hookConfigManager.InstallClaudeCodeHook();
+
+                    if (!_settings.ClaudeCodeHookEnabled)
+                    {
+                        _settings.ClaudeCodeHookEnabled = true;
+                        _settingsStore.Save(_settings);
+                    }
+                }
+            }
+            catch
+            {
+                // Never crash startup on Claude settings.json permission issues
+            }
+        }
+
         _hookServer.Start();
         if (_settings.CodexSessionWatcherEnabled)
             _codexWatcher.Start();

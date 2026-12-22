@@ -133,9 +133,12 @@ public sealed class NamedPipeHookServer : IAsyncDisposable
                 return null;
 
             var agentRaw = GetStringIgnoreCase(root, "agent");
-            var agent = string.Equals(agentRaw, "codex", StringComparison.OrdinalIgnoreCase)
-                ? AgentKind.Codex
-                : AgentKind.Antigravity;
+            var agent = agentRaw?.Trim().ToLowerInvariant() switch
+            {
+                "codex" => AgentKind.Codex,
+                "claude" or "claudecode" or "claude-code" or "claude_code" => AgentKind.ClaudeCode,
+                _ => AgentKind.Antigravity
+            };
 
             var eventName =
                 GetStringIgnoreCase(root, "eventName") ??
