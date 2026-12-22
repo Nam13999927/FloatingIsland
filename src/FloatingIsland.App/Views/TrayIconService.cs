@@ -76,11 +76,13 @@ public sealed class TrayIconService : IDisposable
     private IntPtr _customIconHandle;
     private readonly ContextMenu _menu;
     private readonly MenuItem _gameModeItem;
+    private readonly MenuItem _updateMenuItem;
     private bool _suppressGameModeEvent;
 
     public event Action? ToggleNotchRequested;
     public event Action<bool>? GameModeToggled;
     public event Action? OpenSettingsRequested;
+    public event Action? OpenAboutSettingsRequested;
     public event Action? ExitRequested;
 
     public TrayIconService()
@@ -101,12 +103,15 @@ public sealed class TrayIconService : IDisposable
         };
         var settingsItem = new MenuItem { Header = "Cài đặt" };
         settingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke();
+        _updateMenuItem = new MenuItem { Header = "Kiểm tra cập nhật" };
+        _updateMenuItem.Click += (_, _) => OpenAboutSettingsRequested?.Invoke();
         var exitItem = new MenuItem { Header = "Thoát FloatingIsland" };
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         _menu.Items.Add(toggleItem);
         _menu.Items.Add(_gameModeItem);
         _menu.Items.Add(settingsItem);
+        _menu.Items.Add(_updateMenuItem);
         _menu.Items.Add(new Separator());
         _menu.Items.Add(exitItem);
 
@@ -243,6 +248,13 @@ public sealed class TrayIconService : IDisposable
             }
         }
         return IntPtr.Zero;
+    }
+
+    public void SetUpdateAvailable(string? version)
+    {
+        _updateMenuItem.Header = string.IsNullOrWhiteSpace(version)
+            ? "Kiểm tra cập nhật"
+            : $"Có bản mới v{version}";
     }
 
     public void SetGameModeChecked(bool enabled)

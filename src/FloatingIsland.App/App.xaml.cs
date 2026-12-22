@@ -17,6 +17,7 @@ using FloatingIsland.Core.Telegram;
 using FloatingIsland.Platform.Capture;
 using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.SystemFlyouts;
+using FloatingIsland.Platform.Updates;
 using FloatingIsland.Platform.Windowing;
 
 namespace FloatingIsland.App;
@@ -59,6 +60,8 @@ public partial class App : Application
     private SettingsWindow? _settingsWindow;
     private SettingsViewModel? _settingsVm;
     private TrayIconService? _trayIconService;
+    private UpdateCoordinator? _updateCoordinator;
+    private DispatcherTimer? _updateToastFlushTimer;
     private readonly object _crashLogGate = new();
     private readonly Queue<DateTimeOffset> _recentUiExceptions = new();
     private bool _startupCompleted;
@@ -306,10 +309,14 @@ public partial class App : Application
             });
         };
 
-        void OpenSettings()
+        void OpenSettings() => OpenSettingsAt(null);
+
+        void OpenSettingsAt(SettingsSection? targetSection)
         {
             if (_settingsWindow is { IsVisible: true })
             {
+                if (targetSection.HasValue && _settingsVm is not null)
+                    _settingsVm.ActiveSection = targetSection.Value;
                 _settingsWindow.Activate();
                 return;
             }
@@ -324,7 +331,11 @@ public partial class App : Application
                 _hookConfigManager,
                 _codexWatcher,
                 _telegramNotifier,
-                _secretStore);
+                _secretStore,
+                _updateCoordinator);
+
+            if (targetSection.HasValue)
+                settingsVm.ActiveSection = targetSection.Value;
 
             settingsVm.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
             settingsVm.VisualSettingsChanged += () =>
@@ -359,6 +370,45 @@ public partial class App : Application
             };
             _settingsWindow.Show();
         }
+
+        _updateCoordinator = new UpdateCoordinator(_settings, _settingsStore);
+        _updateCoordinator.StateChanged += () =>
+        {
+            notchVm.HasUpdateBadge = _updateCoordinator.HasUpdateBadge;
+            _trayIconService?.SetUpdateAvailable(_updateCoordinator.HasUpdateBadge ? _updateCoordinator.AvailableRelease?.Version : null);
+        };
+        _updateCoordinator.UpdateToastReady += release =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                notchVm.ShowTransientToast(
+                    $"Bản mới v{release.Version}",
+                    "Bấm để cập nhật",
+                    iconKind: "Update",
+                    duration: TimeSpan.FromSeconds(6),
+                    isInterruptive: false,
+                    clickAction: () => OpenSettingsAt(SettingsSection.About),
+                    isDismissible: true);
+            });
+        };
+        _updateCoordinator.RequestAppShutdownForUpdate += () =>
+        {
+            Dispatcher.BeginInvoke(() => Shutdown());
+        };
+
+        _updateToastFlushTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _updateToastFlushTimer.Tick += (_, _) =>
+        {
+            _updateCoordinator?.TryFlushPendingToast(
+                isGameMode: notchVm.IsGameModeActive,
+                isExclusiveFullscreen: notchVm.IsExclusiveFullscreen,
+                isPanelExpanded: notchVm.VisualState == Core.Notch.NotchVisualState.Expanded,
+                isRecording: notchVm.CaptureTab?.IsRecordingActive == true,
+                hasIncomingApproval: notchVm.IncomingApproval.IsVisible,
+                isDragOverDropZone: notchVm.IsDragOverDropZone,
+                hasActiveToast: notchVm.HasActiveToast);
+        };
+        _updateToastFlushTimer.Start();
 
         notchVm.OpenSettingsRequested += OpenSettings;
 
@@ -405,6 +455,7 @@ public partial class App : Application
             _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !notchVm.IsGameModeActive);
         };
         _trayIconService.OpenSettingsRequested += OpenSettings;
+        _trayIconService.OpenAboutSettingsRequested += () => OpenSettingsAt(SettingsSection.About);
         _trayIconService.ExitRequested += () => Shutdown();
 
         _notchWindow.Show();
@@ -412,6 +463,11 @@ public partial class App : Application
         RegisterStage3Hotkeys();
         ApplyStage3FlyoutStates();
         _startupCompleted = true;
+
+        // Deferred backup cleanup: delete old update backup ONLY after the new version starts cleanly.
+        var runningVer = _updateCoordinator.CurrentVersion;
+        _ = Task.Run(() => UpdateBackupCleanupService.TryCleanupPendingBackup(runningVer));
+        _updateCoordinator.StartAutoCheckSchedule();
 
         if (!_settings.AntigravityHookUserOptedOut && File.Exists(hookExePath))
         {
@@ -558,6 +614,8 @@ public partial class App : Application
             try { _settingsStore.Save(_settings); } catch { }
         }
 
+        _updateToastFlushTimer?.Stop();
+        _updateCoordinator?.Dispose();
         _trayIconService?.Dispose();
         _windowStateDetector?.Dispose();
         _globalHotkeyService?.Dispose();

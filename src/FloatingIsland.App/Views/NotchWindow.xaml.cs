@@ -1030,8 +1030,9 @@ public partial class NotchWindow : Window
                         ? 0.0
                         : Math.Min(180.0, PillWidthMeasurer.MeasureTextWidth(_viewModel.ToastSubtitle, 11.0, FontWeights.Regular, dpi));
                     double gaps = string.IsNullOrEmpty(_viewModel.ToastSubtitle) ? 8.0 : 16.0;
-                    double w = PillLayoutMath.ComputePillWidth(20.0, titleW + subW, 0.0, gaps, 200.0, 360.0);
-                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, 388.0);
+                    double dismissW = _viewModel.HasDismissibleToast ? 28.0 : 0.0;
+                    double w = PillLayoutMath.ComputePillWidth(20.0, titleW + subW, dismissW, gaps, 200.0, _viewModel.HasDismissibleToast ? 396.0 : 360.0);
+                    w = PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.IsMicInUse, _viewModel.HasDismissibleToast ? 424.0 : 388.0);
                     return (w, 36.0, isPill ? 0.0 : 8.0);
                 }
 
@@ -1337,6 +1338,18 @@ public partial class NotchWindow : Window
         _viewModel.IsPointerInsideNotch = false;
         _viewModel.ResetCollapseDelay();
         _viewModel.InvokeToastClick();
+        e.Handled = true;
+    }
+
+    private void DismissToastButton_Click(object sender, RoutedEventArgs e)
+    {
+        _pointerTracker.SuppressHoverUntilExit();
+        _viewModel.DismissToast();
+        e.Handled = true;
+    }
+
+    private void DismissToastButton_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
         e.Handled = true;
     }
 

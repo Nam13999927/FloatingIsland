@@ -382,6 +382,20 @@
                                               Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Giới thiệu" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
+                                        <!-- Update badge: strictly AccentPrimary #4F7CFF -->
+                                        <Ellipse Width="6" Height="6" Fill="{StaticResource AccentPrimaryBrush}"
+                                                 Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasUpdateBadge}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
                                     </StackPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -1254,6 +1268,230 @@
                                        Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,0" />
                         </StackPanel>
                     </StackPanel>
+
+                    <!-- Update Card -->
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
+                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <!-- Header row: logo + version status -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Image Grid.Column="0"
+                                       Source="pack://application:,,,/Assets/Logo/floatingisland-logo-512.png"
+                                       Width="32" Height="32" Margin="0,0,12,0"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="FloatingIsland" Style="{StaticResource TitleTextStyle}" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding CurrentVersionDisplay}" Style="{StaticResource CaptionTextStyle}"
+                                                   Margin="8,0,0,0" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        <TextBlock Text="→ Có bản mới" Foreground="{StaticResource AccentPrimaryBrush}"
+                                                   FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasUpdateAvailable}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding AvailableVersionDisplay}" Foreground="{StaticResource AccentPrimaryBrush}"
+                                                   FontSize="12" FontWeight="SemiBold" Margin="4,0,0,0"
+                                                   Typography.NumeralAlignment="Tabular" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasUpdateAvailable}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock Text="Kiểm tra gần nhất:" Style="{StaticResource CaptionTextStyle}" />
+                                        <TextBlock Text="{Binding LastUpdateCheckDisplay}" Style="{StaticResource CaptionTextStyle}"
+                                                   Margin="4,0,0,0" Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <Button Grid.Column="2" Style="{StaticResource PillActionButtonStyle}"
+                                        Content="Kiểm tra cập nhật" VerticalAlignment="Center"
+                                        Command="{Binding CheckForUpdatesCommand}" />
+                            </Grid>
+
+                            <Separator Background="{StaticResource HairlineBrush}" Margin="0,12" />
+
+                            <!-- Auto-check toggle -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Tự kiểm tra cập nhật" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Kiểm tra GitHub Releases sau khi mở app 30 giây và mỗi 6 giờ. Kiểm tra thủ công luôn khả dụng."
+                                               Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding AutoCheckUpdates, Mode=TwoWay}" />
+                            </Grid>
+
+                            <!-- Release notes & actions when update is available -->
+                            <StackPanel Margin="0,12,0,0">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasUpdateAvailable}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+
+                                <Border Background="{StaticResource SettingsBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
+                                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" MaxHeight="140">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding UpdateReleaseNotes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
+                                                                <Setter Property="FontSize" Value="11" />
+                                                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                                                                        <Setter Property="FontSize" Value="12" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Border>
+
+                                <!-- Per-machine UAC notice -->
+                                <Border Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12,8" Margin="0,0,0,12"
+                                        BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding RequiresUacWarning}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="Bản hiện tại được cài cho mọi người dùng — Windows sẽ hiện hộp xác nhận quyền quản trị (UAC) khi cập nhật."
+                                               FontSize="11" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" />
+                                </Border>
+
+                                <!-- Download progress -->
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.Style>
+                                        <Style TargetType="Grid">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDownloadingUpdate}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Grid.Style>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress, Mode=OneWay}"
+                                                 Height="8" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                 Foreground="{StaticResource AccentPrimaryBrush}" Background="{StaticResource CardBgBrush}"
+                                                 BorderThickness="0" />
+                                    <TextBlock Grid.Column="1" Text="{Binding UpdateDownloadPercentText}"
+                                               Style="{StaticResource TitleTextStyle}" FontSize="11"
+                                               Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <Button Grid.Column="2" Style="{StaticResource PillActionButtonStyle}" Content="Hủy tải"
+                                            Command="{Binding CancelUpdateDownloadCommand}" />
+                                </Grid>
+
+                                <!-- Action buttons -->
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource PillActionButtonStyle}"
+                                            Background="{StaticResource AccentPrimaryBrush}"
+                                            BorderBrush="Transparent" Foreground="#FFFFFFFF"
+                                            Padding="16,8" Margin="0,0,8,0"
+                                            IsEnabled="{Binding CanStartUpdate}"
+                                            Content="Cập nhật ngay" Command="{Binding StartUpdateCommand}" />
+                                    <Button Style="{StaticResource PillActionButtonStyle}"
+                                            Margin="0,0,8,0"
+                                            Content="Bỏ qua bản này" Command="{Binding SkipUpdateCommand}" />
+                                    <Button Style="{StaticResource PillActionButtonStyle}"
+                                            Content="Xem trên GitHub" Command="{Binding OpenUpdateReleasePageCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Status / Error messages -->
+                            <TextBlock Text="{Binding UpdateStatusMessage}"
+                                       Margin="0,12,0,0" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowUpdateStatusMessage}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <StackPanel Margin="0,12,0,0">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowUpdateErrorMessage}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{Binding UpdateErrorMessage}" Foreground="{StaticResource DangerFgBrush}"
+                                           FontSize="11" TextWrapping="Wrap" />
+                                <Button HorizontalAlignment="Left"
+                                        Margin="0,8,0,0" Content="Mở thư mục tải"
+                                        Command="{Binding OpenUpdateDownloadedFolderCommand}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CanOpenDownloadedFolder}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
                     <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="20"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">

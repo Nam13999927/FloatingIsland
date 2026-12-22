@@ -120,6 +120,36 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        <!-- Dismiss button (×) shown on dismissible toasts (e.g. Update notification) -->
+                        <Button Grid.Column="3" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand"
+                                FocusVisualStyle="{x:Null}" ToolTip="Đóng thông báo"
+                                Click="DismissToastButton_Click" MouseLeftButtonUp="DismissToastButton_MouseLeftButtonUp">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="10">
+                                                    <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
+                                                          Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasDismissibleToast}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </Grid>
 
                     <!-- Kiểu 1 Mic Privacy indicator (click to mute/unmute without expanding; 20x20 inline inside 24px strip) -->
@@ -264,6 +294,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Background="{StaticResource CardHoverBgBrush}" Margin="0,0,8,0">
                             <Grid>
@@ -278,6 +309,9 @@
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding ToastIconKind}" Value="Alert">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ToastIconKind}" Value="Update">
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -310,6 +344,19 @@
                                         </Style>
                                     </Path.Style>
                                 </Path>
+                                <Path Data="{StaticResource IconDownload}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path.Style>
+                                        <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                            <Setter Property="Stroke" Value="{StaticResource AccentPrimaryBrush}" />
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ToastIconKind}" Value="Update">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
                             </Grid>
                         </Border>
                         <TextBlock Grid.Column="1" Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
@@ -334,6 +381,36 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        <!-- Dismiss button (×) shown on dismissible toasts (e.g. Update notification) -->
+                        <Button Grid.Column="3" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand"
+                                FocusVisualStyle="{x:Null}" ToolTip="Đóng thông báo"
+                                Click="DismissToastButton_Click" MouseLeftButtonUp="DismissToastButton_MouseLeftButtonUp">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="10">
+                                                    <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
+                                                          Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasDismissibleToast}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </Grid>
 
                     <!-- Mode: AI Working (168-220 x 36) -->
@@ -822,7 +899,25 @@
 
                             <Button x:Name="BtnSettings" Style="{StaticResource UtilityCircleButtonStyle}"
                                     Click="SettingsButton_Click" ToolTip="Cài đặt">
-                                <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
+                                <Grid Width="24" Height="24">
+                                    <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <!-- Update badge: strictly AccentPrimary #4F7CFF (never green, reserved for LocalSend LAN) -->
+                                    <Ellipse Width="6" Height="6" Fill="{StaticResource AccentPrimaryBrush}"
+                                             HorizontalAlignment="Right" VerticalAlignment="Top"
+                                             Margin="0,0,0,0" IsHitTestVisible="False">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasUpdateBadge}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                </Grid>
                             </Button>
                         </StackPanel>
                     </Grid>

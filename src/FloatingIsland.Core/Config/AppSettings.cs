@@ -83,4 +83,10 @@ public sealed class AppSettings
     public bool EnableMicPrivacyIndicator { get; set; } = true;
     public bool EnableBluetoothBattery { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
+
+    // Self-Update
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string SkippedUpdateVersion { get; set; } = string.Empty;
+    public string LastNotifiedUpdateVersion { get; set; } = string.Empty;
+    public DateTimeOffset? LastUpdateCheckUtc { get; set; }
 }

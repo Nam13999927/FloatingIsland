@@ -19,7 +19,7 @@ public sealed partial class NotchViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
     private readonly NotchStateMachine _stateMachine = new(TimeSpan.FromMilliseconds(300));
-    private DateTimeOffset _toastExpiresAtUtc = DateTimeOffset.MinValue;
+    private readonly ToastCountdownTimer _toastTimer = new();
     private DateTimeOffset _flyoutExpiresAtUtc = DateTimeOffset.MinValue;
     private Action? _toastClickAction;
 
@@ -37,7 +37,9 @@ public sealed partial class NotchViewModel : ObservableObject
     [ObservableProperty] private bool _hasActiveToast;
     [ObservableProperty] private bool _isInterruptiveToast;
     [ObservableProperty] private bool _hasActionableToast;
+    [ObservableProperty] private bool _hasDismissibleToast;
     [ObservableProperty] private bool _isHoveringActionableToast;
+    [ObservableProperty] private bool _hasUpdateBadge;
     [ObservableProperty] private string _toastTitle = string.Empty;
     [ObservableProperty] private string _toastSubtitle = string.Empty;
     [ObservableProperty] private string _toastIconKind = "Copy";
@@ -174,7 +176,9 @@ public sealed partial class NotchViewModel : ObservableObject
         string iconKind = "Copy",
         TimeSpan? duration = null,
         bool isInterruptive = false,
-        Action? clickAction = null)
+        Action? clickAction = null,
+        bool isDismissible = false,
+        DateTimeOffset? nowOverride = null)
     {
         if (IsGameModeActive)
             return;
@@ -185,8 +189,26 @@ public sealed partial class NotchViewModel : ObservableObject
         IsInterruptiveToast = isInterruptive;
         _toastClickAction = clickAction;
         HasActionableToast = clickAction is not null;
-        _toastExpiresAtUtc = DateTimeOffset.UtcNow + (duration ?? TimeSpan.FromMilliseconds(2500));
+        HasDismissibleToast = isDismissible;
+        _toastTimer.Start(duration ?? TimeSpan.FromMilliseconds(2500), nowOverride ?? DateTimeOffset.UtcNow);
         HasActiveToast = true;
+        EvaluateState();
+        ToastStateChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    public void DismissToast()
+    {
+        if (!HasActiveToast)
+            return;
+
+        _toastClickAction = null;
+        HasActionableToast = false;
+        HasDismissibleToast = false;
+        IsHoveringActionableToast = false;
+        HasActiveToast = false;
+        IsInterruptiveToast = false;
+        _toastTimer.Clear();
         EvaluateState();
         ToastStateChanged?.Invoke();
     }
@@ -199,18 +221,20 @@ public sealed partial class NotchViewModel : ObservableObject
 
         _toastClickAction = null;
         HasActionableToast = false;
+        HasDismissibleToast = false;
         IsHoveringActionableToast = false;
         HasActiveToast = false;
         IsInterruptiveToast = false;
-        _toastExpiresAtUtc = DateTimeOffset.MinValue;
+        _toastTimer.Clear();
         EvaluateState();
         ToastStateChanged?.Invoke();
         action.Invoke();
     }
 
-    public NotchVisualState EvaluateState()
+    public NotchVisualState EvaluateState() => EvaluateStateAt(DateTimeOffset.UtcNow);
+
+    internal NotchVisualState EvaluateStateAt(DateTimeOffset now)
     {
-        var now = DateTimeOffset.UtcNow;
         if (IsGameModeActive)
         {
             if (HasActiveToast)
@@ -218,8 +242,10 @@ public sealed partial class NotchViewModel : ObservableObject
                 HasActiveToast = false;
                 IsInterruptiveToast = false;
                 HasActionableToast = false;
+                HasDismissibleToast = false;
                 IsHoveringActionableToast = false;
                 _toastClickAction = null;
+                _toastTimer.Clear();
                 ToastStateChanged?.Invoke();
             }
             if (HasSystemFlyout)
@@ -232,16 +258,13 @@ public sealed partial class NotchViewModel : ObservableObject
         {
             if (HasActiveToast)
             {
-                if (HasActionableToast && IsHoveringActionableToast)
-                {
-                    // Pause auto-dismiss while hovering a clickable toast (e.g. screenshot annotation)
-                    _toastExpiresAtUtc = now + TimeSpan.FromMilliseconds(1000);
-                }
-                else if (now >= _toastExpiresAtUtc)
+                bool paused = HasActionableToast && IsHoveringActionableToast;
+                if (_toastTimer.Tick(now, isPaused: paused))
                 {
                     HasActiveToast = false;
                     IsInterruptiveToast = false;
                     HasActionableToast = false;
+                    HasDismissibleToast = false;
                     IsHoveringActionableToast = false;
                     _toastClickAction = null;
                     ToastStateChanged?.Invoke();

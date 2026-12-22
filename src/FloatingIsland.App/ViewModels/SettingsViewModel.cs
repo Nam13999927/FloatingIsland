@@ -4,12 +4,14 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FloatingIsland.App.Controls;
+using FloatingIsland.App.Services;
 using FloatingIsland.Core.Agents;
 using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Core.Telegram;
+using FloatingIsland.Core.Updates;
 using FloatingIsland.Platform.Windowing;
 using Microsoft.Win32;
 
@@ -39,6 +41,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly CodexSessionWatcher? _codexWatcher;
     private readonly TelegramNotifier? _telegramNotifier;
     private readonly DpapiSecretStore? _secretStore;
+    private readonly UpdateCoordinator? _updateCoordinator;
     private readonly DispatcherTimer _visualSaveTimer;
     private bool _isLoading = true;
     private bool _initialAntigravityHookEnabled;
@@ -146,6 +149,27 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _enableBluetoothBattery;
     [ObservableProperty] private bool _startWithWindows;
 
+    // Self-Update (About Page)
+    [ObservableProperty] private bool _autoCheckUpdates = true;
+    public ObservableCollection<ReleaseNoteLine> UpdateReleaseNotes { get; } = new();
+    public string CurrentVersionDisplay => $"v{_updateCoordinator?.CurrentVersionText ?? UpdateCoordinator.ReadCurrentAppVersion().ToNormalizedString()}";
+    public bool HasUpdateAvailable => _updateCoordinator?.AvailableRelease is not null;
+    public bool HasUpdateBadge => _updateCoordinator?.HasUpdateBadge ?? false;
+    public string AvailableVersionDisplay => _updateCoordinator?.AvailableRelease is not null ? $"v{_updateCoordinator.AvailableRelease.Version}" : string.Empty;
+    public string LastUpdateCheckDisplay => FormatLastCheckTime(_updateCoordinator?.LastCheckUtc ?? _settings.LastUpdateCheckUtc);
+    public bool IsCheckingUpdate => _updateCoordinator?.Status == UpdateStatusState.Checking;
+    public bool IsDownloadingUpdate => _updateCoordinator?.Status == UpdateStatusState.Downloading;
+    public bool IsUpdatingNow => _updateCoordinator?.IsUpdating ?? false;
+    public bool CanStartUpdate => HasUpdateAvailable && !IsUpdatingNow;
+    public bool RequiresUacWarning => _updateCoordinator?.RequiresUacWarning ?? false;
+    public bool ShowUpdateStatusMessage => !string.IsNullOrWhiteSpace(UpdateStatusMessage);
+    public bool ShowUpdateErrorMessage => !string.IsNullOrWhiteSpace(UpdateErrorMessage);
+    public bool CanOpenDownloadedFolder => _updateCoordinator?.CanOpenDownloadedFolder ?? false;
+    public double UpdateDownloadProgress => _updateCoordinator?.DownloadProgress ?? 0;
+    public string UpdateDownloadPercentText => $"{Math.Clamp(Math.Round(UpdateDownloadProgress), 0, 100):0}%";
+    public string UpdateStatusMessage => _updateCoordinator?.StatusMessage ?? string.Empty;
+    public string UpdateErrorMessage => _updateCoordinator?.ErrorMessage ?? string.Empty;
+
     public event Action? Stage3SettingsChanged;
     public void SetHotkeyStatuses(string? screenshotError, string? recordError)
     {
@@ -177,7 +201,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         HookConfigManager? hookConfigManager = null,
         CodexSessionWatcher? codexWatcher = null,
         TelegramNotifier? telegramNotifier = null,
-        DpapiSecretStore? secretStore = null)
+        DpapiSecretStore? secretStore = null,
+        UpdateCoordinator? updateCoordinator = null)
     {
         _settings = settings;
         _settingsStore = settingsStore;
@@ -189,6 +214,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _codexWatcher = codexWatcher;
         _telegramNotifier = telegramNotifier;
         _secretStore = secretStore;
+        _updateCoordinator = updateCoordinator;
+
+        if (_updateCoordinator is not null)
+        {
+            _updateCoordinator.StateChanged += OnUpdateStateChanged;
+            RefreshUpdateReleaseNotes();
+        }
 
         _visualSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _visualSaveTimer.Tick += (_, _) =>
@@ -260,6 +292,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         EnableBluetoothBattery = _settings.EnableBluetoothBattery;
         StartWithWindows = WindowsStartupService.IsEnabled();
         _settings.StartWithWindows = StartWithWindows;
+        AutoCheckUpdates = _settings.AutoCheckUpdates;
     }
 
     partial void OnSelectedIslandShapeChanged(object value)
@@ -622,6 +655,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
         _settings.EnableBluetoothBattery = EnableBluetoothBattery;
         _settings.StartWithWindows = StartWithWindows;
+        _settings.AutoCheckUpdates = AutoCheckUpdates;
+        _updateCoordinator?.SyncAutoCheckSetting();
         WindowsStartupService.SetEnabled(StartWithWindows);
 
         if (!string.IsNullOrWhiteSpace(TelegramTokenInput) && _secretStore is not null)
@@ -650,8 +685,82 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SettingsApplied?.Invoke();
     }
 
+    partial void OnAutoCheckUpdatesChanged(bool value)
+    {
+        if (_isLoading)
+            return;
+        _settings.AutoCheckUpdates = value;
+        _updateCoordinator?.SyncAutoCheckSetting();
+        try { _settingsStore.Save(_settings); } catch { }
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (_updateCoordinator is not null)
+            await _updateCoordinator.CheckForUpdatesAsync(isManual: true);
+    }
+
+    [RelayCommand]
+    private async Task StartUpdateAsync()
+    {
+        if (_updateCoordinator is not null)
+            await _updateCoordinator.StartUpdateAsync();
+    }
+
+    [RelayCommand]
+    private void CancelUpdateDownload() => _updateCoordinator?.CancelDownload();
+
+    [RelayCommand]
+    private void SkipUpdate() => _updateCoordinator?.SkipCurrentRelease();
+
+    [RelayCommand]
+    private void OpenUpdateReleasePage() => _updateCoordinator?.OpenReleasePageInBrowser();
+
+    [RelayCommand]
+    private void OpenUpdateDownloadedFolder() => _updateCoordinator?.OpenDownloadedFolder();
+
+    private void OnUpdateStateChanged()
+    {
+        RefreshUpdateReleaseNotes();
+        OnPropertyChanged(nameof(HasUpdateAvailable));
+        OnPropertyChanged(nameof(HasUpdateBadge));
+        OnPropertyChanged(nameof(AvailableVersionDisplay));
+        OnPropertyChanged(nameof(LastUpdateCheckDisplay));
+        OnPropertyChanged(nameof(IsCheckingUpdate));
+        OnPropertyChanged(nameof(IsDownloadingUpdate));
+        OnPropertyChanged(nameof(IsUpdatingNow));
+        OnPropertyChanged(nameof(CanStartUpdate));
+        OnPropertyChanged(nameof(RequiresUacWarning));
+        OnPropertyChanged(nameof(ShowUpdateStatusMessage));
+        OnPropertyChanged(nameof(ShowUpdateErrorMessage));
+        OnPropertyChanged(nameof(CanOpenDownloadedFolder));
+        OnPropertyChanged(nameof(UpdateDownloadProgress));
+        OnPropertyChanged(nameof(UpdateDownloadPercentText));
+        OnPropertyChanged(nameof(UpdateStatusMessage));
+        OnPropertyChanged(nameof(UpdateErrorMessage));
+    }
+
+    private void RefreshUpdateReleaseNotes()
+    {
+        UpdateReleaseNotes.Clear();
+        if (_updateCoordinator?.AvailableRelease is null)
+            return;
+        foreach (var line in ReleaseNotesFormatter.Format(_updateCoordinator.AvailableRelease.Body))
+            UpdateReleaseNotes.Add(line);
+    }
+
+    private static string FormatLastCheckTime(DateTimeOffset? utc)
+    {
+        if (!utc.HasValue)
+            return "Chưa kiểm tra";
+        return utc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+    }
+
     public void Dispose()
     {
+        if (_updateCoordinator is not null)
+            _updateCoordinator.StateChanged -= OnUpdateStateChanged;
         if (_visualSaveTimer.IsEnabled)
         {
             _visualSaveTimer.Stop();

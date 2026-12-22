@@ -19,14 +19,17 @@
   </ItemGroup>
 
   <Target Name="CopyHookExecutable" AfterTargets="Build">
+    <MSBuild Projects="..\FloatingIsland.Updater\FloatingIsland.Updater.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
     <PropertyGroup>
       <HookOutputDir>..\FloatingIsland.Hook\bin\$(Configuration)\net8.0\</HookOutputDir>
+      <UpdaterOutputDir>..\FloatingIsland.Updater\bin\$(Configuration)\net48\</UpdaterOutputDir>
     </PropertyGroup>
     <ItemGroup>
       <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.exe" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.exe')" />
       <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.dll" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.dll')" />
       <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.runtimeconfig.json" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.runtimeconfig.json')" />
       <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.deps.json" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.deps.json')" />
+      <HookRuntimeFiles Include="$(UpdaterOutputDir)FloatingIsland.Updater.exe" Condition="Exists('$(UpdaterOutputDir)FloatingIsland.Updater.exe')" />
     </ItemGroup>
     <Copy SourceFiles="@(HookRuntimeFiles)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
   </Target>

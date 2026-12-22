@@ -11,6 +11,7 @@ $PublishDir = Join-Path $RepoRoot "publish\FloatingIsland-v$Version-win-x64"
 $ZipPath = Join-Path $RepoRoot "publish\FloatingIsland-v$Version-win-x64.zip"
 $IssPath = Join-Path $RepoRoot "installer\FloatingIsland.iss"
 $SetupExePath = Join-Path $RepoRoot "publish\FloatingIsland-v$Version-Setup.exe"
+$ChecksumsPath = Join-Path $RepoRoot "publish\SHA256SUMS.txt"
 
 if (-not $SkipPublish) {
     if (Test-Path $PublishDir) {
@@ -34,6 +35,16 @@ if (-not $SkipPublish) {
         throw "FloatingIsland.Hook.dll not found at $HookDll"
     }
     Copy-Item $HookDll (Join-Path $PublishDir "FloatingIsland.Hook.dll") -Force
+
+    Write-Host "Building FloatingIsland.Updater (net48 WinExe)..." -ForegroundColor Cyan
+    & dotnet build (Join-Path $RepoRoot "src\FloatingIsland.Updater\FloatingIsland.Updater.csproj") -c Release --nologo -v minimal
+    if ($LASTEXITCODE -ne 0) { throw "FloatingIsland.Updater build failed with exit code $LASTEXITCODE" }
+
+    $UpdaterExe = Join-Path $RepoRoot "src\FloatingIsland.Updater\bin\Release\net48\FloatingIsland.Updater.exe"
+    if (-not (Test-Path $UpdaterExe)) {
+        throw "FloatingIsland.Updater.exe not found at $UpdaterExe"
+    }
+    Copy-Item $UpdaterExe (Join-Path $PublishDir "FloatingIsland.Updater.exe") -Force
 
     Remove-Item (Join-Path $PublishDir "*.pdb"), (Join-Path $PublishDir "ScreenRecorderLib.xml") -ErrorAction SilentlyContinue
 }
@@ -60,7 +71,23 @@ Write-Host "Compiling installer with Inno Setup ($Iscc)..." -ForegroundColor Cya
 & $Iscc "/DMyAppVersion=$Version" "/DPublishDir=$PublishDir" $IssPath /Q
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
+Write-Host "Generating mandatory SHA256SUMS.txt..." -ForegroundColor Cyan
+$SumLines = @()
+if (Test-Path $SetupExePath) {
+    $h = (Get-FileHash -Path $SetupExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $SumLines += "$h  $(Split-Path -Leaf $SetupExePath)"
+}
+if ((-not $SkipZip) -and (Test-Path $ZipPath)) {
+    $h = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $SumLines += "$h  $(Split-Path -Leaf $ZipPath)"
+}
+if ($SumLines.Count -eq 0) {
+    throw "No release artifacts found to hash for SHA256SUMS.txt"
+}
+[System.IO.File]::WriteAllLines($ChecksumsPath, $SumLines, (New-Object System.Text.UTF8Encoding($false)))
+
 Write-Host "Done:" -ForegroundColor Green
 Write-Host "  Portable EXE : $(Join-Path $PublishDir 'FloatingIsland.exe')"
 if (-not $SkipZip) { Write-Host "  Portable ZIP : $ZipPath" }
 Write-Host "  Setup EXE    : $SetupExePath"
+Write-Host "  SHA256SUMS   : $ChecksumsPath"
