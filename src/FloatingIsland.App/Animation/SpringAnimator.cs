@@ -11,6 +11,8 @@ public sealed class SpringAnimator : IDisposable
     private long _lastTimestamp;
     private double _speedMultiplier = 1.0;
 
+    public event Action? FrameStepped;
+
     public double SpeedMultiplier
     {
         get => _speedMultiplier;
@@ -82,6 +84,8 @@ public sealed class SpringAnimator : IDisposable
                     anyActive = true;
             }
         }
+
+        FrameStepped?.Invoke();
 
         if (!anyActive)
         {

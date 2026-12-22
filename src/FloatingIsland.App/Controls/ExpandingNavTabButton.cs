@@ -20,10 +20,6 @@ public sealed class ExpandingNavTabButton : Button
         nameof(IsActive), typeof(bool), typeof(ExpandingNavTabButton),
         new PropertyMetadata(false, OnVisualStatePropertyChanged));
 
-    public static readonly DependencyProperty HideIconWhenActiveProperty = DependencyProperty.Register(
-        nameof(HideIconWhenActive), typeof(bool), typeof(ExpandingNavTabButton),
-        new PropertyMetadata(false, OnVisualStatePropertyChanged));
-
     private Border? _labelHost;
     private TextBlock? _labelText;
     private TranslateTransform? _labelSlide;
@@ -47,12 +43,6 @@ public sealed class ExpandingNavTabButton : Button
     {
         get => (bool)GetValue(IsActiveProperty);
         set => SetValue(IsActiveProperty, value);
-    }
-
-    public bool HideIconWhenActive
-    {
-        get => (bool)GetValue(HideIconWhenActiveProperty);
-        set => SetValue(HideIconWhenActiveProperty, value);
     }
 
     static ExpandingNavTabButton()

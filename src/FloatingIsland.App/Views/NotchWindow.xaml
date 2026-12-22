@@ -40,44 +40,48 @@
                 <TranslateTransform x:Name="IslandOffsetTransform" Y="0" />
             </Grid.RenderTransform>
 
-            <!-- Layer 1: Dedicated Shadow Surface (kept separate from text to preserve ClearType) -->
+            <!-- Layer 1: Dedicated single-layer soft shadow surface (kept separate from text to preserve ClearType) -->
             <controls:NotchChrome x:Name="ShadowLayer"
                                   Fill="{StaticResource NotchBgBrush}"
                                   BorderBrush="Transparent"
-                                  CornerRadius="16"
+                                  CornerRadius="18"
                                   EarRadius="8"
-                                  Width="204"
-                                  Height="32"
+                                  Width="132"
+                                  Height="36"
                                   Opacity="0"
                                   IsHitTestVisible="False">
                 <controls:NotchChrome.Effect>
-                    <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="5" Direction="270" Opacity="0.38" />
+                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="5" Direction="270" Opacity="0.38" />
                 </controls:NotchChrome.Effect>
             </controls:NotchChrome>
 
-            <!-- Layer 2: Crisp Obsidian Shell + Hairline Rim -->
+            <!-- Layer 2: Crisp Obsidian Shell + 1px 8% White Hairline Rim -->
             <controls:NotchChrome x:Name="Chrome"
                                   Fill="{StaticResource NotchBgBrush}"
                                   BorderBrush="{StaticResource ShellRimBrush}"
-                                  CornerRadius="16"
+                                  CornerRadius="18"
                                   EarRadius="8"
-                                  Width="204"
-                                  Height="32"
+                                  Width="132"
+                                  Height="36"
                                   IsHitTestVisible="True" />
 
             <!-- Layer 3: Clipped Content Host -->
             <Grid x:Name="ContentHost"
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Stretch"
-                  Width="204"
-                  Height="32">
+                  Width="132"
+                  Height="36">
 
-                <!-- 1. Ultra-Thin Strip View (AutoSlim: live spectrum when playing, compact clock when idle) -->
-                <Grid x:Name="UltraThinView" Visibility="Collapsed" Margin="10,0" HorizontalAlignment="Center" VerticalAlignment="Center" Height="20">
-                    <!-- Playing: mini adaptive spectrum visualizer -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
+                <!-- 1. Ultra-Thin Strip View (Height 24, CornerRadius 12 — no status dots) -->
+                <Grid x:Name="UltraThinView" Visibility="Collapsed" Margin="16,0" HorizontalAlignment="Center" VerticalAlignment="Center" Height="24">
+                    <!-- Playing: 4-bar adaptive spectrum centered -->
+                    <controls:SpectrumBars Width="24" Height="12"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Center"
+                                           Levels="{Binding NowTab.SpectrumLevels}"
+                                           BarColors="{Binding NowTab.AdaptiveSpectrumColors}">
+                        <controls:SpectrumBars.Style>
+                            <Style TargetType="controls:SpectrumBars">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
@@ -85,32 +89,20 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </StackPanel.Style>
-                        <Ellipse Width="4.5" Height="4.5" Margin="0,0,7,0" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{StaticResource DoneFgBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding NowTab.HasWorkingAgent}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding LocalSendTab.IsSending}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource AccentPrimaryBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <controls:SpectrumBars Width="24" Height="11"
-                                               VerticalAlignment="Center"
-                                               Levels="{Binding NowTab.SpectrumLevels}"
-                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}" />
-                    </StackPanel>
+                        </controls:SpectrumBars.Style>
+                    </controls:SpectrumBars>
 
-                    <!-- Idle: compact clock + optional activity dot -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
+                    <!-- Idle: centered 11 Medium clock -->
+                    <TextBlock Text="{Binding NowTab.ClockTime}"
+                               FontFamily="{StaticResource AppFontFamily}"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="11"
+                               FontWeight="Medium"
+                               Typography.NumeralAlignment="Tabular"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
                                 <Setter Property="Visibility" Value="Visible" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
@@ -118,40 +110,15 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </StackPanel.Style>
-                        <Ellipse Width="5" Height="5" Margin="0,0,6,0" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding NowTab.HasWorkingAgent}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding LocalSendTab.IsSending}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Setter Property="Fill" Value="{StaticResource AccentPrimaryBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <TextBlock Text="{Binding NowTab.ClockTime}"
-                                   Style="{StaticResource ClockTextStyle}"
-                                   FontSize="10.5"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </Grid>
 
-                <!-- 2. Full Collapsed Pill View (3-Tier Priority: P1 Media > P2 Toast > P3 Working / Transfer / Clock) -->
-                <Grid x:Name="FullPillView" Visibility="Visible" Margin="18,0" VerticalAlignment="Center">
-                    <Grid.LayoutTransform>
-                        <ScaleTransform x:Name="FullPillScaleTransform" ScaleX="1" ScaleY="1" />
-                    </Grid.LayoutTransform>
+                <!-- 2. Full Collapsed Pill View (36px standard, 44px ActiveTransfer — NO ScaleTransform) -->
+                <Grid x:Name="FullPillView" Visibility="Visible" Margin="16,0" VerticalAlignment="Center">
 
-                    <!-- P1: Media / Video Playing -->
-                    <Grid VerticalAlignment="Center">
+                    <!-- Mode: Media Playing (264-320 x 36) -->
+                    <Grid x:Name="PillMediaHost" VerticalAlignment="Center">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -163,30 +130,31 @@
                             </Style>
                         </Grid.Style>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="24" />
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="24" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="20" Height="20" CornerRadius="5" Background="#23232C" ClipToBounds="True">
+                        <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Background="#23232C" ClipToBounds="True">
                             <Grid>
                                 <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="10" Height="10" Stroke="{StaticResource TextMutedBrush}"
+                                      Width="12" Height="12" Stroke="{StaticResource TextMutedBrush}"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <Image Source="{Binding NowTab.AlbumArt}" Stretch="UniformToFill" />
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
-                            <TextBlock Text="{Binding NowTab.MediaTitle}" Style="{StaticResource SubtitleTextStyle}"
+                            <TextBlock Text="{Binding NowTab.MediaTitle}" Style="{StaticResource BaseTextStyle}"
                                        Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                       FontSize="11.5" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                       FontSize="13" MaxWidth="148" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding NowTab.MediaArtist}"
-                                       Margin="6,0,0,0" MaxWidth="68" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                       Margin="6,0,0,0" MaxWidth="74" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                 <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                                         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                                        <Setter Property="FontSize" Value="11" />
+                                        <Setter Property="FontSize" Value="12" />
+                                        <Setter Property="FontWeight" Value="Regular" />
                                         <Setter Property="Visibility" Value="Visible" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding NowTab.HasMediaArtist}" Value="False">
@@ -199,14 +167,14 @@
                         </StackPanel>
                         <controls:SpectrumBars x:Name="OuterSpectrumBars"
                                                Grid.Column="4"
-                                               Width="20" Height="13"
+                                               Width="24" Height="14"
                                                VerticalAlignment="Center"
                                                Levels="{Binding NowTab.SpectrumLevels}"
                                                BarColors="{Binding NowTab.AdaptiveSpectrumColors}" />
                     </Grid>
 
-                    <!-- P2: Transient Toast (Copied / AI Done / LocalSend Done) -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- Mode: Transient Toast (200-340 x 36, 2.5s auto-return) -->
+                    <StackPanel x:Name="PillToastHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -247,16 +215,16 @@
                                 </Path>
                             </Grid>
                         </Border>
-                        <TextBlock Text="{Binding ToastTitle}" Style="{StaticResource SubtitleTextStyle}"
+                        <TextBlock Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                   FontSize="11.5" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding ToastSubtitle}" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
-                                   Margin="7,0,0,0" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                   FontSize="13" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ToastSubtitle}" Style="{StaticResource BaseTextStyle}"
+                                   Foreground="{StaticResource TextSecondaryBrush}" FontWeight="Regular" FontSize="12"
+                                   Margin="7,0,0,0" MaxWidth="172" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- P3a: AI Working -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- Mode: AI Working (168-220 x 36) -->
+                    <StackPanel x:Name="PillAgentHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -268,18 +236,18 @@
                             </Style>
                         </StackPanel.Style>
                         <Path Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
-                              Width="12" Height="12" Stroke="{StaticResource WorkingFgBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock Text="AI" Style="{StaticResource SubtitleTextStyle}"
+                              Width="14" Height="14" Stroke="{StaticResource WorkingFgBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="AI" Style="{StaticResource BaseTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
-                                   FontSize="11.5" VerticalAlignment="Center" />
-                        <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding NowTab.AgentSummaryText}" Style="{StaticResource CaptionTextStyle}"
-                                       Foreground="{StaticResource WorkingFgBrush}" FontSize="10" FontWeight="SemiBold" />
+                                   FontSize="13" VerticalAlignment="Center" />
+                        <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="9" Padding="7,2" Margin="9,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding NowTab.AgentSummaryText}" Style="{StaticResource BaseTextStyle}"
+                                       Foreground="{StaticResource WorkingFgBrush}" FontSize="11" FontWeight="Medium" />
                         </Border>
                     </StackPanel>
 
-                    <!-- P3b: Active LocalSend Transfer -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- Mode: Active LocalSend Transfer (220-300 x 44, 2 rows + 4px progress bar) -->
+                    <StackPanel x:Name="PillTransferHost" VerticalAlignment="Center">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -290,15 +258,28 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
-                              Width="11" Height="11" Stroke="{StaticResource AccentPrimaryBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding LocalSendTab.ActiveProgressPercent, StringFormat=Đang gửi {0:0}%}"
-                                   Style="{StaticResource SubtitleTextStyle}" Foreground="{StaticResource TextPrimaryBrush}"
-                                   FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" />
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
+                                      Width="13" Height="13" Stroke="{StaticResource AccentPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Đang gửi" Style="{StaticResource BaseTextStyle}"
+                                           Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
+                                           FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding LocalSendTab.ActiveProgressPercent, StringFormat={}{0:0}%}"
+                                       Style="{StaticResource BaseTextStyle}" Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontWeight="SemiBold" FontSize="12" Typography.NumeralAlignment="Tabular"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                        <ProgressBar Style="{StaticResource RoundedProgressBarStyle}"
+                                     Height="4" Margin="0,5,0,0"
+                                     Minimum="0" Maximum="100"
+                                     Foreground="{StaticResource AccentPrimaryBrush}"
+                                     Value="{Binding LocalSendTab.ActiveProgressPercent, Mode=OneWay}" />
                     </StackPanel>
 
-                    <!-- P3c: Idle Clock -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- Mode: Idle Clock / Clock + Date (132 or 196 x 36, no dot, no icon, static colon) -->
+                    <StackPanel x:Name="PillClockHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -309,23 +290,42 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <Ellipse Width="6" Height="6" Fill="{StaticResource DoneFgBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding NowTab.ClockTime}" Style="{StaticResource ClockTextStyle}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding NowTab.ClockDate}"
+                                   FontFamily="{StaticResource AppFontFamily}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   FontSize="12" FontWeight="Regular"
+                                   Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowClockDateOnPill}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding NowTab.ClockTime}"
+                                   Style="{StaticResource ClockTextStyle}"
+                                   FontSize="15" FontWeight="Medium"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
 
-                <!-- 3. Expanded Panel View (Static Top Nav + Morphing Content) -->
-                <Grid x:Name="ExpandedView" Visibility="Collapsed" Margin="12,0">
+                <!-- 3. Expanded Panel View (620 x H, CornerRadius 28, Padding 16, inner cards 12) -->
+                <Grid x:Name="ExpandedView" Visibility="Collapsed" Margin="16">
                     <Grid.RenderTransform>
                         <TranslateTransform x:Name="ContentSlideTransform" Y="0" />
                     </Grid.RenderTransform>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="46" />
+                        <RowDefinition Height="36" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Static 46 DIP Top Navigation Bar (Smooth Hover-Reveal Labels) -->
-                    <Grid Grid.Row="0" Margin="6,8,6,2">
+                    <!-- Static 36 DIP Top Navigation Bar (fixed icons on all tabs) -->
+                    <Grid Grid.Row="0">
                         <!-- Left Capsule: Primary Tabs -->
                         <Border Background="{StaticResource NavTrackBgBrush}"
                                 BorderBrush="{StaticResource HairlineBrush}"
@@ -341,8 +341,7 @@
                                                                 Tag="Now"
                                                                 ToolTip="Now"
                                                                 Label="Now"
-                                                                IconData="{StaticResource IconMusic}"
-                                                                HideIconWhenActive="True">
+                                                                IconData="{StaticResource IconMusic}">
                                     <controls:ExpandingNavTabButton.Style>
                                         <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
                                                BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
@@ -415,7 +414,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Right Circular Utility Actions (CiiBoard style) -->
+                        <!-- Right Circular Utility Actions (32x32) -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Grid>
                                 <Button x:Name="BtnLocalSend" Click="TabButton_Click" Tag="LocalSend" ToolTip="LocalSend (LAN)">
@@ -428,7 +427,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
-                                    <Path Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
+                                    <Path Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
                                 </Button>
                                 <Ellipse Width="6" Height="6" Fill="{StaticResource DoneFgBrush}"
                                          HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" IsHitTestVisible="False">
@@ -445,7 +444,7 @@
                                 </Ellipse>
                             </Grid>
 
-                            <Button x:Name="BtnScreenshot" Margin="5,0,0,0" Click="TabButton_Click" Tag="Screenshot" ToolTip="Chụp màn hình">
+                            <Button x:Name="BtnScreenshot" Margin="6,0,0,0" Click="TabButton_Click" Tag="Screenshot" ToolTip="Chụp màn hình">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
                                         <Style.Triggers>
@@ -455,10 +454,10 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Button.Style>
-                                <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
+                                <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
                             </Button>
 
-                            <Button x:Name="BtnRecord" Margin="5,0,0,0" Click="TabButton_Click" Tag="Record" ToolTip="Quay màn hình">
+                            <Button x:Name="BtnRecord" Margin="6,0,0,0" Click="TabButton_Click" Tag="Record" ToolTip="Quay màn hình">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
                                         <Style.Triggers>
@@ -468,14 +467,14 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Button.Style>
-                                <Path Data="{StaticResource IconVideo}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
+                                <Path Data="{StaticResource IconVideo}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
                             </Button>
 
-                            <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="9,0" VerticalAlignment="Center" />
+                            <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="10,0" VerticalAlignment="Center" />
 
                             <Button x:Name="BtnSettings" Style="{StaticResource UtilityCircleButtonStyle}"
                                     Click="SettingsButton_Click" ToolTip="Cài đặt">
-                                <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="13.5" Height="13.5" />
+                                <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -484,32 +483,83 @@
                     <ContentControl x:Name="TabContentHost" Grid.Row="1" />
                 </Grid>
 
-                <!-- 4. Drop-to-Send Overlay View (upgraded with dashed tiles in Task 7) -->
-                <Grid x:Name="DropToSendView" Visibility="Collapsed" Margin="14,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Margin="10,12,10,8">
-                        <TextBlock Text="Thả để gửi hoặc ghim tạm" Style="{StaticResource TitleTextStyle}" HorizontalAlignment="Left" />
-                        <TextBlock Text="Esc" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
+                <!-- 4. Drop-to-Send View (0-1 peer: 360x120 2 tiles; 2+ peers: compact row <= 620x136/244) -->
+                <Grid x:Name="DropToSendView" Visibility="Collapsed" Margin="12">
+                    <!-- 0-1 peer: strictly 2 equal dashed tiles side by side -->
+                    <UniformGrid Columns="2" Rows="1">
+                        <UniformGrid.Style>
+                            <Style TargetType="UniformGrid">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LocalSendTab.HasMultiplePeers}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </UniformGrid.Style>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6,0,6,12">
-                        <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Top">
-                            <Border Width="132" Height="106" Margin="6" Background="{StaticResource CardBgBrush}"
-                                    BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="14"
+                        <Border Margin="0,0,5,0" Background="{StaticResource CardBgBrush}"
+                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
+                                AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver"
+                                DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
+                            <Grid>
+                                <Rectangle RadiusX="12" RadiusY="12"
+                                           Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
+                                           StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
+                                          Width="24" Height="24" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Khay file" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="Medium"
+                                               Margin="0,8,0,0" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Margin="5,0,0,0" Background="{StaticResource CardBgBrush}"
+                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
+                                AllowDrop="True" Drop="DropToLocalSendTile_Drop" DragOver="DropTarget_DragOver"
+                                DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
+                            <Grid>
+                                <Rectangle RadiusX="12" RadiusY="12"
+                                           Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
+                                           StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0">
+                                    <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
+                                          Width="24" Height="24" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding LocalSendTab.DropLocalSendLabel}" Style="{StaticResource BaseTextStyle}"
+                                               FontSize="12" FontWeight="Medium" Margin="0,8,0,0"
+                                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- 2+ peers: compact horizontal wrap panel preserving 1-step direct peer drops -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer.Style>
+                            <Style TargetType="ScrollViewer">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LocalSendTab.HasMultiplePeers}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ScrollViewer.Style>
+                        <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="140" Height="106" Margin="4" Background="{StaticResource CardBgBrush}"
+                                    BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
                                     AllowDrop="True" Drop="DropToTray_Drop" DragOver="DropTarget_DragOver"
                                     DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave">
                                 <Grid>
-                                    <Rectangle RadiusX="14" RadiusY="14"
+                                    <Rectangle RadiusX="12" RadiusY="12"
                                                Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
                                                StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
                                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                         <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
-                                        <TextBlock Text="File Tray" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2" HorizontalAlignment="Center" />
-                                        <TextBlock Text="Ghim giữ tạm" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
+                                              Width="24" Height="24" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Khay file" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="Medium"
+                                                   Margin="0,8,0,0" HorizontalAlignment="Center" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -522,20 +572,20 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Width="132" Height="106" Margin="6" Background="{StaticResource CardBgBrush}"
-                                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="14"
+                                        <Border Width="140" Height="106" Margin="4" Background="{StaticResource CardBgBrush}"
+                                                BorderBrush="{StaticResource DashedBorderBrush}" BorderThickness="0" CornerRadius="12"
                                                 AllowDrop="True" Drop="DropToPeer_Drop" DragOver="DropTarget_DragOver"
                                                 DragEnter="DropTile_DragEnter" DragLeave="DropTile_DragLeave" Tag="{Binding}">
                                             <Grid>
-                                                <Rectangle RadiusX="14" RadiusY="14"
+                                                <Rectangle RadiusX="12" RadiusY="12"
                                                            Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
                                                            StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
                                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
                                                     <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
-                                                          Width="20" Height="20" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource TitleTextStyle}" Margin="0,8,0,2"
+                                                          Width="24" Height="24" Stroke="{StaticResource DoneFgBrush}" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}"
+                                                               FontSize="12" FontWeight="Medium" Margin="0,8,0,0"
                                                                HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="Thả để gửi" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" />
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
@@ -544,6 +594,141 @@
                             </ItemsControl>
                         </WrapPanel>
                     </ScrollViewer>
+                </Grid>
+
+                <!-- 5. Unified Incoming Approval View (380x96 file/progress/done, 380x156 text preview) -->
+                <Grid x:Name="IncomingApprovalView" Visibility="Collapsed" Margin="14"
+                      DataContext="{Binding IncomingApproval}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header row: icon + title/subtitle + subtle dismiss X -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9" Background="{StaticResource CardBgBrush}" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconSmartphone}" Style="{StaticResource LucideIconPathStyle}"
+                                  Width="15" Height="15" Stroke="{StaticResource AccentPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SummaryTitle}" Style="{StaticResource BaseTextStyle}"
+                                       FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding SummarySubtitle}" Style="{StaticResource BaseTextStyle}"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" FontWeight="Regular"
+                                       Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="30" Height="30"
+                                VerticalAlignment="Top" Command="{Binding DismissCommand}" ToolTip="Đóng">
+                            <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
+                                  Stroke="{StaticResource TextSecondaryBrush}" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Optional 3-line text preview -->
+                    <Border Grid.Row="1" Margin="0,8,0,0" Background="{StaticResource CardBgBrush}" CornerRadius="10" Padding="10,7">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsAwaitingDecision}" Value="True" />
+                                            <Condition Binding="{Binding IsTextOnly}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding TextPreview}" Style="{StaticResource BaseTextStyle}"
+                                   Foreground="{StaticResource TextPrimaryBrush}" FontSize="12"
+                                   MaxHeight="48" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                    </Border>
+
+                    <!-- Footer action / progress row -->
+                    <Grid Grid.Row="2" VerticalAlignment="Bottom">
+                        <!-- Awaiting Decision -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAwaitingDecision}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Từ chối"
+                                    Command="{Binding RejectCommand}" Margin="0,0,8,0" />
+                            <Button Style="{StaticResource PrimaryLightActionPillStyle}" Command="{Binding AcceptCommand}">
+                                <Button.Content>
+                                    <TextBlock FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Nhận" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DataContext.IncomingApproval.IsTextOnly, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                        <Setter Property="Text" Value="Copy" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Button.Content>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Transferring Progress -->
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,0,4">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsTransferring}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Grid Margin="0,0,0,5">
+                                <TextBlock Text="Đang nhận..." Style="{StaticResource BaseTextStyle}"
+                                           Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0:0}%}"
+                                           Style="{StaticResource BaseTextStyle}" Foreground="{StaticResource TextPrimaryBrush}"
+                                           FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ProgressBar Style="{StaticResource RoundedProgressBarStyle}"
+                                         Height="4" Minimum="0" Maximum="100"
+                                         Value="{Binding ProgressPercent, Mode=OneWay}"
+                                         Foreground="{StaticResource AccentPrimaryBrush}" />
+                        </StackPanel>
+
+                        <!-- Completed File Actions -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Mở thư mục"
+                                    Command="{Binding OpenSavedFolderCommand}" Margin="0,0,8,0" />
+                            <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="Mở file"
+                                    Command="{Binding OpenSavedFileCommand}" />
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Grid>
         </Grid>

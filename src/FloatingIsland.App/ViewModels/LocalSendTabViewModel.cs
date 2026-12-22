@@ -22,6 +22,9 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
     [ObservableProperty] private string _activeTransferLabel = string.Empty;
     [ObservableProperty] private LocalSendPeer? _selectedPeer;
     [ObservableProperty] private bool _hasPeers;
+    [ObservableProperty] private bool _hasMultiplePeers;
+    [ObservableProperty] private string _dropLocalSendLabel = "LocalSend";
+    [ObservableProperty] private string _dropLocalSendSubtitle = "Gửi qua LAN";
     [ObservableProperty] private int _trayItemCount;
     [ObservableProperty] private bool _hasTrayItems;
     [ObservableProperty] private string _traySummaryText = "0 tệp";
@@ -74,6 +77,9 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
                 Peers.Add(p);
 
             HasPeers = Peers.Count > 0;
+            HasMultiplePeers = Peers.Count >= 2;
+            DropLocalSendLabel = Peers.Count == 1 ? Peers[0].Alias : "LocalSend";
+            DropLocalSendSubtitle = Peers.Count == 1 ? "Thả để gửi ngay" : "Chưa có thiết bị LAN";
             if (Peers.Count == 1)
             {
                 SelectedPeer = Peers[0];
