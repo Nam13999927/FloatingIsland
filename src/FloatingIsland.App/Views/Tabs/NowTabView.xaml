@@ -3,7 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:FloatingIsland.App.Controls">
     <Grid Margin="0,12,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
+        <Grid Grid.Row="0">
         <!-- CASE 1: HasMedia == true — Apple-style 2-column Media + Synced Lyrics -->
         <Grid>
             <Grid.Style>
@@ -498,6 +503,65 @@
             <TextBlock Grid.Row="2" Text="Nhấn vào phiên để chuyển tới cửa sổ." Style="{StaticResource CaptionTextStyle}"
                        FontSize="10" Margin="6,6,0,0" />
         </Grid>
+        </Grid>
+
+        <!-- Stage 3: Compact Bluetooth Battery chip row (only when devices report battery) -->
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding BluetoothDevices}" Margin="0,8,0,0">
+            <ItemsControl.Style>
+                <Style TargetType="ItemsControl">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasBluetoothDevices}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.Style>
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Height="24" CornerRadius="12" Background="{StaticResource CardBgBrush}"
+                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1"
+                            Padding="8,0" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconBluetooth}" Width="11" Height="11" Stretch="Uniform"
+                                  StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Margin="0,0,5,0" VerticalAlignment="Center">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
+                                                <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource CaptionTextStyle}" FontSize="10.5"
+                                       MaxWidth="110" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding BatteryPercent, StringFormat={}{0}%}" FontSize="10.5" FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource AccentAmberBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
     </Grid>
 
     <UserControl.Resources>

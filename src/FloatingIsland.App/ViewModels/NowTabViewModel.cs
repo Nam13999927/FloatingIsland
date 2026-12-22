@@ -11,6 +11,7 @@ using FloatingIsland.Core.Agents;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Media;
+using FloatingIsland.Core.SystemFlyouts;
 using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.Windowing;
 
@@ -70,6 +71,11 @@ public sealed partial class AgentSessionItemViewModel : ObservableObject
     }
 }
 
+public sealed record BluetoothBatteryChipItem(string Id, string Name, int BatteryPercent, string Category)
+{
+    public bool IsLowBattery => BatteryPercent < BluetoothBatteryAlertTracker.LowThreshold;
+}
+
 public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 {
     private static readonly IReadOnlyList<Color> DefaultSpectrumColors =
@@ -126,6 +132,9 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<LyricLineViewModel> LyricLines { get; } = new();
     public ObservableCollection<AgentSessionItemViewModel> AgentSessions { get; } = new();
+    public ObservableCollection<BluetoothBatteryChipItem> BluetoothDevices { get; } = new();
+
+    [ObservableProperty] private bool _hasBluetoothDevices;
 
     public event Action<AgentSessionInfo>? AgentSessionCompleted;
     public event Action? LayoutHeightHintChanged;
@@ -159,6 +168,25 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
         }
 
         UpdateClock();
+    }
+
+    public void UpdateBluetoothDevices(IReadOnlyList<BluetoothBatteryDevice> devices)
+    {
+        bool hadDevices = HasBluetoothDevices;
+        void Apply()
+        {
+            BluetoothDevices.Clear();
+            foreach (var d in devices)
+                BluetoothDevices.Add(new BluetoothBatteryChipItem(d.Id, d.Name, d.BatteryPercent, d.Category));
+            HasBluetoothDevices = BluetoothDevices.Count > 0;
+            if (hadDevices != HasBluetoothDevices)
+                LayoutHeightHintChanged?.Invoke();
+        }
+
+        if (Application.Current?.Dispatcher is { } disp && !disp.CheckAccess())
+            disp.BeginInvoke(Apply);
+        else
+            Apply();
     }
 
     public void RefreshVisualPreferences()
