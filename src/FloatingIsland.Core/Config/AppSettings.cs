@@ -61,4 +61,24 @@ public sealed class AppSettings
     public bool TelegramNotifyOnWorking { get; set; } = false;
     public bool TelegramNotifyOnDone { get; set; } = true;
     public int TelegramDebounceSeconds { get; set; } = 5;
+
+    // Stage 3: Capture & Recording
+    public string CaptureSaveDir { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+        "FloatingIsland");
+    public bool AutoSaveScreenshotPng { get; set; } = false;
+    public bool HideIslandFromCapture { get; set; } = true;
+    public string ScreenshotHotkey { get; set; } = "Ctrl+Shift+S";
+    public string RecordHotkey { get; set; } = "Ctrl+Shift+R";
+    public bool RecordSystemAudio { get; set; } = true;
+    public bool RecordMicrophone { get; set; } = false;
+    public int RecordingFps { get; set; } = 30;
+    public string RecordingQuality { get; set; } = "Standard";
+
+    // Stage 3: System Flyouts & Startup
+    public bool EnableVolumeFlyout { get; set; } = true;
+    public bool EnableBrightnessFlyout { get; set; } = true;
+    public bool EnableMicPrivacyIndicator { get; set; } = true;
+    public bool EnableBluetoothBattery { get; set; } = true;
+    public bool StartWithWindows { get; set; } = false;
 }

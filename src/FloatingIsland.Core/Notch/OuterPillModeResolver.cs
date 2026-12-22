@@ -6,7 +6,9 @@ public enum OuterPillMode
     TransientToast,
     AgentWorking,
     ActiveTransfer,
-    Clock
+    Clock,
+    SystemFlyout,
+    Recording
 }
 
 public static class OuterPillModeResolver
@@ -16,10 +18,18 @@ public static class OuterPillModeResolver
         bool hasActiveToast,
         bool hasWorkingAgent,
         bool hasActiveTransfer,
-        bool isInterruptiveToast = false)
+        bool isInterruptiveToast = false,
+        bool hasSystemFlyout = false,
+        bool isRecording = false)
     {
+        if (hasSystemFlyout)
+            return OuterPillMode.SystemFlyout;
+
         if (hasActiveToast)
             return OuterPillMode.TransientToast;
+
+        if (isRecording)
+            return OuterPillMode.Recording;
 
         if (isMediaPlaying)
             return OuterPillMode.Media;

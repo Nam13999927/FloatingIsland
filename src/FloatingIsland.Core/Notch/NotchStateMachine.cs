@@ -50,10 +50,17 @@ public sealed class NotchStateMachine
             return CurrentState;
         }
 
+        if (snapshot.HasCaptureResult)
+        {
+            _lastExpandedActivityAt = DateTimeOffset.MinValue;
+            CurrentState = NotchVisualState.CaptureResult;
+            return CurrentState;
+        }
+
         if (snapshot.IsWindowMovingOrResizing)
         {
             _lastExpandedActivityAt = DateTimeOffset.MinValue;
-            CurrentState = restingState;
+            CurrentState = snapshot.IsRecording ? NotchVisualState.FullPill : restingState;
             return CurrentState;
         }
 
@@ -71,7 +78,7 @@ public sealed class NotchStateMachine
             return NotchVisualState.Expanded;
         }
 
-        if (snapshot.HasInterruptiveToast || snapshot.HasTransientToast)
+        if (snapshot.HasSystemFlyout || snapshot.HasInterruptiveToast || snapshot.HasTransientToast || snapshot.IsRecording)
         {
             CurrentState = NotchVisualState.FullPill;
             return CurrentState;

@@ -233,4 +233,30 @@ public sealed class NotchStateMachineTests
             NotchVisualState.FullPill,
             sm.Evaluate(CreateSnapshot(isPointerInsideNotch: false), t0.AddMilliseconds(30)));
     }
+
+    [Fact]
+    public void Evaluate_CaptureResult_SurvivesWindowMoveAndSuppressesHoverAndBouncesCleanly()
+    {
+        var sm = new NotchStateMachine(TimeSpan.FromMilliseconds(300));
+        var t0 = DateTimeOffset.UtcNow;
+        var snap = CreateSnapshot(hasMaximizedWindow: true, isWindowMovingOrResizing: true, isPointerInsideNotch: true, isPinnedOpen: true)
+            with { HasCaptureResult = true };
+        Assert.Equal(NotchVisualState.CaptureResult, sm.Evaluate(snap, t0));
+        Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(snap with { IsGameModeManual = true }, t0));
+        Assert.Equal(NotchVisualState.IncomingApproval, sm.Evaluate(snap with { HasIncomingApproval = true }, t0));
+        Assert.Equal(NotchVisualState.DropToSend, sm.Evaluate(snap with { IsWindowMovingOrResizing = false, IsDragOverDropZone = true }, t0));
+        Assert.Equal(NotchVisualState.UltraThinStrip, sm.Evaluate(CreateSnapshot(hasMaximizedWindow: true) with { HasCaptureResult = false }, t0.AddMilliseconds(10)));
+    }
+
+    [Fact]
+    public void Evaluate_RecordingAndSystemFlyout_PeekAboveMakeRoomAndAutoSlim()
+    {
+        var sm = new NotchStateMachine();
+        var t0 = DateTimeOffset.UtcNow;
+        Assert.Equal(NotchVisualState.FullPill, sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { IsRecording = true }, t0));
+        Assert.Equal(NotchVisualState.FullPill, sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true, isWindowMovingOrResizing: true) with { IsRecording = true }, t0));
+        Assert.Equal(NotchVisualState.FullPill, sm.Evaluate(CreateSnapshot(NotchDisplayMode.AutoSlim, hasMaximizedWindow: true) with { HasSystemFlyout = true }, t0));
+        Assert.Equal(NotchVisualState.AutoHidden, sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true, isWindowMovingOrResizing: true) with { HasSystemFlyout = true }, t0));
+        Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(CreateSnapshot(isExclusiveFullscreen: true, hideOnExclusiveFullscreen: true) with { IsRecording = true, HasSystemFlyout = true }, t0));
+    }
 }

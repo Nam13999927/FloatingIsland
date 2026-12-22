@@ -80,4 +80,13 @@ public sealed class OuterPillModeResolverTests
                 hasWorkingAgent: false,
                 hasActiveTransfer: false));
     }
+
+    [Fact]
+    public void Resolve_Stage3Priority_SystemFlyoutThenToastThenRecordingThenMedia()
+    {
+        Assert.Equal(OuterPillMode.SystemFlyout, OuterPillModeResolver.Resolve(true, true, true, true, true, hasSystemFlyout: true, isRecording: true));
+        Assert.Equal(OuterPillMode.TransientToast, OuterPillModeResolver.Resolve(true, true, true, true, false, hasSystemFlyout: false, isRecording: true));
+        Assert.Equal(OuterPillMode.Recording, OuterPillModeResolver.Resolve(true, false, true, true, false, hasSystemFlyout: false, isRecording: true));
+        Assert.Equal(OuterPillMode.Media, OuterPillModeResolver.Resolve(true, false, true, true, false, hasSystemFlyout: false, isRecording: false));
+    }
 }

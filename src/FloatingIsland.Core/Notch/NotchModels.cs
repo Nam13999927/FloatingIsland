@@ -10,7 +10,8 @@ public enum NotchVisualState
     FullPill,
     Expanded,
     DropToSend,
-    IncomingApproval
+    IncomingApproval,
+    CaptureResult
 }
 
 public sealed record NotchEnvironmentSnapshot(
@@ -27,4 +28,7 @@ public sealed record NotchEnvironmentSnapshot(
     bool HasTransientToast = false,
     bool HasInterruptiveToast = false,
     bool IsGameModeManual = false,
-    bool HasIncomingApproval = false);
+    bool HasIncomingApproval = false,
+    bool HasSystemFlyout = false,
+    bool IsRecording = false,
+    bool HasCaptureResult = false);

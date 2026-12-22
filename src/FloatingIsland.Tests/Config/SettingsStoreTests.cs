@@ -55,7 +55,21 @@ public sealed class SettingsStoreTests : IDisposable
             LocalSendEnabled = false,
             LocalSendDownloadDir = @"D:\Incoming",
             AutoAcceptTrustedFingerprints = true,
-            TrustedFingerprints = new List<string> { "abc123" }
+            TrustedFingerprints = new List<string> { "abc123" },
+            CaptureSaveDir = @"D:\Captures",
+            AutoSaveScreenshotPng = true,
+            HideIslandFromCapture = false,
+            ScreenshotHotkey = "Alt+Shift+S",
+            RecordHotkey = "Alt+Shift+R",
+            RecordSystemAudio = false,
+            RecordMicrophone = true,
+            RecordingFps = 60,
+            RecordingQuality = "High",
+            EnableVolumeFlyout = false,
+            EnableBrightnessFlyout = false,
+            EnableMicPrivacyIndicator = false,
+            EnableBluetoothBattery = false,
+            StartWithWindows = true
         };
 
         store.Save(original);
@@ -75,6 +89,20 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(@"D:\Incoming", loaded.LocalSendDownloadDir);
         Assert.True(loaded.AutoAcceptTrustedFingerprints);
         Assert.Equal(new[] { "abc123" }, loaded.TrustedFingerprints);
+        Assert.Equal(@"D:\Captures", loaded.CaptureSaveDir);
+        Assert.True(loaded.AutoSaveScreenshotPng);
+        Assert.False(loaded.HideIslandFromCapture);
+        Assert.Equal("Alt+Shift+S", loaded.ScreenshotHotkey);
+        Assert.Equal("Alt+Shift+R", loaded.RecordHotkey);
+        Assert.False(loaded.RecordSystemAudio);
+        Assert.True(loaded.RecordMicrophone);
+        Assert.Equal(60, loaded.RecordingFps);
+        Assert.Equal("High", loaded.RecordingQuality);
+        Assert.False(loaded.EnableVolumeFlyout);
+        Assert.False(loaded.EnableBrightnessFlyout);
+        Assert.False(loaded.EnableMicPrivacyIndicator);
+        Assert.False(loaded.EnableBluetoothBattery);
+        Assert.True(loaded.StartWithWindows);
     }
 
     [Fact]
@@ -105,6 +133,33 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.LyricsSyncEnabled);
         Assert.True(settings.AdaptiveSpectrumColors);
         Assert.False(settings.ShowClockDateOnPill);
+    }
+
+    [Fact]
+    public void Load_LegacyJsonWithoutStage3Fields_AppliesStage3Defaults()
+    {
+        File.WriteAllText(_settingsPath, """{"displayMode":"MakeRoom","localSendPort":53320}""");
+        var store = new SettingsStore(_settingsPath);
+
+        var settings = store.Load();
+
+        Assert.Equal(NotchDisplayMode.MakeRoom, settings.DisplayMode);
+        Assert.Equal(53320, settings.LocalSendPort);
+        Assert.EndsWith("FloatingIsland", settings.CaptureSaveDir);
+        Assert.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), settings.CaptureSaveDir);
+        Assert.False(settings.AutoSaveScreenshotPng);
+        Assert.True(settings.HideIslandFromCapture);
+        Assert.Equal("Ctrl+Shift+S", settings.ScreenshotHotkey);
+        Assert.Equal("Ctrl+Shift+R", settings.RecordHotkey);
+        Assert.True(settings.RecordSystemAudio);
+        Assert.False(settings.RecordMicrophone);
+        Assert.Equal(30, settings.RecordingFps);
+        Assert.Equal("Standard", settings.RecordingQuality);
+        Assert.True(settings.EnableVolumeFlyout);
+        Assert.True(settings.EnableBrightnessFlyout);
+        Assert.True(settings.EnableMicPrivacyIndicator);
+        Assert.True(settings.EnableBluetoothBattery);
+        Assert.False(settings.StartWithWindows);
     }
 
     public void Dispose()

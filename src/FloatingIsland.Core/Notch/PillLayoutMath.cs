@@ -9,6 +9,7 @@ public static class PillLayoutMath
     public const double DropTileOuterWidth = 146.0;
     public const double DropTileOuterHeight = 110.0;
     public const double DropScrollbarWidth = 6.0;
+    public const double MicIndicatorExtraWidth = 22.0;
 
     public static double ComputePillWidth(
         double leadingW,
@@ -25,6 +26,9 @@ public static class PillLayoutMath
             + HorizontalPaddingTotal;
         return Math.Clamp(raw, minW, Math.Max(minW, maxW));
     }
+
+    public static double AddMicIndicatorWidth(double width, bool hasMicIndicator, double maxWidth) =>
+        hasMicIndicator ? Math.Min(Math.Max(width, maxWidth), width + MicIndicatorExtraWidth) : width;
 
     public static double ComputeMorphProgress(
         double startW,
