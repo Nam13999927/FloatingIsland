@@ -17,6 +17,7 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
     private int _pendingEmitPercent;
     private bool _pendingEmitMuted;
     private bool _disposed;
+    private int _generation;
 
     public int CurrentPercent
     {
@@ -32,11 +33,13 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
 
     public void Start()
     {
+        int gen;
         lock (_gate)
         {
             if (_disposed || _started)
                 return;
             _started = true;
+            gen = ++_generation;
         }
 
         MMDeviceEnumerator? enumerator = null;
@@ -47,7 +50,7 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
             bool attached;
             lock (_gate)
             {
-                if (_started && !_disposed)
+                if (_started && !_disposed && _generation == gen)
                 {
                     _enumerator = enumerator;
                     attached = true;
@@ -87,6 +90,7 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
             if (!_started && _enumerator is null)
                 return;
             _started = false;
+            _generation++;
             enumerator = _enumerator;
             _enumerator = null;
             timer = _debounceTimer;
@@ -106,10 +110,12 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
     {
         DetachDevice();
         MMDeviceEnumerator? enumerator;
+        int gen;
         lock (_gate)
         {
             if (!_started || _disposed) return;
             enumerator = _enumerator;
+            gen = _generation;
         }
         if (enumerator is null)
             return;
@@ -120,10 +126,12 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
             int pct = Math.Clamp((int)Math.Round(device.AudioEndpointVolume.MasterVolumeLevelScalar * 100f), 0, 100);
             bool muted = device.AudioEndpointVolume.Mute;
 
+            device.AudioEndpointVolume.OnVolumeNotification += OnVolumeNotification;
+
             bool keep;
             lock (_gate)
             {
-                if (_started && !_disposed)
+                if (_started && !_disposed && _generation == gen)
                 {
                     _device = device;
                     _currentPercent = pct;
@@ -137,10 +145,11 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
                 }
             }
 
-            if (keep)
-                device.AudioEndpointVolume.OnVolumeNotification += OnVolumeNotification;
-            else
+            if (!keep)
+            {
+                try { device.AudioEndpointVolume.OnVolumeNotification -= OnVolumeNotification; } catch { }
                 device.Dispose();
+            }
         }
         catch (COMException)
         {
@@ -227,7 +236,11 @@ public sealed class VolumeMonitorService : IDisposable, IMMNotificationClient
 
     public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
     {
-        if (flow == DataFlow.Render && role == Role.Multimedia && _started)
+        if (flow != DataFlow.Render || role != Role.Multimedia)
+            return;
+        bool active;
+        lock (_gate) active = _started && !_disposed;
+        if (active)
             AttachDefaultRenderDevice();
     }
 

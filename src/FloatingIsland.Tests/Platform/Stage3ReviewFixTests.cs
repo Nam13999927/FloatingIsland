@@ -41,11 +41,55 @@ public sealed class Stage3ReviewFixTests
 
         service.Attach((IntPtr)0x1234);
         Assert.True(service.TryRegister(1, "Ctrl+Shift+S", out _));
+        Assert.Equal("Ctrl+Shift+S", service.GetRegisteredHotkeyText(1));
+
+        // Re-registering the exact same hotkey should early-return without unregister/register churn
+        int callCountBeforeSame = calls.Count;
+        Assert.True(service.TryRegister(1, "Ctrl+Shift+S", out _));
+        Assert.Equal(callCountBeforeSame, calls.Count);
+
+        // Invalid hotkey syntax must preserve existing registration
+        Assert.False(service.TryRegister(1, "InvalidOnlyKey", out var syntaxErr));
+        Assert.False(string.IsNullOrWhiteSpace(syntaxErr));
+        Assert.Equal("Ctrl+Shift+S", service.GetRegisteredHotkeyText(1));
+
         Assert.False(service.TryRegister(1, "Ctrl+Shift+R", out var conflictErr));
         Assert.False(string.IsNullOrWhiteSpace(conflictErr));
 
-        // Previous Ctrl+Shift+S ('S' = 0x53) must be restored after conflict
+        // Previous Ctrl+Shift+S ('S' = 0x53) must be restored after conflict and still dispatch WM_HOTKEY
         Assert.Equal((true, 1, (uint)(HotkeyModifiers.Control | HotkeyModifiers.Shift), (uint)'S'), calls[^1]);
+        Assert.Equal("Ctrl+Shift+S", service.GetRegisteredHotkeyText(1));
+
+        int? firedId = null;
+        service.HotkeyPressed += id => firedId = id;
+        bool handled = service.ProcessWndProcMessage(0x0312, (IntPtr)1);
+        Assert.True(handled);
+        Assert.Equal(1, firedId);
+    }
+
+    [Fact]
+    public void MicPrivacyService_PollOnce_DiscardsResultWhenPollingPausedMidPoll()
+    {
+        MicPrivacyService? service = null;
+        int stateChangedAfterPause = 0;
+
+        service = new MicPrivacyService(
+            readActiveApps: () =>
+            {
+                service!.SetPollingActive(false);
+                // Reset after SetPollingActive(false)'s own notification; PollOnce must not fire afterward
+                stateChangedAfterPause = 0;
+                return new List<string> { "Discord" };
+            },
+            readDefaultMuted: () => false);
+        service.StateChanged += () => stateChangedAfterPause++;
+
+        service.PollOnce();
+
+        Assert.False(service.IsMicInUse);
+        Assert.Equal(string.Empty, service.ActiveAppsSummary);
+        Assert.Equal(0, stateChangedAfterPause);
+        service.Dispose();
     }
 
     [Fact]

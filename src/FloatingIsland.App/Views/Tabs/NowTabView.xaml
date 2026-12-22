@@ -535,7 +535,7 @@
                     </Style>
                 </Border.Style>
                 <Grid>
-                    <Image Source="pack://application:,,,/Assets/Agents/antigravity.png"
+                    <Image Source="pack://application:,,,/FloatingIsland;component/Assets/Agents/antigravity.png"
                            Width="18" Height="18" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality"
                            HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -550,7 +550,7 @@
                             </Style>
                         </Image.Style>
                     </Image>
-                    <Image Source="pack://application:,,,/Assets/Agents/codex.png"
+                    <Image Source="pack://application:,,,/FloatingIsland;component/Assets/Agents/codex.png"
                            Width="20" Height="20" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality"
                            HorizontalAlignment="Center" VerticalAlignment="Center">

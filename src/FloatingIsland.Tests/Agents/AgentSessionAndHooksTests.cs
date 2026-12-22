@@ -254,8 +254,7 @@ public sealed class AgentSessionAndHooksTests : IDisposable
     public async Task HookExecutable_FailOpenWhenNoPipeAndDeliversWhenListening()
     {
         var hookExe = FindHookExecutable();
-        if (hookExe is null)
-            return; // Only skip if Hook project hasn't been built separately
+        Assert.NotNull(hookExe);
 
         // 1. Fail-open when pipe is not listening
         var unusedPipe = "FloatingIsland.NoServer." + Guid.NewGuid().ToString("N");
@@ -354,8 +353,7 @@ public sealed class AgentSessionAndHooksTests : IDisposable
     public async Task HookExecutable_ExitsQuicklyOnOpenStdinAndPreservesCliEvent()
     {
         var hookExe = FindHookExecutable();
-        if (hookExe is null)
-            return;
+        Assert.NotNull(hookExe);
 
         var livePipe = "FloatingIsland.OpenStdin." + Guid.NewGuid().ToString("N");
         await using var server = new NamedPipeHookServer(livePipe);
@@ -455,11 +453,48 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.NotNull(doc["permissions"]);
         var hooks = doc["hooks"]!.AsObject();
         Assert.Equal(2, hooks["Stop"]!.AsArray().Count); // existing + FloatingIsland
-        Assert.Contains("--agent claude --event UserPromptSubmit", hooks["UserPromptSubmit"]!.ToJsonString());
-        Assert.Contains("--agent claude --event SessionEnd", hooks["SessionEnd"]!.ToJsonString());
+        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event UserPromptSubmit", hooks["UserPromptSubmit"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event SessionEnd", hooks["SessionEnd"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
         Assert.Equal(".*", hooks["PreToolUse"]![0]!["matcher"]!.GetValue<string>());
         Assert.Equal(".*", hooks["PostToolUse"]![0]!["matcher"]!.GetValue<string>());
         Assert.Null(hooks["Stop"]![1]!["matcher"]);
+
+        // Removing a single required event must mark hook as not current
+        var missingEventPath = Path.Combine(_tempDir, "claude_missing_ev.json");
+        File.Copy(claudePath, missingEventPath);
+        var missingDoc = JsonNode.Parse(File.ReadAllText(missingEventPath))!.AsObject();
+        missingDoc["hooks"]!.AsObject().Remove("SessionEnd");
+        File.WriteAllText(missingEventPath, missingDoc.ToJsonString());
+        var missingMgr = new HookConfigManager(
+            @"C:\Apps\v1\FloatingIsland.Hook.exe",
+            antigravityHooksPath: Path.Combine(_tempDir, "unused_ag.json"),
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: missingEventPath);
+        Assert.True(missingMgr.IsClaudeCodeHookInstalled());
+        Assert.False(missingMgr.IsClaudeCodeHookCurrent());
+
+        // Malformed Claude settings.json must throw and preserve original bytes untouched
+        var badPath = Path.Combine(_tempDir, "claude_bad.json");
+        const string badJson = """{ "model": "opus", "hooks": broken """;
+        File.WriteAllText(badPath, badJson);
+        var badMgr = new HookConfigManager(
+            @"C:\Apps\v1\FloatingIsland.Hook.exe",
+            antigravityHooksPath: Path.Combine(_tempDir, "unused_ag.json"),
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: badPath);
+        Assert.ThrowsAny<Exception>(() => badMgr.InstallClaudeCodeHook());
+        Assert.Equal(badJson, File.ReadAllText(badPath));
+
+        // Non-string command entry must not throw in IsClaudeCodeHookCurrent / Uninstall
+        var nonStringPath = Path.Combine(_tempDir, "claude_nonstring.json");
+        File.WriteAllText(nonStringPath, """{"hooks":{"Stop":[{"hooks":[{"type":"command","command":123}]}]}}""");
+        var nonStringMgr = new HookConfigManager(
+            @"C:\Apps\v1\FloatingIsland.Hook.exe",
+            antigravityHooksPath: Path.Combine(_tempDir, "unused_ag.json"),
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: nonStringPath);
+        Assert.False(nonStringMgr.IsClaudeCodeHookCurrent());
+        nonStringMgr.UninstallClaudeCodeHook();
 
         var mgrV2 = new HookConfigManager(
             @"C:\Apps\v2\FloatingIsland.Hook.exe",
@@ -527,8 +562,7 @@ public sealed class AgentSessionAndHooksTests : IDisposable
     public async Task HookExecutable_DeliversClaudeCodeEventEndToEnd()
     {
         var hookExe = FindHookExecutable();
-        if (hookExe is null)
-            return;
+        Assert.NotNull(hookExe);
 
         var livePipe = "FloatingIsland.ClaudeHook." + Guid.NewGuid().ToString("N");
         await using var server = new NamedPipeHookServer(livePipe);
@@ -550,6 +584,39 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Equal("cc-live", received.SessionId);
         Assert.Equal("UserPromptSubmit", received.EventName);
         Assert.Equal("FloatingIsland", received.WorkspaceName);
+    }
+
+    [Theory]
+    [InlineData(120 * 1024)]
+    [InlineData(600 * 1024)]
+    public async Task HookExecutable_HandlesLargeAndTruncatedClaudePostToolUsePayloads(int toolResponseBytes)
+    {
+        var hookExe = FindHookExecutable();
+        Assert.NotNull(hookExe);
+
+        var livePipe = "FloatingIsland.ClaudeLarge." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var bigContent = new string('x', toolResponseBytes);
+        var payload = $"{{\"session_id\":\"cc-big-{toolResponseBytes}\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"G:\\\\LargeRepo\",\"tool_response\":\"{bigContent}\"}}";
+
+        var (exit, stdout) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent claude --event PostToolUse --pipe {livePipe}",
+            payload);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("{}", stdout.Trim());
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(AgentKind.ClaudeCode, received.Agent);
+        Assert.Equal($"cc-big-{toolResponseBytes}", received.SessionId);
+        Assert.Equal("PostToolUse", received.EventName);
+        Assert.Equal("LargeRepo", received.WorkspaceName);
     }
 
     private static string? FindHookExecutable()
@@ -587,8 +654,15 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         };
 
         using var proc = Process.Start(psi)!;
-        await proc.StandardInput.WriteAsync(stdinJson);
-        proc.StandardInput.Close();
+        try
+        {
+            await proc.StandardInput.WriteAsync(stdinJson);
+            proc.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // Child process capped stdin read and exited early (expected for >512 KB payloads)
+        }
         var stdout = await proc.StandardOutput.ReadToEndAsync();
         await proc.WaitForExitAsync();
         return (proc.ExitCode, stdout);

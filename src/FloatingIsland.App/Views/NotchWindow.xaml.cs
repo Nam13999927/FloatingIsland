@@ -736,10 +736,11 @@ public partial class NotchWindow : Window
             _viewModel.HasActionableToast;
 
         var currentRect = GetCurrentShellRect();
+        double trailingGuard = ContentHost.Padding.Right + 32.0;
         bool isOverMicDotZone = _viewModel.IsMicInUse &&
             _viewModel.VisualState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip &&
             isInside &&
-            dipX >= (currentRect.Left + currentRect.Width - 36.0);
+            dipX >= (currentRect.Left + currentRect.Width - trailingGuard);
 
         if ((suppressFullPillHoverExpand || isOverMicDotZone) && !_viewModel.IsPinnedOpen)
             isInside = false;

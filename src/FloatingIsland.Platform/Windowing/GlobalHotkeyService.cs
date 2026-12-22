@@ -44,6 +44,9 @@ public sealed class GlobalHotkeyService : IDisposable
         }
 
         bool hadPrevious = _registeredSpecs.TryGetValue(id, out var previous);
+        if (hadPrevious && previous == parsed)
+            return true;
+
         Unregister(id);
 
         try
@@ -78,6 +81,9 @@ public sealed class GlobalHotkeyService : IDisposable
             return false;
         }
     }
+
+    public string? GetRegisteredHotkeyText(int id) =>
+        _registeredSpecs.TryGetValue(id, out var spec) ? spec.NormalizedText : null;
 
     public void Unregister(int id)
     {

@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 string agent = "antigravity";
 string? cliEvent = null;
@@ -22,7 +23,7 @@ try
     string rawStdin = string.Empty;
     if (Console.IsInputRedirected)
     {
-        rawStdin = await ReadBoundedStdinAsync(64 * 1024, TimeSpan.FromMilliseconds(120));
+        rawStdin = await ReadBoundedStdinAsync(512 * 1024, TimeSpan.FromMilliseconds(150));
     }
 
     string eventName = cliEvent ?? "Working";
@@ -61,7 +62,11 @@ try
         }
         catch
         {
-            // Ignore malformed stdin JSON
+            // Payload exceeded read cap or was truncated mid-JSON; recover key metadata fields via regex
+            eventName = TryExtractTruncatedJsonString(rawStdin, "hookEventName", "hook_event_name") ?? cliEvent ?? "Working";
+            workspacePath = TryExtractTruncatedJsonString(rawStdin, "cwd");
+            sessionId = TryExtractTruncatedJsonString(rawStdin, "conversationId", "session_id", "thread_id", "sessionId");
+            terminationReason = TryExtractTruncatedJsonString(rawStdin, "terminationReason", "stop_reason");
         }
     }
 
@@ -164,6 +169,29 @@ static string? GetFirstArrayString(JsonElement obj, string propName)
                 if (item.ValueKind == JsonValueKind.String)
                     return item.GetString();
             }
+        }
+    }
+    return null;
+}
+
+static string? TryExtractTruncatedJsonString(string raw, params string[] keys)
+{
+    foreach (var key in keys)
+    {
+        var match = Regex.Match(
+            raw,
+            $"\"{Regex.Escape(key)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+            RegexOptions.IgnoreCase);
+        if (!match.Success)
+            continue;
+
+        try
+        {
+            return JsonSerializer.Deserialize<string>("\"" + match.Groups[1].Value + "\"");
+        }
+        catch
+        {
+            return match.Groups[1].Value;
         }
     }
     return null;

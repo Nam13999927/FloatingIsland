@@ -8,6 +8,8 @@ public sealed class MicPrivacyService : IDisposable
     private const string ConsentStorePath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
 
     private readonly object _gate = new();
+    private readonly Func<List<string>> _readActiveApps;
+    private readonly Func<bool> _readDefaultMuted;
     private CancellationTokenSource? _cts;
     private Task? _pollTask;
     private bool _pollingActive = true;
@@ -15,6 +17,14 @@ public sealed class MicPrivacyService : IDisposable
     private bool _isMuted;
     private string _activeAppsSummary = string.Empty;
     private bool _disposed;
+
+    public MicPrivacyService(
+        Func<List<string>>? readActiveApps = null,
+        Func<bool>? readDefaultMuted = null)
+    {
+        _readActiveApps = readActiveApps ?? ReadActiveMicrophoneApps;
+        _readDefaultMuted = readDefaultMuted ?? ReadDefaultMicMuted;
+    }
 
     public bool IsMicInUse
     {
@@ -124,21 +134,23 @@ public sealed class MicPrivacyService : IDisposable
         }
     }
 
-    private void PollOnce()
+    internal void PollOnce()
     {
         bool active;
-        lock (_gate) active = _pollingActive;
+        lock (_gate) active = _pollingActive && !_disposed;
         if (!active)
             return;
 
-        var apps = ReadActiveMicrophoneApps();
+        var apps = _readActiveApps();
         bool inUse = apps.Count > 0;
-        bool muted = ReadDefaultMicMuted();
+        bool muted = _readDefaultMuted();
         string summary = inUse ? string.Join(", ", apps.Take(3)) : string.Empty;
 
         bool changed;
         lock (_gate)
         {
+            if (!_pollingActive || _disposed)
+                return;
             changed = inUse != _isMicInUse || muted != _isMuted || !string.Equals(summary, _activeAppsSummary, StringComparison.Ordinal);
             _isMicInUse = inUse;
             _isMuted = muted;

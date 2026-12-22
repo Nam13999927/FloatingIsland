@@ -153,6 +153,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RecordHotkeyStatus = recordError ?? string.Empty;
     }
 
+    public void SyncHotkeysFromSettings(string screenshotHotkey, string recordHotkey)
+    {
+        ScreenshotHotkey = screenshotHotkey;
+        RecordHotkey = recordHotkey;
+    }
+
     public ObservableCollection<MonitorBounds> Monitors { get; } = new();
     public ObservableCollection<LocalSendPeer> Peers { get; } = new();
 

@@ -153,9 +153,10 @@ public static class WindowActivationHelper
 
     public static bool TryBringAgentWindowToFront(string agentName, string? workspaceName)
     {
+        bool isClaudeCli = agentName.Contains("claude", StringComparison.OrdinalIgnoreCase);
         var agentKeywords = agentName.Contains("codex", StringComparison.OrdinalIgnoreCase)
             ? new[] { "codex", "openai" }
-            : agentName.Contains("claude", StringComparison.OrdinalIgnoreCase)
+            : isClaudeCli
                 ? new[] { "claude" }
                 : new[] { "antigravity", "gemini" };
 
@@ -220,6 +221,7 @@ public static class WindowActivationHelper
         }, IntPtr.Zero);
 
         var target = bestBoth != IntPtr.Zero ? bestBoth
+            : isClaudeCli && bestWorkspace != IntPtr.Zero ? bestWorkspace
             : bestAgent != IntPtr.Zero ? bestAgent
             : bestWorkspace;
 

@@ -12,6 +12,7 @@ public sealed class BrightnessMonitorService : IDisposable
     private int _currentPercent;
     private int _pendingEmitPercent;
     private bool _disposed;
+    private int _generation;
 
     public bool IsSupported
     {
@@ -27,11 +28,13 @@ public sealed class BrightnessMonitorService : IDisposable
 
     public void Start()
     {
+        int gen;
         lock (_gate)
         {
             if (_disposed || _started || !_supported)
                 return;
             _started = true;
+            gen = ++_generation;
         }
 
         ManagementEventWatcher? watcher = null;
@@ -52,7 +55,7 @@ public sealed class BrightnessMonitorService : IDisposable
             bool keep;
             lock (_gate)
             {
-                if (_started && !_disposed)
+                if (_started && !_disposed && _generation == gen)
                 {
                     _watcher = watcher;
                     keep = true;
@@ -90,14 +93,15 @@ public sealed class BrightnessMonitorService : IDisposable
     public void Stop()
     {
         Timer? timer;
-        lock (_gate)
-        {
-            if (!_started && _watcher is null)
-                return;
-            _started = false;
-            timer = _debounceTimer;
-            _debounceTimer = null;
-        }
+            lock (_gate)
+            {
+                if (!_started && _watcher is null)
+                    return;
+                _started = false;
+                _generation++;
+                timer = _debounceTimer;
+                _debounceTimer = null;
+            }
         timer?.Dispose();
         DisposeWatcher();
     }

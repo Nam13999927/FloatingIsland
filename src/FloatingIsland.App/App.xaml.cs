@@ -171,15 +171,48 @@ public partial class App : Application
         {
             lastScreenshotHotkeyErr = null;
             lastRecordHotkeyErr = null;
+            bool rolledBack = false;
+
             if (!string.IsNullOrWhiteSpace(_settings.ScreenshotHotkey))
-                _globalHotkeyService.TryRegister(HotkeyIdScreenshot, _settings.ScreenshotHotkey, out lastScreenshotHotkeyErr);
+            {
+                if (!_globalHotkeyService.TryRegister(HotkeyIdScreenshot, _settings.ScreenshotHotkey, out lastScreenshotHotkeyErr))
+                {
+                    var active = _globalHotkeyService.GetRegisteredHotkeyText(HotkeyIdScreenshot) ?? string.Empty;
+                    if (!string.Equals(_settings.ScreenshotHotkey, active, StringComparison.Ordinal))
+                    {
+                        _settings.ScreenshotHotkey = active;
+                        rolledBack = true;
+                    }
+                }
+            }
             else
+            {
                 _globalHotkeyService.Unregister(HotkeyIdScreenshot);
+            }
 
             if (!string.IsNullOrWhiteSpace(_settings.RecordHotkey))
-                _globalHotkeyService.TryRegister(HotkeyIdRecord, _settings.RecordHotkey, out lastRecordHotkeyErr);
+            {
+                if (!_globalHotkeyService.TryRegister(HotkeyIdRecord, _settings.RecordHotkey, out lastRecordHotkeyErr))
+                {
+                    var active = _globalHotkeyService.GetRegisteredHotkeyText(HotkeyIdRecord) ?? string.Empty;
+                    if (!string.Equals(_settings.RecordHotkey, active, StringComparison.Ordinal))
+                    {
+                        _settings.RecordHotkey = active;
+                        rolledBack = true;
+                    }
+                }
+            }
             else
+            {
                 _globalHotkeyService.Unregister(HotkeyIdRecord);
+            }
+
+            if (rolledBack)
+            {
+                _settingsStore.Save(_settings);
+                _captureTabVm.SyncFromSettings();
+                _settingsVm?.SyncHotkeysFromSettings(_settings.ScreenshotHotkey, _settings.RecordHotkey);
+            }
 
             _settingsVm?.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
         }

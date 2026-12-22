@@ -65,7 +65,7 @@ public sealed class HookConfigManager
                 ? (arr[0] as JsonObject)?["hooks"] is JsonArray inner && inner.Count > 0 ? inner[0] as JsonObject : null
                 : arr[0] as JsonObject;
 
-            var cmd = handler?["command"]?.GetValue<string>();
+            var cmd = TryGetCommandString(handler);
             return cmd is not null &&
                    cmd.Contains(_hookExePath, StringComparison.OrdinalIgnoreCase) &&
                    cmd.Contains($"--event {eventName}", StringComparison.Ordinal);
@@ -191,21 +191,23 @@ public sealed class HookConfigManager
         if (root is null || root["hooks"] is not JsonObject hooksObj)
             return false;
 
+        var normalizedExePath = _hookExePath.Replace('\\', '/');
+
         bool HasEventWithCurrentExe(string eventName)
         {
             if (hooksObj[eventName] is not JsonArray arr || arr.Count == 0)
                 return false;
 
+            var expectedCmd = $"\"{normalizedExePath}\" --agent claude --event {eventName}";
             foreach (var item in arr)
             {
                 if (item is JsonObject obj && obj["hooks"] is JsonArray innerHooks)
                 {
                     foreach (var inner in innerHooks)
                     {
-                        var cmd = (inner as JsonObject)?["command"]?.GetValue<string>();
+                        var cmd = TryGetCommandString(inner as JsonObject);
                         if (cmd is not null &&
-                            cmd.Contains(_hookExePath, StringComparison.OrdinalIgnoreCase) &&
-                            cmd.Contains($"--agent claude --event {eventName}", StringComparison.Ordinal))
+                            string.Equals(cmd.Trim(), expectedCmd, StringComparison.OrdinalIgnoreCase))
                         {
                             return true;
                         }
@@ -240,9 +242,10 @@ public sealed class HookConfigManager
             (Name: "SessionEnd", WithMatcher: false)
         };
 
+        var normalizedExePath = _hookExePath.Replace('\\', '/');
         foreach (var (ev, withMatcher) in events)
         {
-            var cmd = $"\"{_hookExePath}\" --agent claude --event {ev}";
+            var cmd = $"\"{normalizedExePath}\" --agent claude --event {ev}";
             var arr = hooksObj[ev] as JsonArray ?? new JsonArray();
             RemoveFloatingIslandHookEntries(arr);
 
@@ -301,7 +304,7 @@ public sealed class HookConfigManager
                 for (int j = innerHooks.Count - 1; j >= 0; j--)
                 {
                     var h = innerHooks[j] as JsonObject;
-                    var cmd = h?["command"]?.GetValue<string>();
+                    var cmd = TryGetCommandString(h);
                     if (!string.IsNullOrEmpty(cmd) &&
                         cmd.Contains(HookExeMarker, StringComparison.OrdinalIgnoreCase))
                     {
@@ -317,7 +320,7 @@ public sealed class HookConfigManager
             }
             else if (item is JsonObject directObj)
             {
-                var cmd = directObj["command"]?.GetValue<string>();
+                var cmd = TryGetCommandString(directObj);
                 if (!string.IsNullOrEmpty(cmd) &&
                     cmd.Contains(HookExeMarker, StringComparison.OrdinalIgnoreCase))
                 {
@@ -327,6 +330,13 @@ public sealed class HookConfigManager
             }
         }
         return changed;
+    }
+
+    private static string? TryGetCommandString(JsonObject? obj)
+    {
+        if (obj?["command"] is JsonValue val && val.TryGetValue<string>(out var cmd))
+            return cmd;
+        return null;
     }
 
     private static JsonObject ReadOrCreateJsonObjectForWrite(string path)

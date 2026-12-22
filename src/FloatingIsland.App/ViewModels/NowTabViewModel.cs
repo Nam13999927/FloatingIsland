@@ -32,12 +32,6 @@ public sealed partial class AgentSessionItemViewModel : ObservableObject
 {
     public AgentSessionInfo Info { get; }
     public AgentKind Agent => Info.Agent;
-    public string AgentBadge => Info.Agent switch
-    {
-        AgentKind.Codex => "CDX",
-        AgentKind.ClaudeCode => "CC",
-        _ => "AG"
-    };
     public string AgentLabel => Info.Agent switch
     {
         AgentKind.Codex => "Codex",
