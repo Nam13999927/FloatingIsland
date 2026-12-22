@@ -17,19 +17,20 @@
     </Style>
 
     <Style x:Key="SubtitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
-        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Regular" />
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="CaptionTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
-        <Setter Property="FontSize" Value="10.5" />
-        <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Regular" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="ClockTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
-        <Setter Property="FontSize" Value="12.5" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>
 
@@ -66,26 +67,30 @@
     <!-- Buttons -->
     <Style x:Key="PillActionButtonStyle" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{StaticResource CardHoverBgBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Padding" Value="14,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="14"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border Background="Transparent" MinHeight="38">
+                        <Border x:Name="Bd"
+                                Height="32"
+                                VerticalAlignment="Center"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="16"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -101,6 +106,22 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Style x:Key="PrimaryLightActionPillStyle" TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
+        <Setter Property="Background" Value="#F4F4F7" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="#0C0C0F" />
+        <Setter Property="Padding" Value="16,0" />
+    </Style>
+
+    <Style x:Key="SecondaryDarkActionPillStyle" TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
+        <Setter Property="Background" Value="#26262E" />
+        <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Padding" Value="16,0" />
     </Style>
 
     <Style x:Key="SubtleActionPillStyle" TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
@@ -524,10 +545,10 @@
 
     <!-- CiiBoard-style Utility Circular Button (Right Top Nav) -->
     <Style x:Key="UtilityCircleButtonStyle" TargetType="Button">
-        <Setter Property="Width" Value="30" />
-        <Setter Property="Height" Value="30" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
         <Setter Property="Background" Value="{StaticResource UtilityCircleBgBrush}" />
-        <Setter Property="BorderBrush" Value="#12FFFFFF" />
+        <Setter Property="BorderBrush" Value="#14FFFFFF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -538,7 +559,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="15">
+                            CornerRadius="16">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -556,7 +577,7 @@
 
     <!-- Rounded Pill ProgressBar -->
     <Style x:Key="RoundedProgressBarStyle" TargetType="ProgressBar">
-        <Setter Property="Height" Value="5" />
+        <Setter Property="Height" Value="4" />
         <Setter Property="Background" Value="#26FFFFFF" />
         <Setter Property="Foreground" Value="#F0F0F5" />
         <Setter Property="BorderThickness" Value="0" />
@@ -564,11 +585,11 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid x:Name="PART_Track" SnapsToDevicePixels="True">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="2.5" />
+                        <Border Background="{TemplateBinding Background}" CornerRadius="2" />
                         <Border x:Name="PART_Indicator"
                                 HorizontalAlignment="Left"
                                 Background="{TemplateBinding Foreground}"
-                                CornerRadius="2.5" />
+                                CornerRadius="2" />
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -604,10 +625,14 @@
                                            Text="{TemplateBinding Label}"
                                            Style="{StaticResource CaptionTextStyle}"
                                            FontSize="12"
-                                           FontWeight="SemiBold"
+                                           FontWeight="Medium"
                                            Foreground="{StaticResource TextPrimaryBrush}"
                                            VerticalAlignment="Center"
-                                           TextWrapping="NoWrap" />
+                                           TextWrapping="NoWrap">
+                                    <TextBlock.RenderTransform>
+                                        <TranslateTransform x:Name="PART_LabelSlide" X="-6" />
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
                             </Border>
                         </StackPanel>
                     </Border>

@@ -6,14 +6,15 @@
 
     <!-- Obsidian Palette & Elevation -->
     <Color x:Key="NotchBgColor">#0C0C0F</Color>
-    <Color x:Key="ShellRimColor">#1AFFFFFF</Color>
+    <Color x:Key="ShellRimColor">#14FFFFFF</Color>
     <Color x:Key="SidebarBgColor">#131318</Color>
     <Color x:Key="CardBgColor">#1A1A21</Color>
     <Color x:Key="MediaCardBgColor">#1A1A1E</Color>
     <Color x:Key="CardHoverBgColor">#22222B</Color>
     <Color x:Key="CardSelectedBgColor">#262836</Color>
     <Color x:Key="NavTrackBgColor">#18181E</Color>
-    <Color x:Key="NavActiveBgColor">#36363F</Color>
+    <Color x:Key="NavHoverBgColor">#202029</Color>
+    <Color x:Key="NavActiveBgColor">#383844</Color>
     <Color x:Key="UtilityCircleBgColor">#1D1D22</Color>
     <Color x:Key="UtilityCircleHoverBgColor">#2B2B33</Color>
     <Color x:Key="InputBgColor">#111116</Color>
@@ -25,8 +26,8 @@
     <Color x:Key="DashedBorderColor">#2AFFFFFF</Color>
     <Color x:Key="DashedHoverColor">#60A5FA</Color>
 
-    <Color x:Key="TextPrimaryColor">#F4F4F7</Color>
-    <Color x:Key="TextSecondaryColor">#9A9AA8</Color>
+    <Color x:Key="TextPrimaryColor">#F2FFFFFF</Color>
+    <Color x:Key="TextSecondaryColor">#99FFFFFF</Color>
     <Color x:Key="TextMutedColor">#6E6E7D</Color>
 
     <!-- Semantic Accents -->
@@ -52,6 +53,7 @@
     <SolidColorBrush x:Key="CardHoverBgBrush" Color="{StaticResource CardHoverBgColor}" />
     <SolidColorBrush x:Key="CardSelectedBgBrush" Color="{StaticResource CardSelectedBgColor}" />
     <SolidColorBrush x:Key="NavTrackBgBrush" Color="{StaticResource NavTrackBgColor}" />
+    <SolidColorBrush x:Key="NavHoverBgBrush" Color="{StaticResource NavHoverBgColor}" />
     <SolidColorBrush x:Key="NavActiveBgBrush" Color="{StaticResource NavActiveBgColor}" />
     <SolidColorBrush x:Key="UtilityCircleBgBrush" Color="{StaticResource UtilityCircleBgColor}" />
     <SolidColorBrush x:Key="UtilityCircleHoverBgBrush" Color="{StaticResource UtilityCircleHoverBgColor}" />
@@ -83,6 +85,6 @@
 
     <!-- Radii -->
     <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
-    <CornerRadius x:Key="PillCornerRadius">14</CornerRadius>
+    <CornerRadius x:Key="PillCornerRadius">18</CornerRadius>
 
 </ResourceDictionary>

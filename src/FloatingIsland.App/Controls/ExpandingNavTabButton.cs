@@ -26,6 +26,7 @@ public sealed class ExpandingNavTabButton : Button
 
     private Border? _labelHost;
     private TextBlock? _labelText;
+    private TranslateTransform? _labelSlide;
     private System.Windows.Shapes.Path? _iconPath;
     private Border? _pillBorder;
     private bool _hasSnappedInitial;
@@ -77,6 +78,7 @@ public sealed class ExpandingNavTabButton : Button
         _iconPath = GetTemplateChild("PART_Icon") as System.Windows.Shapes.Path;
         _labelHost = GetTemplateChild("PART_LabelHost") as Border;
         _labelText = GetTemplateChild("PART_Label") as TextBlock;
+        _labelSlide = GetTemplateChild("PART_LabelSlide") as TranslateTransform;
         UpdateRevealState(snap: true);
         _hasSnappedInitial = true;
     }
@@ -108,7 +110,7 @@ public sealed class ExpandingNavTabButton : Button
 
     private void UpdateRevealState(bool snap)
     {
-        bool showIcon = IconData is not null && !(IsActive && HideIconWhenActive);
+        bool showIcon = IconData is not null;
         if (_iconPath is not null)
         {
             _iconPath.Visibility = showIcon ? Visibility.Visible : Visibility.Collapsed;
@@ -120,7 +122,7 @@ public sealed class ExpandingNavTabButton : Button
         {
             if (IsActive && TryFindResource("NavActiveBgBrush") is Brush activeBg)
                 _pillBorder.Background = activeBg;
-            else if (IsMouseOver && TryFindResource("CardHoverBgBrush") is Brush hoverBg)
+            else if (IsMouseOver && TryFindResource("NavHoverBgBrush") is Brush hoverBg)
                 _pillBorder.Background = hoverBg;
             else
                 _pillBorder.Background = Brushes.Transparent;
@@ -142,6 +144,7 @@ public sealed class ExpandingNavTabButton : Button
         }
 
         double targetOpacity = showLabel ? 1.0 : 0.0;
+        double targetSlideX = showLabel ? 0.0 : -6.0;
 
         if (snap)
         {
@@ -149,6 +152,11 @@ public sealed class ExpandingNavTabButton : Button
             _labelHost.BeginAnimation(OpacityProperty, null);
             _labelHost.Width = targetWidth;
             _labelHost.Opacity = targetOpacity;
+            if (_labelSlide is not null)
+            {
+                _labelSlide.BeginAnimation(TranslateTransform.XProperty, null);
+                _labelSlide.X = targetSlideX;
+            }
             return;
         }
 
@@ -164,5 +172,13 @@ public sealed class ExpandingNavTabButton : Button
 
         _labelHost.BeginAnimation(WidthProperty, widthAnim, HandoffBehavior.SnapshotAndReplace);
         _labelHost.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
+        if (_labelSlide is not null)
+        {
+            var slideAnim = new DoubleAnimation(targetSlideX, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = ease
+            };
+            _labelSlide.BeginAnimation(TranslateTransform.XProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
+        }
     }
 }
