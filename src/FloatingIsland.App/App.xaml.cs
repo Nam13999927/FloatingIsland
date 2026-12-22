@@ -71,14 +71,6 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
-        var snapArg = e.Args.FirstOrDefault(a => a.StartsWith("--ui-snapshot=", StringComparison.OrdinalIgnoreCase));
-        if (snapArg is not null)
-        {
-            var outDir = snapArg["--ui-snapshot=".Length..].Trim('"');
-            Shutdown(UiSnapshotHarness.Run(outDir));
-            return;
-        }
-
         _singleInstanceMutex = new Mutex(true, @"Local\FloatingIsland.SingleInstance", out bool createdNew);
         if (!createdNew)
         {
