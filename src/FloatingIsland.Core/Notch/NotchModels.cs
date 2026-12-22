@@ -24,4 +24,5 @@ public sealed record NotchEnvironmentSnapshot(
     bool IsMediaPlaying,
     bool HasActiveTransfer,
     bool HasTransientToast = false,
-    bool HasInterruptiveToast = false);
+    bool HasInterruptiveToast = false,
+    bool IsGameModeManual = false);

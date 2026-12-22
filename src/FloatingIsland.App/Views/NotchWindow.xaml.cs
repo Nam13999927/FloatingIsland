@@ -341,7 +341,7 @@ public partial class NotchWindow : Window
         if (e.PropertyName is nameof(NowTabViewModel.IsPlaying) or nameof(NowTabViewModel.HasMedia) or nameof(NowTabViewModel.HasWorkingAgent))
         {
             var next = _viewModel.EvaluateState();
-            if (next != _lastAppliedState || next is NotchVisualState.FullPill or NotchVisualState.Expanded)
+            if (next != _lastAppliedState || next is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.Expanded)
                 ApplyVisualState(next, snap: false, forceTargetUpdate: true);
         }
     }
@@ -470,12 +470,20 @@ public partial class NotchWindow : Window
 
         if (state == NotchVisualState.Hidden)
         {
+            _viewModel.IsPinnedOpen = false;
+            _viewModel.IsPointerInsideNotch = false;
+            _viewModel.IsDragOverDropZone = false;
+            IsHitTestVisible = false;
+            TopDragCatchStrip.IsHitTestVisible = false;
             Visibility = Visibility.Hidden;
             return;
         }
 
         if (Visibility != Visibility.Visible)
             Visibility = Visibility.Visible;
+        if (!IsHitTestVisible)
+            IsHitTestVisible = true;
+        TopDragCatchStrip.IsHitTestVisible = !_viewModel.IsWindowMovingOrResizing;
 
         bool isPill = _settings.IslandShape == IslandShape.Pill;
         double scale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
@@ -506,13 +514,17 @@ public partial class NotchWindow : Window
                 break;
 
             case NotchVisualState.UltraThinStrip:
-                w = 130.0 * scale;
-                h = 6.0 * Math.Max(0.85, scale);
-                topOffset = 0.0;
-                corner = 3.0;
-                ear = 3.0;
+                double slimScale = Math.Max(0.88, scale);
+                double slimBaseW = _viewModel.NowTab.IsPlaying ? 68.0 : 80.0;
+                if (_viewModel.NowTab.HasWorkingAgent || _viewModel.LocalSendTab.IsSending || (!_viewModel.NowTab.IsPlaying && _settings.ShowClockSeconds))
+                    slimBaseW += 14.0;
+                w = slimBaseW * slimScale;
+                h = 20.0 * slimScale;
+                topOffset = isPill ? 5.0 : 0.0;
+                corner = h / 2.0;
+                ear = isPill ? 0.0 : 5.0;
                 shellOp = 1.0;
-                shadowOp = 0.0;
+                shadowOp = isPill ? 0.85 : 0.0;
                 contentOp = 0.0;
                 contentY = -4.0;
                 break;
@@ -648,7 +660,7 @@ public partial class NotchWindow : Window
 
     private void Window_DragEnter(object sender, DragEventArgs e)
     {
-        if (_viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
+        if (_viewModel.IsGameModeActive || _viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
             return;
 
         if (_viewModel.VisualState == NotchVisualState.Expanded &&
@@ -666,7 +678,7 @@ public partial class NotchWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        if (_viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
+        if (_viewModel.IsGameModeActive || _viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;

@@ -18,13 +18,25 @@ public sealed class OuterPillModeResolverTests
     }
 
     [Fact]
-    public void Resolve_MediaPlayingWinsOverCopyToast()
+    public void Resolve_ActiveToastTemporarilyWinsOverMediaPlaying()
+    {
+        Assert.Equal(
+            OuterPillMode.TransientToast,
+            OuterPillModeResolver.Resolve(
+                isMediaPlaying: true,
+                hasActiveToast: true,
+                hasWorkingAgent: true,
+                hasActiveTransfer: true));
+    }
+
+    [Fact]
+    public void Resolve_MediaPlayingWinsWhenNoToastIsActive()
     {
         Assert.Equal(
             OuterPillMode.Media,
             OuterPillModeResolver.Resolve(
                 isMediaPlaying: true,
-                hasActiveToast: true,
+                hasActiveToast: false,
                 hasWorkingAgent: true,
                 hasActiveTransfer: true));
     }

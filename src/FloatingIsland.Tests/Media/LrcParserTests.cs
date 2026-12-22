@@ -40,4 +40,29 @@ public sealed class LrcParserTests
         Assert.Equal(1, LrcParser.FindActiveIndex(lines, TimeSpan.FromSeconds(20)));
         Assert.Equal(2, LrcParser.FindActiveIndex(lines, TimeSpan.FromMinutes(2)));
     }
+
+    [Fact]
+    public void Parse_OffsetTag_ShiftsTimestampsEarlierOrLaterAndClampsAtZero()
+    {
+        var earlier = LrcParser.Parse("""
+            [offset:+500]
+            [00:00.300]TooEarly
+            [00:02.000]LineA
+            """);
+
+        Assert.Equal(2, earlier.Count);
+        Assert.Equal(TimeSpan.Zero, earlier[0].Timestamp);
+        Assert.Equal("TooEarly", earlier[0].Text);
+        Assert.Equal(TimeSpan.FromMilliseconds(1500), earlier[1].Timestamp);
+        Assert.Equal("LineA", earlier[1].Text);
+
+        var later = LrcParser.Parse("""
+            [offset:-750]
+            [00:02.000]LineB
+            """);
+
+        Assert.Single(later);
+        Assert.Equal(TimeSpan.FromMilliseconds(2750), later[0].Timestamp);
+        Assert.Equal("LineB", later[0].Text);
+    }
 }

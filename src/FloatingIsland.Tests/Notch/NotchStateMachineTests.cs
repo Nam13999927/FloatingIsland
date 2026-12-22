@@ -141,14 +141,56 @@ public sealed class NotchStateMachineTests
             NotchVisualState.AutoHidden,
             sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true, isWindowMovingOrResizing: true) with { HasTransientToast = true }, t0));
 
-        // While media is playing under MakeRoom, a Copy toast (P2 < P1) must not pop down the Media pill
+        // Always-on quick toast: even while media is playing under MakeRoom or AutoSlim, transient toast peeks FullPill
         Assert.Equal(
-            NotchVisualState.AutoHidden,
+            NotchVisualState.FullPill,
             sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { IsMediaPlaying = true, HasTransientToast = true }, t0));
+
+        Assert.Equal(
+            NotchVisualState.FullPill,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.AutoSlim, hasMaximizedWindow: true) with { IsMediaPlaying = true, HasTransientToast = true }, t0));
 
         // An interruptive 2s Agent-Done toast peeks FullPill even while media is playing under MakeRoom
         Assert.Equal(
             NotchVisualState.FullPill,
             sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { IsMediaPlaying = true, HasTransientToast = true, HasInterruptiveToast = true }, t0));
+    }
+
+    [Fact]
+    public void Evaluate_GameMode_HidesEverythingAndBlocksAllToastsAndInteractions()
+    {
+        var sm = new NotchStateMachine();
+        var t0 = DateTimeOffset.UtcNow;
+
+        var manualGame = CreateSnapshot(
+                NotchDisplayMode.AlwaysFullPill,
+                hideOnExclusiveFullscreen: false,
+                isExclusiveFullscreen: false,
+                isPointerInsideNotch: true,
+                isPinnedOpen: true,
+                isDragOverDropZone: true) with
+            {
+                IsMediaPlaying = true,
+                HasTransientToast = true,
+                HasInterruptiveToast = true,
+                IsGameModeManual = true
+            };
+
+        Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(manualGame, t0));
+
+        var autoGame = CreateSnapshot(
+                NotchDisplayMode.AlwaysFullPill,
+                hideOnExclusiveFullscreen: true,
+                isExclusiveFullscreen: true,
+                isPointerInsideNotch: true,
+                isPinnedOpen: true,
+                isDragOverDropZone: true) with
+            {
+                IsMediaPlaying = true,
+                HasTransientToast = true,
+                HasInterruptiveToast = true
+            };
+
+        Assert.Equal(NotchVisualState.Hidden, sm.Evaluate(autoGame, t0));
     }
 }

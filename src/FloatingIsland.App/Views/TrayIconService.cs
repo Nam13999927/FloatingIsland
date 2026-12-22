@@ -49,8 +49,11 @@ public sealed class TrayIconService : IDisposable
     private HwndSource? _hwndSource;
     private NOTIFYICONDATA _nid;
     private readonly ContextMenu _menu;
+    private readonly MenuItem _gameModeItem;
+    private bool _suppressGameModeEvent;
 
     public event Action? ToggleNotchRequested;
+    public event Action<bool>? GameModeToggled;
     public event Action? OpenSettingsRequested;
     public event Action? ExitRequested;
 
@@ -59,12 +62,24 @@ public sealed class TrayIconService : IDisposable
         _menu = new ContextMenu();
         var toggleItem = new MenuItem { Header = "Hiện / Bung Notch" };
         toggleItem.Click += (_, _) => ToggleNotchRequested?.Invoke();
+        _gameModeItem = new MenuItem { Header = "Chế độ Game (Ẩn hoàn toàn)", IsCheckable = true };
+        _gameModeItem.Checked += (_, _) =>
+        {
+            if (!_suppressGameModeEvent)
+                GameModeToggled?.Invoke(true);
+        };
+        _gameModeItem.Unchecked += (_, _) =>
+        {
+            if (!_suppressGameModeEvent)
+                GameModeToggled?.Invoke(false);
+        };
         var settingsItem = new MenuItem { Header = "Cài đặt" };
         settingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke();
         var exitItem = new MenuItem { Header = "Thoát FloatingIsland" };
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         _menu.Items.Add(toggleItem);
+        _menu.Items.Add(_gameModeItem);
         _menu.Items.Add(settingsItem);
         _menu.Items.Add(new Separator());
         _menu.Items.Add(exitItem);
@@ -109,6 +124,19 @@ public sealed class TrayIconService : IDisposable
             }
         }
         return IntPtr.Zero;
+    }
+
+    public void SetGameModeChecked(bool enabled)
+    {
+        _suppressGameModeEvent = true;
+        try
+        {
+            _gameModeItem.IsChecked = enabled;
+        }
+        finally
+        {
+            _suppressGameModeEvent = false;
+        }
     }
 
     public void Dispose()

@@ -8,7 +8,7 @@ namespace FloatingIsland.App.Controls;
 
 public sealed record SegmentOption(string Label, object Value);
 
-public sealed class SegmentedControl : Control
+public sealed class SegmentedControl : ContentControl
 {
     public static readonly DependencyProperty OptionsProperty =
         DependencyProperty.Register(nameof(Options), typeof(IReadOnlyList<SegmentOption>), typeof(SegmentedControl),
@@ -18,13 +18,15 @@ public sealed class SegmentedControl : Control
         DependencyProperty.Register(nameof(SelectedValue), typeof(object), typeof(SegmentedControl),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnStateChanged));
 
-    private static readonly SolidColorBrush TrackBg = CreateFrozen(0x14, 0x14, 0x1A);
-    private static readonly SolidColorBrush TrackRim = CreateFrozen(0x12, 0xFF, 0xFF, 0xFF);
-    private static readonly SolidColorBrush ActiveBg = CreateFrozen(0x26, 0x28, 0x36);
+    private static readonly SolidColorBrush TrackBg = CreateFrozen(0x18, 0x18, 0x1E);
+    private static readonly SolidColorBrush TrackRim = CreateFrozen(0x14, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush ActiveBg = CreateFrozen(0x36, 0x36, 0x3F);
+    private static readonly SolidColorBrush HoverBg = CreateFrozen(0x23, 0x23, 0x2C);
     private static readonly SolidColorBrush ActiveFg = CreateFrozen(0xF4, 0xF4, 0xF7);
     private static readonly SolidColorBrush IdleFg = CreateFrozen(0x9A, 0x9A, 0xA8);
 
-    private UniformGrid? _grid;
+    private readonly UniformGrid _grid;
+    private readonly Border _rootBorder;
 
     public IReadOnlyList<SegmentOption> Options
     {
@@ -41,6 +43,26 @@ public sealed class SegmentedControl : Control
     public SegmentedControl()
     {
         FocusVisualStyle = null;
+        Background = Brushes.Transparent;
+        BorderThickness = new Thickness(0);
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Center;
+
+        _grid = new UniformGrid { Rows = 1, VerticalAlignment = VerticalAlignment.Center };
+        _rootBorder = new Border
+        {
+            Height = 32,
+            Background = TrackBg,
+            BorderBrush = TrackRim,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(3),
+            SnapsToDevicePixels = true,
+            UseLayoutRounding = true,
+            Child = _grid
+        };
+
+        Content = _rootBorder;
         Loaded += (_, _) => RebuildItems();
     }
 
@@ -52,29 +74,15 @@ public sealed class SegmentedControl : Control
 
     private void RebuildItems()
     {
-        var options = Options ?? Array.Empty<SegmentOption>();
-        if (_grid is null)
+        _grid.Children.Clear();
+        var options = Options;
+        if (options is null || options.Count == 0)
         {
-            _grid = new UniformGrid { Rows = 1 };
-            var root = new Border
-            {
-                Background = TrackBg,
-                BorderBrush = TrackRim,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(3),
-                Child = _grid
-            };
-            var template = new ControlTemplate(typeof(SegmentedControl));
-            var host = new FrameworkElementFactory(typeof(ContentPresenter));
-            host.SetValue(ContentPresenter.ContentProperty, root);
-            template.VisualTree = host;
-            Template = template;
+            _grid.Columns = 1;
+            return;
         }
 
-        _grid.Children.Clear();
-        _grid.Columns = Math.Max(1, options.Count);
-
+        _grid.Columns = options.Count;
         var font = Application.Current?.TryFindResource("AppFontFamily") as FontFamily;
 
         foreach (var opt in options)
@@ -87,19 +95,36 @@ public sealed class SegmentedControl : Control
                 FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Medium,
                 Foreground = isSelected ? ActiveFg : IdleFg,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
             if (font is not null)
                 text.FontFamily = font;
 
             var bd = new Border
             {
+                Height = 24,
                 Background = isSelected ? ActiveBg : Brushes.Transparent,
-                CornerRadius = new CornerRadius(6.5),
-                Padding = new Thickness(12, 5, 12, 5),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 0, 12, 0),
                 Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
                 Child = text
             };
+
+            if (!isSelected)
+            {
+                bd.MouseEnter += (_, _) =>
+                {
+                    bd.Background = HoverBg;
+                    text.Foreground = ActiveFg;
+                };
+                bd.MouseLeave += (_, _) =>
+                {
+                    bd.Background = Brushes.Transparent;
+                    text.Foreground = IdleFg;
+                };
+            }
 
             var captured = opt.Value;
             bd.MouseLeftButtonUp += (_, _) => SetCurrentValue(SelectedValueProperty, captured);

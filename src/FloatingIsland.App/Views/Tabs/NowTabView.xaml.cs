@@ -99,7 +99,7 @@ public partial class NowTabView : UserControl
             {
                 // Ignore if container was unloaded mid-transition
             }
-        }, System.Windows.Threading.DispatcherPriority.Background);
+        }, System.Windows.Threading.DispatcherPriority.Render);
     }
 
     private void StartSmoothScroll()
@@ -146,8 +146,8 @@ public partial class NowTabView : UserControl
             _lastScrollRenderTime = rea.RenderingTime;
         }
 
-        // Frame-rate-independent exponential ease (~240ms settle)
-        double alpha = 1.0 - Math.Exp(-dt / 0.065);
+        // Frame-rate-independent exponential ease (~150ms crisp settle)
+        double alpha = 1.0 - Math.Exp(-dt / 0.045);
         LyricsScrollViewer.ScrollToVerticalOffset(current + delta * alpha);
         if (Math.Abs(LyricsScrollViewer.VerticalOffset - current) < 0.01)
             StopSmoothScroll();

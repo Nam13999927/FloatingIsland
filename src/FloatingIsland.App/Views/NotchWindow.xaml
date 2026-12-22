@@ -72,26 +72,76 @@
                   Width="204"
                   Height="32">
 
-                <!-- 1. Ultra-Thin Strip View (legacy AutoSlim) -->
-                <Grid x:Name="UltraThinView" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Height="6">
-                    <Ellipse Width="5" Height="5" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource DoneFgBrush}" />
-                                <Setter Property="Opacity" Value="0.7" />
+                <!-- 1. Ultra-Thin Strip View (AutoSlim: live spectrum when playing, compact clock when idle) -->
+                <Grid x:Name="UltraThinView" Visibility="Collapsed" Margin="10,0" HorizontalAlignment="Center" VerticalAlignment="Center" Height="20">
+                    <!-- Playing: mini adaptive spectrum visualizer -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding NowTab.HasWorkingAgent}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
-                                        <Setter Property="Opacity" Value="1" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding LocalSendTab.IsSending}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource AccentPrimaryBrush}" />
-                                        <Setter Property="Opacity" Value="1" />
+                                    <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
+                        </StackPanel.Style>
+                        <Ellipse Width="4.5" Height="4.5" Margin="0,0,7,0" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{StaticResource DoneFgBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NowTab.HasWorkingAgent}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding LocalSendTab.IsSending}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource AccentPrimaryBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <controls:SpectrumBars Width="24" Height="11"
+                                               VerticalAlignment="Center"
+                                               Levels="{Binding NowTab.SpectrumLevels}"
+                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}" />
+                    </StackPanel>
+
+                    <!-- Idle: compact clock + optional activity dot -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NowTab.IsPlaying}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <Ellipse Width="5" Height="5" Margin="0,0,6,0" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NowTab.HasWorkingAgent}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Setter Property="Fill" Value="{StaticResource WorkingFgBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding LocalSendTab.IsSending}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Setter Property="Fill" Value="{StaticResource AccentPrimaryBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding NowTab.ClockTime}"
+                                   Style="{StaticResource ClockTextStyle}"
+                                   FontSize="10.5"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
 
                 <!-- 2. Full Collapsed Pill View (3-Tier Priority: P1 Media > P2 Toast > P3 Working / Transfer / Clock) -->
@@ -280,8 +330,9 @@
                         <Border Background="{StaticResource NavTrackBgBrush}"
                                 BorderBrush="{StaticResource HairlineBrush}"
                                 BorderThickness="1"
-                                CornerRadius="999"
-                                Padding="3"
+                                Height="36"
+                                CornerRadius="18"
+                                Padding="4"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">

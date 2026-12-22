@@ -15,13 +15,15 @@ public enum IslandShape
 
 public sealed class AppSettings
 {
-    public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.MakeRoom;
+    public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.AutoSlim;
     public IslandShape IslandShape { get; set; } = IslandShape.Notch;
     public double IslandScale { get; set; } = 1.0;
     public bool ShowCopyToastOnIsland { get; set; } = true;
     public bool LyricsSyncEnabled { get; set; } = true;
+    public double LyricsOffsetSeconds { get; set; } = 0.6;
     public bool AdaptiveSpectrumColors { get; set; } = true;
     public bool HideOnExclusiveFullscreen { get; set; } = true;
+    public bool GameModeManualEnabled { get; set; } = false;
     public bool Use24HourClock { get; set; } = true;
     public bool ShowClockSeconds { get; set; } = false;
     public double AnimationSpeed { get; set; } = 1.0;

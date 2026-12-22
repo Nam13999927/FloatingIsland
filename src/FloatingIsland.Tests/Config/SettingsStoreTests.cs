@@ -20,13 +20,15 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(_settingsPath);
         var settings = store.Load();
 
-        Assert.Equal(NotchDisplayMode.MakeRoom, settings.DisplayMode);
+        Assert.Equal(NotchDisplayMode.AutoSlim, settings.DisplayMode);
         Assert.Equal(IslandShape.Notch, settings.IslandShape);
         Assert.Equal(1.0, settings.IslandScale);
         Assert.True(settings.ShowCopyToastOnIsland);
         Assert.True(settings.LyricsSyncEnabled);
+        Assert.Equal(0.6, settings.LyricsOffsetSeconds);
         Assert.True(settings.AdaptiveSpectrumColors);
         Assert.True(settings.HideOnExclusiveFullscreen);
+        Assert.False(settings.GameModeManualEnabled);
         Assert.Equal(53317, settings.LocalSendPort);
         Assert.True(settings.LocalSendEnabled);
         Assert.False(settings.AutoAcceptTrustedFingerprints);
@@ -80,7 +82,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         var settings = store.Load();
 
-        Assert.Equal(NotchDisplayMode.MakeRoom, settings.DisplayMode);
+        Assert.Equal(NotchDisplayMode.AutoSlim, settings.DisplayMode);
         Assert.Equal(53317, settings.LocalSendPort);
     }
 

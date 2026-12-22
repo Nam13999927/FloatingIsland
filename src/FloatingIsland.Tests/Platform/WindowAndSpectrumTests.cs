@@ -66,4 +66,36 @@ public sealed class WindowAndSpectrumTests
         Assert.True(lowBands[0] > lowBands[4]);
         Assert.True(highBands[4] > highBands[0]);
     }
+
+    [Fact]
+    public void ComputeBands_FourBandFft_StaysLivelyAtLowVolumeWithAgc()
+    {
+        const int sampleRate = 48000;
+        const int frames = 1024;
+        var lowVolume = new float[frames * 2];
+        for (int i = 0; i < frames; i++)
+        {
+            // Simulate quiet ~20% Windows volume melody + bass
+            float v = (MathF.Sin(2f * MathF.PI * 110f * i / sampleRate) * 0.025f)
+                    + (MathF.Sin(2f * MathF.PI * 1200f * i / sampleRate) * 0.015f);
+            lowVolume[i * 2] = v;
+            lowVolume[i * 2 + 1] = v;
+        }
+
+        var bands = WasapiSpectrumService.ComputeBands(lowVolume, channels: 2, bandCount: 4, new float[4], sampleRate, agcPeak: 0.05f);
+
+        Assert.Equal(4, bands.Length);
+        Assert.Contains(bands, b => b > 0.35f);
+        Assert.All(bands, b => Assert.InRange(b, 0f, 1f));
+        // Bass band (50-180Hz) and Melody band (650-2600Hz) should be energized
+        Assert.True(bands[0] > 0.2f);
+        Assert.True(bands[2] > 0.2f);
+
+        var silence = new float[frames * 2];
+        var decayed = WasapiSpectrumService.ComputeBands(silence, channels: 2, bandCount: 4, bands, sampleRate, agcPeak: 0.05f);
+        for (int i = 0; i < 4; i++)
+            Assert.True(decayed[i] <= bands[i]);
+        Assert.True(decayed[0] < bands[0]);
+        Assert.True(decayed[2] < bands[2]);
+    }
 }

@@ -12,8 +12,8 @@
     <Color x:Key="MediaCardBgColor">#1A1A1E</Color>
     <Color x:Key="CardHoverBgColor">#22222B</Color>
     <Color x:Key="CardSelectedBgColor">#262836</Color>
-    <Color x:Key="NavTrackBgColor">#15151B</Color>
-    <Color x:Key="NavActiveBgColor">#32323A</Color>
+    <Color x:Key="NavTrackBgColor">#18181E</Color>
+    <Color x:Key="NavActiveBgColor">#36363F</Color>
     <Color x:Key="UtilityCircleBgColor">#1D1D22</Color>
     <Color x:Key="UtilityCircleHoverBgColor">#2B2B33</Color>
     <Color x:Key="InputBgColor">#111116</Color>
@@ -83,6 +83,6 @@
 
     <!-- Radii -->
     <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
-    <CornerRadius x:Key="PillCornerRadius">999</CornerRadius>
+    <CornerRadius x:Key="PillCornerRadius">14</CornerRadius>
 
 </ResourceDictionary>

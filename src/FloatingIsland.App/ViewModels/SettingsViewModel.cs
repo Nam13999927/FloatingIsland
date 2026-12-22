@@ -50,9 +50,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<SegmentOption> DisplayModeOptions { get; } = new[]
     {
-        new SegmentOption("Make room", NotchDisplayMode.MakeRoom),
-        new SegmentOption("Auto-Slim", NotchDisplayMode.AutoSlim),
-        new SegmentOption("Luôn hiện", NotchDisplayMode.AlwaysFullPill)
+        new SegmentOption("Dải mỏng", NotchDisplayMode.AutoSlim),
+        new SegmentOption("Luôn hiện", NotchDisplayMode.AlwaysFullPill),
+        new SegmentOption("Auto hide", NotchDisplayMode.MakeRoom)
     };
 
     [ObservableProperty] private SettingsSection _activeSection = SettingsSection.DynamicIsland;
@@ -61,9 +61,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private object _selectedIslandShape = IslandShape.Notch;
     [ObservableProperty] private double _islandScale = 1.0;
     [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
+    [ObservableProperty] private bool _gameModeManualEnabled;
     [ObservableProperty] private bool _hideOnExclusiveFullscreen;
     [ObservableProperty] private bool _showCopyToastOnIsland;
     [ObservableProperty] private bool _lyricsSyncEnabled;
+    [ObservableProperty] private double _lyricsOffsetSeconds = 0.6;
     [ObservableProperty] private bool _adaptiveSpectrumColors;
     [ObservableProperty] private bool _use24HourClock;
     [ObservableProperty] private bool _showClockSeconds;
@@ -72,6 +74,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
     public string IslandScaleLabel => $"{Math.Round(IslandScale * 100):0}%";
+    public string LyricsOffsetLabel => LyricsOffsetSeconds > 0.001
+        ? $"+{LyricsOffsetSeconds:0.0}s"
+        : $"{LyricsOffsetSeconds:0.0}s";
 
     // LocalSend Settings
     [ObservableProperty] private string _deviceAlias = string.Empty;
@@ -154,9 +159,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectedIslandShape = _settings.IslandShape;
         IslandScale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
         SelectedDisplayMode = _settings.DisplayMode;
+        GameModeManualEnabled = _settings.GameModeManualEnabled;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
         ShowCopyToastOnIsland = _settings.ShowCopyToastOnIsland;
         LyricsSyncEnabled = _settings.LyricsSyncEnabled;
+        LyricsOffsetSeconds = Math.Clamp(_settings.LyricsOffsetSeconds, -3.0, 3.0);
         AdaptiveSpectrumColors = _settings.AdaptiveSpectrumColors;
         Use24HourClock = _settings.Use24HourClock;
         ShowClockSeconds = _settings.ShowClockSeconds;
@@ -206,9 +213,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
+    partial void OnGameModeManualEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnHideOnExclusiveFullscreenChanged(bool value) => ApplyVisualLive();
     partial void OnShowCopyToastOnIslandChanged(bool value) => ApplyVisualLive();
     partial void OnLyricsSyncEnabledChanged(bool value) => ApplyVisualLive();
+    partial void OnLyricsOffsetSecondsChanged(double value)
+    {
+        OnPropertyChanged(nameof(LyricsOffsetLabel));
+        ApplyVisualLive();
+    }
     partial void OnAdaptiveSpectrumColorsChanged(bool value) => ApplyVisualLive();
     partial void OnUse24HourClockChanged(bool value) => ApplyVisualLive();
     partial void OnShowClockSecondsChanged(bool value) => ApplyVisualLive();
@@ -226,9 +239,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (SelectedDisplayMode is NotchDisplayMode mode)
             _settings.DisplayMode = mode;
 
+        _settings.GameModeManualEnabled = GameModeManualEnabled;
         _settings.HideOnExclusiveFullscreen = HideOnExclusiveFullscreen;
         _settings.ShowCopyToastOnIsland = ShowCopyToastOnIsland;
         _settings.LyricsSyncEnabled = LyricsSyncEnabled;
+        _settings.LyricsOffsetSeconds = Math.Clamp(LyricsOffsetSeconds, -3.0, 3.0);
         _settings.AdaptiveSpectrumColors = AdaptiveSpectrumColors;
         _settings.Use24HourClock = Use24HourClock;
         _settings.ShowClockSeconds = ShowClockSeconds;
@@ -239,6 +254,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         _visualSaveTimer.Stop();
         _visualSaveTimer.Start();
+    }
+
+    public void SyncGameModeFromExternal(bool enabled)
+    {
+        bool wasLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            GameModeManualEnabled = enabled;
+        }
+        finally
+        {
+            _isLoading = wasLoading;
+        }
     }
 
     public void RefreshMonitorsAndPeers()

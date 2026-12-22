@@ -119,7 +119,7 @@ public sealed class WindowStateDetector : IDisposable
     private bool DetectExclusiveFullscreen(MonitorBounds targetMonitor)
     {
         if (NativeMethods.SHQueryUserNotificationState(out int state) == 0 &&
-            state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN)
+            (state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN || state == NativeMethods.QUNS_BUSY))
         {
             return true;
         }
@@ -134,13 +134,20 @@ public sealed class WindowStateDetector : IDisposable
         if (!NativeMethods.GetWindowRect(fg, out var rect))
             return false;
 
-        int style = NativeMethods.GetWindowLong(fg, NativeMethods.GWL_STYLE);
-        bool hasCaption = (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
-        if (hasCaption)
+        var b = targetMonitor.Bounds;
+        bool coversFullMonitor = rect.Left <= b.Left + 1 && rect.Top <= b.Top + 1 &&
+                                 rect.Right >= b.Right - 1 && rect.Bottom >= b.Bottom - 1;
+        if (!coversFullMonitor)
             return false;
 
-        var b = targetMonitor.Bounds;
-        return rect.Left <= b.Left && rect.Top <= b.Top && rect.Right >= b.Right && rect.Bottom >= b.Bottom;
+        var work = targetMonitor.WorkArea;
+        bool taskbarVisible = work.Height < b.Height || work.Width < b.Width;
+        if (taskbarVisible)
+            return true;
+
+        int style = NativeMethods.GetWindowLong(fg, NativeMethods.GWL_STYLE);
+        bool hasCaption = (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
+        return !hasCaption;
     }
 
     private bool DetectMaximizedWindowOnMonitor(MonitorBounds targetMonitor)

@@ -6,9 +6,13 @@ namespace FloatingIsland.App.Controls;
 
 public sealed class SpectrumBars : FrameworkElement
 {
+    private const double AttackTauSeconds = 0.025;
+    private const double ReleaseTauSeconds = 0.085;
+    private const float SettleEpsilon = 0.004f;
+
     public static readonly DependencyProperty LevelsProperty =
         DependencyProperty.Register(nameof(Levels), typeof(float[]), typeof(SpectrumBars),
-            new FrameworkPropertyMetadata(new[] { 0.22f, 0.55f, 0.72f, 0.35f }, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(new[] { 0.22f, 0.55f, 0.72f, 0.35f }, OnLevelsChanged));
 
     public static readonly DependencyProperty BarBrushProperty =
         DependencyProperty.Register(nameof(BarBrush), typeof(Brush), typeof(SpectrumBars),
@@ -17,6 +21,9 @@ public sealed class SpectrumBars : FrameworkElement
     public static readonly DependencyProperty BarColorsProperty =
         DependencyProperty.Register(nameof(BarColors), typeof(IReadOnlyList<Color>), typeof(SpectrumBars),
             new FrameworkPropertyMetadata(null, OnBarColorsChanged));
+
+    private float[] _displayLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
+    private float[] _targetLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
 
     private Color[] _currentColors =
     {
@@ -33,7 +40,8 @@ public sealed class SpectrumBars : FrameworkElement
         Color.FromRgb(0x34, 0xD3, 0x99)
     };
     private SolidColorBrush[] _barBrushes;
-    private bool _colorLerpActive;
+    private bool _renderLoopActive;
+    private TimeSpan _lastRenderTime = TimeSpan.Zero;
 
     public SpectrumBars()
     {
@@ -60,6 +68,31 @@ public sealed class SpectrumBars : FrameworkElement
         set => SetValue(BarColorsProperty, value);
     }
 
+    private static void OnLevelsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not SpectrumBars bars)
+            return;
+
+        if (e.NewValue is float[] incoming && incoming.Length > 0)
+        {
+            if (bars._targetLevels.Length != incoming.Length)
+            {
+                bars._targetLevels = new float[incoming.Length];
+                bars._displayLevels = incoming.ToArray();
+            }
+
+            for (int i = 0; i < incoming.Length; i++)
+                bars._targetLevels[i] = float.IsFinite(incoming[i]) ? Math.Clamp(incoming[i], 0f, 1f) : 0f;
+
+            if (bars.IsLoaded)
+                bars.StartRenderLoop();
+            else
+                Array.Copy(bars._targetLevels, bars._displayLevels, incoming.Length);
+        }
+
+        bars.InvalidateVisual();
+    }
+
     private static void OnBarColorsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not SpectrumBars bars)
@@ -77,7 +110,7 @@ public sealed class SpectrumBars : FrameworkElement
                 bars._targetColors[i] = incoming[i];
 
             if (bars.IsLoaded)
-                bars.StartColorLerp();
+                bars.StartRenderLoop();
         }
         bars.InvalidateVisual();
     }
@@ -89,44 +122,81 @@ public sealed class SpectrumBars : FrameworkElement
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        for (int i = 0; i < _currentColors.Length && i < _targetColors.Length; i++)
-        {
-            if (_currentColors[i] != _targetColors[i])
-            {
-                StartColorLerp();
-                return;
-            }
-        }
+        if (HasPendingAnimation())
+            StartRenderLoop();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        StopColorLerp();
+        StopRenderLoop();
     }
 
-    private void StartColorLerp()
+    private bool HasPendingAnimation()
     {
-        if (_colorLerpActive)
+        for (int i = 0; i < _displayLevels.Length && i < _targetLevels.Length; i++)
+        {
+            if (Math.Abs(_targetLevels[i] - _displayLevels[i]) > SettleEpsilon)
+                return true;
+        }
+        for (int i = 0; i < _currentColors.Length && i < _targetColors.Length; i++)
+        {
+            if (_currentColors[i] != _targetColors[i])
+                return true;
+        }
+        return false;
+    }
+
+    private void StartRenderLoop()
+    {
+        if (_renderLoopActive)
             return;
 
-        _colorLerpActive = true;
-        CompositionTarget.Rendering += OnColorLerpTick;
+        _renderLoopActive = true;
+        _lastRenderTime = TimeSpan.Zero;
+        CompositionTarget.Rendering += OnRenderTick;
     }
 
-    private void StopColorLerp()
+    private void StopRenderLoop()
     {
-        if (!_colorLerpActive)
+        if (!_renderLoopActive)
             return;
 
-        CompositionTarget.Rendering -= OnColorLerpTick;
-        _colorLerpActive = false;
+        CompositionTarget.Rendering -= OnRenderTick;
+        _renderLoopActive = false;
+        _lastRenderTime = TimeSpan.Zero;
     }
 
-    private void OnColorLerpTick(object? sender, EventArgs e)
+    private void OnRenderTick(object? sender, EventArgs e)
     {
+        double dt = 1.0 / 60.0;
+        if (e is RenderingEventArgs rea)
+        {
+            if (_lastRenderTime != TimeSpan.Zero)
+                dt = Math.Clamp((rea.RenderingTime - _lastRenderTime).TotalSeconds, 0.001, 0.05);
+            _lastRenderTime = rea.RenderingTime;
+        }
+
+        double alphaAttack = 1.0 - Math.Exp(-dt / AttackTauSeconds);
+        double alphaRelease = 1.0 - Math.Exp(-dt / ReleaseTauSeconds);
         bool anyMoving = false;
-        const double factor = 0.14; // ~250ms smooth settle at 60Hz
 
+        for (int i = 0; i < _displayLevels.Length && i < _targetLevels.Length; i++)
+        {
+            float cur = _displayLevels[i];
+            float tgt = _targetLevels[i];
+            float diff = tgt - cur;
+            if (Math.Abs(diff) <= SettleEpsilon)
+            {
+                _displayLevels[i] = tgt;
+                continue;
+            }
+
+            double alpha = diff > 0 ? alphaAttack : alphaRelease;
+            _displayLevels[i] = Math.Clamp((float)(cur + diff * alpha), 0f, 1f);
+            anyMoving = true;
+        }
+
+        const double colorFactor = 0.14; // ~250ms smooth settle at 60Hz
         for (int i = 0; i < _currentColors.Length && i < _targetColors.Length; i++)
         {
             var cur = _currentColors[i];
@@ -134,9 +204,9 @@ public sealed class SpectrumBars : FrameworkElement
             if (cur == tgt)
                 continue;
 
-            byte nr = AlbumPaletteExtractor.LerpByte(cur.R, tgt.R, factor);
-            byte ng = AlbumPaletteExtractor.LerpByte(cur.G, tgt.G, factor);
-            byte nb = AlbumPaletteExtractor.LerpByte(cur.B, tgt.B, factor);
+            byte nr = AlbumPaletteExtractor.LerpByte(cur.R, tgt.R, colorFactor);
+            byte ng = AlbumPaletteExtractor.LerpByte(cur.G, tgt.G, colorFactor);
+            byte nb = AlbumPaletteExtractor.LerpByte(cur.B, tgt.B, colorFactor);
             var nextColor = Color.FromRgb(nr, ng, nb);
             if (nextColor != cur)
             {
@@ -149,12 +219,12 @@ public sealed class SpectrumBars : FrameworkElement
 
         InvalidateVisual();
         if (!anyMoving)
-            StopColorLerp();
+            StopRenderLoop();
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        var levels = Levels;
+        var levels = _displayLevels;
         if (levels is null || levels.Length == 0 || ActualWidth <= 0 || ActualHeight <= 0)
             return;
 
@@ -165,8 +235,8 @@ public sealed class SpectrumBars : FrameworkElement
 
         for (int i = 0; i < count; i++)
         {
-            double norm = Math.Clamp(levels[i], 0.16f, 1.0f);
-            double barH = Math.Max(3.0, ActualHeight * norm);
+            double norm = Math.Clamp(levels[i], 0.14f, 1.0f);
+            double barH = Math.Max(2.5, ActualHeight * norm);
             double x = i * (barW + gap);
             double y = (ActualHeight - barH) / 2.0;
 

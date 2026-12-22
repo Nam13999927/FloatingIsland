@@ -18,14 +18,11 @@ public static class OuterPillModeResolver
         bool hasActiveTransfer,
         bool isInterruptiveToast = false)
     {
-        if (hasActiveToast && isInterruptiveToast)
+        if (hasActiveToast)
             return OuterPillMode.TransientToast;
 
         if (isMediaPlaying)
             return OuterPillMode.Media;
-
-        if (hasActiveToast)
-            return OuterPillMode.TransientToast;
 
         if (hasWorkingAgent)
             return OuterPillMode.AgentWorking;

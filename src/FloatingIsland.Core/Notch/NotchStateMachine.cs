@@ -16,7 +16,7 @@ public sealed class NotchStateMachine
 
     public NotchVisualState Evaluate(NotchEnvironmentSnapshot snapshot, DateTimeOffset now)
     {
-        if (snapshot.IsExclusiveFullscreen && snapshot.HideOnExclusiveFullscreen)
+        if (snapshot.IsGameModeManual || (snapshot.IsExclusiveFullscreen && snapshot.HideOnExclusiveFullscreen))
         {
             _lastExpandedActivityAt = DateTimeOffset.MinValue;
             CurrentState = NotchVisualState.Hidden;
@@ -59,7 +59,7 @@ public sealed class NotchStateMachine
             return NotchVisualState.Expanded;
         }
 
-        if (snapshot.HasInterruptiveToast || (snapshot.HasTransientToast && !snapshot.IsMediaPlaying))
+        if (snapshot.HasInterruptiveToast || snapshot.HasTransientToast)
         {
             CurrentState = NotchVisualState.FullPill;
             return CurrentState;

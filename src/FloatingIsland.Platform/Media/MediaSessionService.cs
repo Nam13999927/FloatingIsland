@@ -11,6 +11,13 @@ public sealed class MediaSessionService : IDisposable
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private volatile bool _disposed;
 
+    private string _cachedTitle = string.Empty;
+    private string _cachedArtist = string.Empty;
+    private string _cachedAlbum = string.Empty;
+    private string _cachedSourceAppId = string.Empty;
+    private byte[]? _cachedThumbnailBytes;
+    private bool _hasCachedMetadata;
+
     public MediaTrackInfo CurrentTrack { get; private set; } = MediaTrackInfo.Empty;
     public event Action<MediaTrackInfo>? TrackChanged;
 
@@ -21,7 +28,7 @@ public sealed class MediaSessionService : IDisposable
             _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             _manager.CurrentSessionChanged += OnCurrentSessionChanged;
             AttachSession(_manager.GetCurrentSession());
-            await RefreshAsync();
+            await RefreshAsync(refreshMetadata: true);
         }
         catch
         {
@@ -77,31 +84,46 @@ public sealed class MediaSessionService : IDisposable
     private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args)
     {
         AttachSession(sender.GetCurrentSession());
-        _ = RefreshAsync();
+        _ = RefreshAsync(refreshMetadata: true);
     }
 
     private void AttachSession(GlobalSystemMediaTransportControlsSession? session)
     {
         if (_currentSession is not null)
         {
-            _currentSession.MediaPropertiesChanged -= OnSessionChanged;
-            _currentSession.PlaybackInfoChanged -= OnSessionChanged;
-            _currentSession.TimelinePropertiesChanged -= OnSessionChanged;
+            _currentSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+            _currentSession.PlaybackInfoChanged -= OnPlaybackOrTimelineChanged;
+            _currentSession.TimelinePropertiesChanged -= OnPlaybackOrTimelineChanged;
         }
 
         _currentSession = session;
+        ClearCachedMetadata();
+
         if (_currentSession is not null)
         {
-            _currentSession.MediaPropertiesChanged += OnSessionChanged;
-            _currentSession.PlaybackInfoChanged += OnSessionChanged;
-            _currentSession.TimelinePropertiesChanged += OnSessionChanged;
+            _currentSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
+            _currentSession.PlaybackInfoChanged += OnPlaybackOrTimelineChanged;
+            _currentSession.TimelinePropertiesChanged += OnPlaybackOrTimelineChanged;
         }
     }
 
-    private void OnSessionChanged(GlobalSystemMediaTransportControlsSession sender, object args) =>
-        _ = RefreshAsync();
+    private void ClearCachedMetadata()
+    {
+        _cachedTitle = string.Empty;
+        _cachedArtist = string.Empty;
+        _cachedAlbum = string.Empty;
+        _cachedSourceAppId = string.Empty;
+        _cachedThumbnailBytes = null;
+        _hasCachedMetadata = false;
+    }
 
-    private async Task RefreshAsync()
+    private void OnMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, object args) =>
+        _ = RefreshAsync(refreshMetadata: true);
+
+    private void OnPlaybackOrTimelineChanged(GlobalSystemMediaTransportControlsSession sender, object args) =>
+        _ = RefreshAsync(refreshMetadata: false);
+
+    private async Task RefreshAsync(bool refreshMetadata)
     {
         if (_disposed)
             return;
@@ -117,46 +139,62 @@ public sealed class MediaSessionService : IDisposable
             var session = _currentSession;
             if (session is null)
             {
+                ClearCachedMetadata();
                 Publish(MediaTrackInfo.Empty);
                 return;
             }
 
-            var props = await session.TryGetMediaPropertiesAsync();
             var playback = session.GetPlaybackInfo();
             var timeline = session.GetTimelineProperties();
+            bool isPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
-            byte[]? thumbBytes = null;
-            if (props?.Thumbnail is not null)
+            bool needMetadata = refreshMetadata || !_hasCachedMetadata || (isPlaying && string.IsNullOrWhiteSpace(_cachedTitle));
+            if (needMetadata)
             {
-                try
+                var props = await session.TryGetMediaPropertiesAsync();
+                byte[]? thumbBytes = null;
+                if (props?.Thumbnail is not null)
                 {
-                    using var stream = await props.Thumbnail.OpenReadAsync();
-                    using var reader = new DataReader(stream);
-                    var bytes = new byte[stream.Size];
-                    await reader.LoadAsync((uint)stream.Size);
-                    reader.ReadBytes(bytes);
-                    thumbBytes = bytes;
+                    try
+                    {
+                        using var stream = await props.Thumbnail.OpenReadAsync();
+                        using var reader = new DataReader(stream);
+                        var bytes = new byte[stream.Size];
+                        await reader.LoadAsync((uint)stream.Size);
+                        reader.ReadBytes(bytes);
+                        thumbBytes = bytes;
+                    }
+                    catch
+                    {
+                        thumbBytes = null;
+                    }
                 }
-                catch
-                {
-                    thumbBytes = null;
-                }
+
+                _cachedTitle = props?.Title ?? string.Empty;
+                _cachedArtist = props?.Artist ?? string.Empty;
+                _cachedAlbum = props?.AlbumTitle ?? string.Empty;
+                _cachedSourceAppId = session.SourceAppUserModelId ?? string.Empty;
+                _cachedThumbnailBytes = thumbBytes;
+                _hasCachedMetadata = true;
             }
 
-            bool isPlaying = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-            var timelineUpdatedUtc = timeline.LastUpdatedTime == default
-                ? DateTimeOffset.UtcNow
+            var nowUtc = DateTimeOffset.UtcNow;
+            var timelineUpdatedUtc = (timeline.LastUpdatedTime == default || timeline.LastUpdatedTime.Year < 2000)
+                ? nowUtc
                 : timeline.LastUpdatedTime.ToUniversalTime();
+            if (timelineUpdatedUtc > nowUtc + TimeSpan.FromSeconds(1))
+                timelineUpdatedUtc = nowUtc;
+
             var info = new MediaTrackInfo(
-                props?.Title ?? string.Empty,
-                props?.Artist ?? string.Empty,
-                session.SourceAppUserModelId ?? string.Empty,
+                _cachedTitle,
+                _cachedArtist,
+                _cachedSourceAppId,
                 isPlaying,
-                !string.IsNullOrWhiteSpace(props?.Title) || isPlaying,
-                thumbBytes,
+                !string.IsNullOrWhiteSpace(_cachedTitle) || isPlaying,
+                _cachedThumbnailBytes,
                 timeline.Position,
                 timeline.EndTime,
-                props?.AlbumTitle ?? string.Empty,
+                _cachedAlbum,
                 timelineUpdatedUtc);
 
             Publish(info);

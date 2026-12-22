@@ -46,6 +46,9 @@ public sealed partial class NotchViewModel : ObservableObject
     public event Action? OpenSettingsRequested;
     public event Action? ToastStateChanged;
 
+    public bool IsGameModeActive =>
+        _settings.GameModeManualEnabled || (IsExclusiveFullscreen && _settings.HideOnExclusiveFullscreen);
+
     public NotchViewModel(
         AppSettings settings,
         NowTabViewModel nowTab,
@@ -67,6 +70,9 @@ public sealed partial class NotchViewModel : ObservableObject
         TimeSpan? duration = null,
         bool isInterruptive = false)
     {
+        if (IsGameModeActive)
+            return;
+
         ToastTitle = title;
         ToastSubtitle = subtitle;
         ToastIconKind = iconKind;
@@ -80,7 +86,13 @@ public sealed partial class NotchViewModel : ObservableObject
     public NotchVisualState EvaluateState()
     {
         var now = DateTimeOffset.UtcNow;
-        if (HasActiveToast && now >= _toastExpiresAtUtc)
+        if (IsGameModeActive && HasActiveToast)
+        {
+            HasActiveToast = false;
+            IsInterruptiveToast = false;
+            ToastStateChanged?.Invoke();
+        }
+        else if (HasActiveToast && now >= _toastExpiresAtUtc)
         {
             HasActiveToast = false;
             IsInterruptiveToast = false;
@@ -109,7 +121,8 @@ public sealed partial class NotchViewModel : ObservableObject
             IsMediaPlaying: NowTab.IsPlaying,
             HasActiveTransfer: LocalSendTab.IsSending,
             HasTransientToast: HasActiveToast,
-            HasInterruptiveToast: HasActiveToast && IsInterruptiveToast);
+            HasInterruptiveToast: HasActiveToast && IsInterruptiveToast,
+            IsGameModeManual: _settings.GameModeManualEnabled);
 
         var next = _stateMachine.Evaluate(snapshot, now);
         if (next != VisualState)

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.App.Views;
 using FloatingIsland.Core.Agents;
@@ -41,11 +42,18 @@ public partial class App : Application
     private NotchWindow? _notchWindow;
     private IncomingPopupWindow? _incomingPopupWindow;
     private SettingsWindow? _settingsWindow;
+    private SettingsViewModel? _settingsVm;
     private TrayIconService? _trayIconService;
+    private readonly object _crashLogGate = new();
+    private readonly Queue<DateTimeOffset> _recentUiExceptions = new();
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         _singleInstanceMutex = new Mutex(true, @"Local\FloatingIsland.SingleInstance", out bool createdNew);
         if (!createdNew)
@@ -157,19 +165,26 @@ public partial class App : Application
 
             settingsVm.VisualSettingsChanged += () =>
             {
+                _trayIconService?.SetGameModeChecked(_settings.GameModeManualEnabled);
                 _notchWindow.RefreshSettings();
                 _windowStateDetector.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
             };
             settingsVm.SettingsApplied += () =>
             {
+                _trayIconService?.SetGameModeChecked(_settings.GameModeManualEnabled);
                 _notchWindow.RefreshSettings();
                 _windowStateDetector.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
                 nowVm.UpdateLocalSendStatus(_localSendServer.Status, _settings.LocalSendPort, peerRegistry.GetPeers().Count);
                 localSendVm.UpdateServerBanner(_localSendServer.Status, _localSendServer.StatusMessage);
             };
             settingsVm.ExitApplicationRequested += () => Shutdown();
+            _settingsVm = settingsVm;
             _settingsWindow = new SettingsWindow(settingsVm);
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Closed += (_, _) =>
+            {
+                _settingsWindow = null;
+                _settingsVm = null;
+            };
             _settingsWindow.Show();
         }
 
@@ -179,6 +194,9 @@ public partial class App : Application
         {
             return await Dispatcher.InvokeAsync(() =>
             {
+                if (notchVm.IsGameModeActive)
+                    return Task.FromResult(false);
+
                 var task = popupVm.PromptAsync(req);
                 var (centerXPx, bottomPx, dpiScale) = _notchWindow.GetNotchAnchorPixels();
                 _incomingPopupWindow.ShowPopup(centerXPx, bottomPx, dpiScale);
@@ -200,7 +218,15 @@ public partial class App : Application
         _windowStateDetector.StateChanged += reading => _notchWindow.ApplyWindowStateReading(reading);
 
         _trayIconService = new TrayIconService();
+        _trayIconService.SetGameModeChecked(_settings.GameModeManualEnabled);
         _trayIconService.ToggleNotchRequested += () => _notchWindow.ToggleExpand();
+        _trayIconService.GameModeToggled += enabled =>
+        {
+            _settings.GameModeManualEnabled = enabled;
+            try { _settingsStore.Save(_settings); } catch { }
+            _settingsVm?.SyncGameModeFromExternal(enabled);
+            _notchWindow.RefreshSettings();
+        };
         _trayIconService.OpenSettingsRequested += OpenSettings;
         _trayIconService.ExitRequested += () => Shutdown();
 
@@ -266,8 +292,57 @@ public partial class App : Application
         }
     }
 
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        LogCrash("Dispatcher", e.Exception);
+
+        var now = DateTimeOffset.UtcNow;
+        lock (_recentUiExceptions)
+        {
+            while (_recentUiExceptions.Count > 0 && (now - _recentUiExceptions.Peek()) > TimeSpan.FromSeconds(10))
+                _recentUiExceptions.Dequeue();
+
+            _recentUiExceptions.Enqueue(now);
+            if (_recentUiExceptions.Count < 5)
+                e.Handled = true;
+        }
+    }
+
+    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        LogCrash("AppDomain", e.ExceptionObject as Exception);
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        LogCrash("UnobservedTask", e.Exception);
+        e.SetObserved();
+    }
+
+    private void LogCrash(string source, Exception? ex)
+    {
+        try
+        {
+            var dir = SettingsStore.GetDefaultAppDataDir();
+            Directory.CreateDirectory(dir);
+            var logPath = Path.Combine(dir, "crash.log");
+            var entry = $"[{DateTimeOffset.Now:O}] [{source}] {ex}{Environment.NewLine}{Environment.NewLine}";
+            lock (_crashLogGate)
+            {
+                File.AppendAllText(logPath, entry);
+            }
+        }
+        catch
+        {
+            // Never throw while logging crashes
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        DispatcherUnhandledException -= OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
         try { _notesTabVm?.FlushPendingSave(); } catch { }
         try { _notesStore?.Save(); } catch { }
         ClipboardTabViewModel.CleanupTempClipboardFiles();

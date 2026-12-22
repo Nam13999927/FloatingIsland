@@ -9,18 +9,30 @@ public static partial class LrcParser
     [GeneratedRegex(@"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]")]
     private static partial Regex TimestampRegex();
 
+    [GeneratedRegex(@"^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex OffsetTagRegex();
+
     public static IReadOnlyList<LyricLine> Parse(string? lrcText)
     {
         if (string.IsNullOrWhiteSpace(lrcText))
             return Array.Empty<LyricLine>();
 
         var result = new List<LyricLine>();
+        var offset = TimeSpan.Zero;
         var lines = lrcText.Replace("\r\n", "\n").Split('\n');
 
         foreach (var rawLine in lines)
         {
             if (string.IsNullOrWhiteSpace(rawLine))
                 continue;
+
+            var offsetMatch = OffsetTagRegex().Match(rawLine);
+            if (offsetMatch.Success)
+            {
+                if (int.TryParse(offsetMatch.Groups[1].Value, out int offsetMs))
+                    offset = TimeSpan.FromMilliseconds(Math.Clamp(offsetMs, -60000, 60000));
+                continue;
+            }
 
             var matches = TimestampRegex().Matches(rawLine);
             if (matches.Count == 0)
@@ -60,6 +72,17 @@ public static partial class LrcParser
 
             foreach (var ts in timestamps)
                 result.Add(new LyricLine(ts, text));
+        }
+
+        if (offset != TimeSpan.Zero)
+        {
+            for (int i = 0; i < result.Count; i++)
+            {
+                var shifted = result[i].Timestamp - offset;
+                if (shifted < TimeSpan.Zero)
+                    shifted = TimeSpan.Zero;
+                result[i] = new LyricLine(shifted, result[i].Text);
+            }
         }
 
         result.Sort((a, b) => a.Timestamp.CompareTo(b.Timestamp));
