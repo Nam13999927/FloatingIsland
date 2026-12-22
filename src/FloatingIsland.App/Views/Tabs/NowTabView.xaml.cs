@@ -14,13 +14,19 @@ public partial class NowTabView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => AttachVm(DataContext as NowTabViewModel);
         Unloaded += (_, _) => DetachVm();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        AttachVm(e.NewValue as NowTabViewModel);
+    }
+
+    private void AttachVm(NowTabViewModel? vm)
+    {
         DetachVm();
-        if (e.NewValue is NowTabViewModel vm)
+        if (vm is not null)
         {
             _subscribedVm = vm;
             _subscribedVm.PropertyChanged += OnVmPropertyChanged;

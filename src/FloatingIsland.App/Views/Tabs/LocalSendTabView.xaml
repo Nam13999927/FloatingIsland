@@ -1,6 +1,10 @@
 <UserControl x:Class="FloatingIsland.App.Views.Tabs.LocalSendTabView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:tabs="clr-namespace:FloatingIsland.App.Views.Tabs">
+    <UserControl.Resources>
+        <tabs:PeerEqualityConverter x:Key="PeerEqualityConverter" />
+    </UserControl.Resources>
     <Grid Margin="4,2,4,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -111,6 +115,15 @@
                                     <Trigger SourceName="PeerRow" Property="IsMouseOver" Value="True">
                                         <Setter TargetName="PeerRow" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
                                     </Trigger>
+                                    <DataTrigger Value="True">
+                                        <DataTrigger.Binding>
+                                            <MultiBinding Converter="{StaticResource PeerEqualityConverter}">
+                                                <Binding />
+                                                <Binding Path="DataContext.SelectedPeer" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                            </MultiBinding>
+                                        </DataTrigger.Binding>
+                                        <Setter TargetName="PeerRow" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                    </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

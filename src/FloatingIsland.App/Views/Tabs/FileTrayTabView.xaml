@@ -83,7 +83,7 @@
                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                    Style="{StaticResource NavIconButtonStyle}" Width="18" Height="18" Opacity="0"
+                                                    Style="{StaticResource NavIconButtonStyle}" Width="18" Height="18" Opacity="0" IsHitTestVisible="False"
                                                     Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" ToolTip="Gỡ khỏi khay">
                                                 <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="9" Height="9" />
@@ -99,6 +99,7 @@
                                     <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Tile" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
                                         <Setter TargetName="RemoveBtn" Property="Opacity" Value="1" />
+                                        <Setter TargetName="RemoveBtn" Property="IsHitTestVisible" Value="True" />
                                     </Trigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>

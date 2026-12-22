@@ -60,14 +60,18 @@ public sealed partial class SyncedLyricsService : IDisposable
 
         try
         {
-            var result = await FetchExactAsync(title, artist, duration, timeoutCts.Token).ConfigureAwait(false);
+            var (result, exactDefinitive) = await FetchExactAsync(title, artist, duration, timeoutCts.Token).ConfigureAwait(false);
+            bool definitive = exactDefinitive;
             if (!result.Found)
             {
                 var cleanedTitle = CleanTitle(title);
-                result = await FetchSearchFallbackAsync(cleanedTitle, artist, timeoutCts.Token).ConfigureAwait(false);
+                var (searchResult, searchDefinitive) = await FetchSearchFallbackAsync(cleanedTitle, artist, timeoutCts.Token).ConfigureAwait(false);
+                result = searchResult;
+                definitive = exactDefinitive && searchDefinitive;
             }
 
-            WriteCache(cachePath, result);
+            if (result.Found || definitive)
+                WriteCache(cachePath, result);
             return result;
         }
         catch (OperationCanceledException)
@@ -80,7 +84,7 @@ public sealed partial class SyncedLyricsService : IDisposable
         }
     }
 
-    private async Task<LyricsResult> FetchExactAsync(string title, string artist, TimeSpan duration, CancellationToken ct)
+    private async Task<(LyricsResult Result, bool Definitive)> FetchExactAsync(string title, string artist, TimeSpan duration, CancellationToken ct)
     {
         var qs = new StringBuilder("https://lrclib.net/api/get?track_name=");
         qs.Append(Uri.EscapeDataString(title.Trim()));
@@ -96,17 +100,20 @@ public sealed partial class SyncedLyricsService : IDisposable
         }
 
         using var resp = await _http.GetAsync(qs.ToString(), ct).ConfigureAwait(false);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return (LyricsResult.NotFound, true);
         if (!resp.IsSuccessStatusCode)
-            return LyricsResult.NotFound;
+            return (LyricsResult.NotFound, false);
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        return ParseLrclibObject(json);
+        var parsed = ParseLrclibObject(json);
+        return (parsed, true);
     }
 
-    private async Task<LyricsResult> FetchSearchFallbackAsync(string cleanedTitle, string artist, CancellationToken ct)
+    private async Task<(LyricsResult Result, bool Definitive)> FetchSearchFallbackAsync(string cleanedTitle, string artist, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(cleanedTitle))
-            return LyricsResult.NotFound;
+            return (LyricsResult.NotFound, true);
 
         var qs = new StringBuilder("https://lrclib.net/api/search?track_name=");
         qs.Append(Uri.EscapeDataString(cleanedTitle));
@@ -117,25 +124,27 @@ public sealed partial class SyncedLyricsService : IDisposable
         }
 
         using var resp = await _http.GetAsync(qs.ToString(), ct).ConfigureAwait(false);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return (LyricsResult.NotFound, true);
         if (!resp.IsSuccessStatusCode)
-            return LyricsResult.NotFound;
+            return (LyricsResult.NotFound, false);
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
-            return LyricsResult.NotFound;
+            return (LyricsResult.NotFound, true);
 
         LyricsResult? plainCandidate = null;
         foreach (var el in doc.RootElement.EnumerateArray())
         {
             var parsed = ParseLrclibElement(el);
             if (parsed.IsSynced)
-                return parsed;
+                return (parsed, true);
             if (parsed.Found && plainCandidate is null)
                 plainCandidate = parsed;
         }
 
-        return plainCandidate ?? LyricsResult.NotFound;
+        return (plainCandidate ?? LyricsResult.NotFound, true);
     }
 
     private static LyricsResult ParseLrclibObject(string json)

@@ -1,10 +1,26 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.LocalSend;
 
 namespace FloatingIsland.App.Views.Tabs;
+
+public sealed class PeerEqualityConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 2 || values[0] is not LocalSendPeer rowPeer || values[1] is not LocalSendPeer selectedPeer)
+            return false;
+
+        return string.Equals(rowPeer.Fingerprint, selectedPeer.Fingerprint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
 
 public partial class LocalSendTabView : UserControl
 {
@@ -17,13 +33,19 @@ public partial class LocalSendTabView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => AttachVm(DataContext as LocalSendTabViewModel);
         Unloaded += (_, _) => DetachVm();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        AttachVm(e.NewValue as LocalSendTabViewModel);
+    }
+
+    private void AttachVm(LocalSendTabViewModel? vm)
+    {
         DetachVm();
-        if (e.NewValue is LocalSendTabViewModel vm)
+        if (vm is not null)
         {
             _subscribedVm = vm;
             _subscribedVm.PeerPickerRequested += OpenPeerPicker;

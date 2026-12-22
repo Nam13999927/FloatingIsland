@@ -278,7 +278,7 @@
                                     </StackPanel>
 
                                     <!-- Hover-revealed Actions -->
-                                    <StackPanel x:Name="RowActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.0">
+                                    <StackPanel x:Name="RowActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.0" IsHitTestVisible="False">
                                         <Button Width="22" Height="22" Style="{StaticResource NavIconButtonStyle}" ToolTip="Ghim / Bỏ ghim"
                                                 Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}">
@@ -315,9 +315,11 @@
                                 <Trigger SourceName="RowCard" Property="IsMouseOver" Value="True">
                                     <Setter TargetName="RowCard" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
                                     <Setter TargetName="RowActions" Property="Opacity" Value="1.0" />
+                                    <Setter TargetName="RowActions" Property="IsHitTestVisible" Value="True" />
                                 </Trigger>
                                 <DataTrigger Binding="{Binding IsPinned}" Value="True">
                                     <Setter TargetName="RowActions" Property="Opacity" Value="0.65" />
+                                    <Setter TargetName="RowActions" Property="IsHitTestVisible" Value="True" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

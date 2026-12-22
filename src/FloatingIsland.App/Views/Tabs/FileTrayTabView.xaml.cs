@@ -19,13 +19,19 @@ public partial class FileTrayTabView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => AttachVm(DataContext as LocalSendTabViewModel);
         Unloaded += (_, _) => DetachVm();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        AttachVm(e.NewValue as LocalSendTabViewModel);
+    }
+
+    private void AttachVm(LocalSendTabViewModel? vm)
+    {
         DetachVm();
-        if (e.NewValue is LocalSendTabViewModel vm)
+        if (vm is not null)
         {
             _subscribedVm = vm;
             _subscribedVm.PeerPickerRequested += OpenPeerPicker;

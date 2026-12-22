@@ -87,6 +87,34 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         Assert.Equal(2, handler.CallCount);
     }
 
+    [Fact]
+    public async Task GetLyricsAsync_Transient503Error_IsNotNegativeCached()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        int call = 0;
+        var handler = new StubHandler(req =>
+        {
+            call++;
+            if (call <= 2)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+
+            var body = """{"syncedLyrics":"[00:02.00]Recovered line","plainLyrics":"Recovered line"}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var first = await service.GetLyricsAsync("Flaky Track", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+        Assert.False(first.Found);
+
+        var second = await service.GetLyricsAsync("Flaky Track", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+        Assert.True(second.Found);
+        Assert.Equal("Recovered line", second.SyncedLines[0].Text);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_cacheDir))

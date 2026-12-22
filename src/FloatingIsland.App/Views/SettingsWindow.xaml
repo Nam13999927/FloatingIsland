@@ -304,15 +304,19 @@
                     </Border>
 
                     <!-- Group 1: Shape, Scale, Mode -->
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="18,4" Margin="0,0,0,14"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,4" Margin="0,0,0,14"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hình thái vỏ" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Chọn viên thuốc nổi (Pill) hoặc tai thỏ ôm sát mép trên (Notch)." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Chọn viên thuốc nổi (Pill) hoặc tai thỏ ôm sát mép trên (Notch)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:SegmentedControl HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:SegmentedControl Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                            Width="160"
                                                            Options="{Binding ShapeOptions}"
                                                            SelectedValue="{Binding SelectedIslandShape, Mode=TwoWay}" />
@@ -320,11 +324,15 @@
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Chế độ khi phóng to ứng dụng" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Make room tự ẩn để nhường chỗ tab trình duyệt, giữ chuột ở đỉnh sẽ trồi ra." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Make room tự ẩn để nhường chỗ tab trình duyệt, giữ chuột ở đỉnh sẽ trồi ra." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:SegmentedControl HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:SegmentedControl Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                            Width="258"
                                                            Options="{Binding DisplayModeOptions}"
                                                            SelectedValue="{Binding SelectedDisplayMode, Mode=TwoWay}" />
@@ -387,45 +395,61 @@
                     </Border>
 
                     <!-- Group 2: Outer Behavior & Visual Toggles -->
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="18,4"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,4"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Ẩn khi toàn màn hình (Exclusive Fullscreen)" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Tự ẩn khi chơi game hoặc xem phim toàn màn hình." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Tự ẩn khi chơi game hoặc xem phim toàn màn hình." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding HideOnExclusiveFullscreen, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hiện toast &quot;Đã copy&quot; ngoài vỏ" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Ưu tiên tầng 2 (~1.8s) khi không phát nhạc, tự peek khi Make room." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Ưu tiên tầng 2 (~1.8s) khi không phát nhạc, tự peek khi Make room." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ShowCopyToastOnIsland, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Sóng nhạc thích ứng màu ảnh bìa" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Trích màu chủ đạo từ thumbnail nhạc/video cho 4 thanh sóng." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Trích màu chủ đạo từ thumbnail nhạc/video cho 4 thanh sóng." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding AdaptiveSpectrumColors, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Đồng bộ lời bài hát (LRCLIB)" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Chỉ gửi tên bài + nghệ sĩ + thời lượng (không tài khoản, có cache cục bộ)." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Chỉ gửi tên bài + nghệ sĩ + thời lượng (không tài khoản, có cache cục bộ)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding LyricsSyncEnabled, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
@@ -468,15 +492,19 @@
                                    Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     </Border>
 
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Bật máy chủ nhận LocalSend v2" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Cho phép iPhone gửi tệp &amp; văn bản sang máy tính qua mạng LAN." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Cho phép iPhone gửi tệp &amp; văn bản sang máy tính qua mạng LAN." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding LocalSendEnabled, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
@@ -514,11 +542,15 @@
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Tự nhận từ thiết bị đã tin cậy" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Mặc định tắt để luôn hiện popup xác nhận Tải / Không." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Mặc định tắt để luôn hiện popup xác nhận Tải / Không." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding AutoAcceptTrustedFingerprints, Mode=TwoWay}" />
                             </Grid>
                         </StackPanel>
@@ -551,15 +583,19 @@
                     <TextBlock Text="Clipboard &amp; Lưu trữ" Style="{StaticResource TitleTextStyle}" FontSize="20" FontWeight="Bold" />
                     <TextBlock Text="Mọi dữ liệu sao chép được lưu hoàn toàn cục bộ trên máy tính." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,18" />
 
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Lưu lịch sử Clipboard lên ổ đĩa" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Mặc định tắt — chỉ lưu trong RAM và tự xóa sạch khi thoát." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Mặc định tắt — chỉ lưu trong RAM và tự xóa sạch khi thoát." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ClipboardPersistToDisk, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
@@ -618,35 +654,47 @@
                                    Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     </Border>
 
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hook chính thức Antigravity" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Ghi vào ~/.gemini/config/hooks.json (chỉ đọc metadata cục bộ)." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Ghi vào ~/.gemini/config/hooks.json (chỉ đọc metadata cục bộ)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding AntigravityHookEnabled, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hook chính thức Codex" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Sau khi bật, mở Codex và gõ /hooks để xác nhận tin cậy (trust)." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Sau khi bật, mở Codex và gõ /hooks để xác nhận tin cậy (trust)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding CodexHookEnabled, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{StaticResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Theo dõi dự phòng App Codex Windows" Style="{StaticResource TitleTextStyle}" FontSize="12.5" />
-                                    <TextBlock Text="Chỉ đọc file metadata phiên cục bộ trong ~/.codex/sessions." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Chỉ đọc file metadata phiên cục bộ trong ~/.codex/sessions." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding CodexSessionWatcherEnabled, Mode=TwoWay}" />
                             </Grid>
                         </StackPanel>
@@ -673,7 +721,7 @@
                     <TextBlock Text="Telegram Bot (1 chiều)" Style="{StaticResource TitleTextStyle}" FontSize="20" FontWeight="Bold" />
                     <TextBlock Text="Kết nối internet tùy chọn duy nhất — gửi thông báo Working / Done về Telegram cá nhân." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,18" />
 
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="18,6" Margin="0,0,0,16"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
@@ -776,7 +824,7 @@
                     <TextBlock Text="FloatingIsland — Dynamic Island sạch, nhẹ và ưu tiên quyền riêng tư cho Windows."
                                Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,18" />
 
-                    <Border Background="{StaticResource SettingsCardColor}" CornerRadius="14" Padding="20"
+                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="14" Padding="20"
                             BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Cam kết cục bộ" Style="{StaticResource TitleTextStyle}" Margin="0,0,0,6" />

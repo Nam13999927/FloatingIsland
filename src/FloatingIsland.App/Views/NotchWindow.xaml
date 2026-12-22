@@ -51,7 +51,7 @@
                                   Opacity="0"
                                   IsHitTestVisible="False">
                 <controls:NotchChrome.Effect>
-                    <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Direction="270" Opacity="0.42" />
+                    <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="5" Direction="270" Opacity="0.38" />
                 </controls:NotchChrome.Effect>
             </controls:NotchChrome>
 
@@ -96,6 +96,9 @@
 
                 <!-- 2. Full Collapsed Pill View (3-Tier Priority: P1 Media > P2 Toast > P3 Working / Transfer / Clock) -->
                 <Grid x:Name="FullPillView" Visibility="Visible" Margin="18,0" VerticalAlignment="Center">
+                    <Grid.LayoutTransform>
+                        <ScaleTransform x:Name="FullPillScaleTransform" ScaleX="1" ScaleY="1" />
+                    </Grid.LayoutTransform>
 
                     <!-- P1: Media / Video Playing -->
                     <Grid VerticalAlignment="Center">

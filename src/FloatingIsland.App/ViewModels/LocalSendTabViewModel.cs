@@ -222,27 +222,28 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
         }
 
         var text = TextToSend;
-        _activeSendCts?.Cancel();
-        _activeSendCts = new CancellationTokenSource();
+        var cts = ReplaceActiveSendCts();
         IsSending = true;
         ActiveTransferLabel = $"Đang gửi văn bản tới {peer.Alias}...";
         ActiveProgressPercent = 20;
 
-        var result = await _client.SendTextAsync(peer, text, null, _activeSendCts.Token);
-        IsSending = false;
-        ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
-        ActiveTransferLabel = result.Status switch
+        var result = await _client.SendTextAsync(peer, text, null, cts.Token);
+        CompleteActiveSend(cts, () =>
         {
-            TransferStatus.Completed => $"Đã gửi văn bản tới {peer.Alias}",
-            TransferStatus.Rejected => $"{peer.Alias} đã từ chối",
-            TransferStatus.Cancelled => "Đã hủy gửi",
-            _ => $"Lỗi gửi: {result.ErrorMessage}"
-        };
-        if (result.Status == TransferStatus.Completed)
-        {
-            TextToSend = string.Empty;
-            TransferCompletedToast?.Invoke("Đã gửi", $"Văn bản → {peer.Alias}");
-        }
+            ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
+            ActiveTransferLabel = result.Status switch
+            {
+                TransferStatus.Completed => $"Đã gửi văn bản tới {peer.Alias}",
+                TransferStatus.Rejected => $"{peer.Alias} đã từ chối",
+                TransferStatus.Cancelled => "Đã hủy gửi",
+                _ => $"Lỗi gửi: {result.ErrorMessage}"
+            };
+            if (result.Status == TransferStatus.Completed)
+            {
+                TextToSend = string.Empty;
+                TransferCompletedToast?.Invoke("Đã gửi", $"Văn bản → {peer.Alias}");
+            }
+        });
     }
 
     [RelayCommand]
@@ -255,8 +256,29 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
         await SendPathsInternalAsync(peer, paths);
     }
 
-    [RelayCommand]
-    private void CancelActiveTransfer() => _activeSendCts?.Cancel();
+    private CancellationTokenSource ReplaceActiveSendCts()
+    {
+        var previous = _activeSendCts;
+        var next = new CancellationTokenSource();
+        _activeSendCts = next;
+        if (previous is not null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+        return next;
+    }
+
+    private void CompleteActiveSend(CancellationTokenSource cts, Action updateUi)
+    {
+        if (ReferenceEquals(_activeSendCts, cts))
+        {
+            IsSending = false;
+            updateUi();
+            _activeSendCts = null;
+        }
+        cts.Dispose();
+    }
 
     [RelayCommand]
     private void RemoveTrayItem(FileTrayItem? item)
@@ -283,16 +305,12 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
                 : "Chọn thiết bị nhận từ danh sách.";
         }
 
-        _activeSendCts?.Cancel();
-        _activeSendCts = new CancellationTokenSource();
+        var cts = ReplaceActiveSendCts();
         IsSending = true;
         ActiveTransferLabel = $"Đang gửi văn bản tới {peer.Alias}...";
         ActiveProgressPercent = 25;
 
-        var result = await _client.SendTextAsync(peer, text, null, _activeSendCts.Token);
-        IsSending = false;
-        ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
-
+        var result = await _client.SendTextAsync(peer, text, null, cts.Token);
         var msg = result.Status switch
         {
             TransferStatus.Completed => $"Đã gửi tới {peer.Alias}",
@@ -300,9 +318,13 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
             TransferStatus.Cancelled => "Đã hủy gửi",
             _ => $"Lỗi gửi: {result.ErrorMessage}"
         };
-        ActiveTransferLabel = msg;
-        if (result.Status == TransferStatus.Completed)
-            TransferCompletedToast?.Invoke("Đã gửi", $"Văn bản → {peer.Alias}");
+        CompleteActiveSend(cts, () =>
+        {
+            ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
+            ActiveTransferLabel = msg;
+            if (result.Status == TransferStatus.Completed)
+                TransferCompletedToast?.Invoke("Đã gửi", $"Văn bản → {peer.Alias}");
+        });
         return msg;
     }
 
@@ -325,14 +347,15 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
 
     public async Task SendPathsInternalAsync(LocalSendPeer peer, IReadOnlyList<string> paths)
     {
-        _activeSendCts?.Cancel();
-        _activeSendCts = new CancellationTokenSource();
+        var cts = ReplaceActiveSendCts();
         IsSending = true;
         ActiveProgressPercent = 0;
         ActiveTransferLabel = $"Đang chờ {peer.Alias} xác nhận...";
 
         var progress = new Progress<TransferProgress>(p =>
         {
+            if (!ReferenceEquals(_activeSendCts, cts))
+                return;
             ActiveProgressPercent = p.Percentage;
             ActiveTransferLabel = p.Status switch
             {
@@ -345,21 +368,26 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
             };
         });
 
-        var result = await _client.SendFilesAsync(peer, paths, progress, _activeSendCts.Token);
-        IsSending = false;
-        ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
-        if (result.Status == TransferStatus.Completed)
+        var result = await _client.SendFilesAsync(peer, paths, progress, cts.Token);
+        CompleteActiveSend(cts, () =>
         {
-            string label = paths.Count == 1 ? System.IO.Path.GetFileName(paths[0]) : $"{paths.Count} tệp";
-            TransferCompletedToast?.Invoke("Đã gửi", $"{label} → {peer.Alias}");
-        }
-        else if (result.Status == TransferStatus.Rejected)
-        {
-            ActiveTransferLabel = $"{peer.Alias} đã từ chối nhận tệp";
-        }
-        else if (result.Status == TransferStatus.Failed)
-        {
-            ActiveTransferLabel = $"Lỗi gửi: {result.ErrorMessage}";
-        }
+            ActiveProgressPercent = result.Status == TransferStatus.Completed ? 100 : 0;
+            if (result.Status == TransferStatus.Completed)
+            {
+                string label = paths.Count == 1 ? System.IO.Path.GetFileName(paths[0]) : $"{paths.Count} tệp";
+                TransferCompletedToast?.Invoke("Đã gửi", $"{label} → {peer.Alias}");
+            }
+            else if (result.Status == TransferStatus.Rejected)
+            {
+                ActiveTransferLabel = $"{peer.Alias} đã từ chối nhận tệp";
+            }
+            else if (result.Status == TransferStatus.Failed)
+            {
+                ActiveTransferLabel = $"Lỗi gửi: {result.ErrorMessage}";
+            }
+        });
     }
+
+    [RelayCommand]
+    private void CancelActiveTransfer() => _activeSendCts?.Cancel();
 }

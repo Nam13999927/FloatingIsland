@@ -86,9 +86,16 @@ public partial class NotchWindow : Window
             _clipboardTabView = new ComingSoonTabView("Lịch sử Clipboard", "Lưu văn bản, ảnh thumbnail và đường dẫn tệp cục bộ.");
         }
 
-        _notesTabView = _viewModel.NotesTab is not null
-            ? new NotesTabView { DataContext = _viewModel.NotesTab }
-            : new ComingSoonTabView("Ghi chú nhanh", "Scratchpad cục bộ lưu tự động.");
+        if (_viewModel.NotesTab is not null)
+        {
+            var notesView = new NotesTabView { DataContext = _viewModel.NotesTab };
+            notesView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
+            _notesTabView = notesView;
+        }
+        else
+        {
+            _notesTabView = new ComingSoonTabView("Ghi chú nhanh", "Scratchpad cục bộ lưu tự động.");
+        }
 
         _screenshotPreview = new ComingSoonTabView("Chụp màn hình vùng chọn (Chặng 3)", "Kéo chọn vùng màn hình, chú thích nhanh, copy hoặc gửi thẳng LocalSend.");
         _recordPreview = new ComingSoonTabView("Quay màn hình .mp4 (Chặng 3)", "Quay màn hình tăng tốc phần cứng Windows.Graphics.Capture + âm thanh hệ thống.");
@@ -447,6 +454,8 @@ public partial class NotchWindow : Window
 
         bool isPill = _settings.IslandShape == IslandShape.Pill;
         double scale = Math.Clamp(_settings.IslandScale, 0.70, 1.00);
+        FullPillScaleTransform.ScaleX = scale;
+        FullPillScaleTransform.ScaleY = scale;
         double pillTop = isPill ? 8.0 : 0.0;
 
         UltraThinView.Visibility = state == NotchVisualState.UltraThinStrip ? Visibility.Visible : Visibility.Collapsed;

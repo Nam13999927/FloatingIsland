@@ -140,5 +140,10 @@ public sealed class NotchStateMachineTests
         Assert.Equal(
             NotchVisualState.AutoHidden,
             sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true, isWindowMovingOrResizing: true) with { HasTransientToast = true }, t0));
+
+        // While media is playing under MakeRoom, a Copy toast (P2 < P1) must not pop down the Media pill
+        Assert.Equal(
+            NotchVisualState.AutoHidden,
+            sm.Evaluate(CreateSnapshot(NotchDisplayMode.MakeRoom, hasMaximizedWindow: true) with { IsMediaPlaying = true, HasTransientToast = true }, t0));
     }
 }
