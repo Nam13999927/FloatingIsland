@@ -262,7 +262,7 @@
         <Setter Property="Background" Value="{StaticResource InputBgBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -297,7 +297,7 @@
         <Setter Property="Background" Value="{StaticResource InputBgBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -374,7 +374,7 @@
                                             BorderBrush="{StaticResource HairlineBrush}"
                                             BorderThickness="1"
                                             CornerRadius="12"
-                                            Padding="12,8"
+                                            Padding="12,4"
                                             MinHeight="32">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -403,7 +403,7 @@
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                          Margin="12,8,32,8"
+                                          Margin="12,4,32,4"
                                           VerticalAlignment="Center"
                                           HorizontalAlignment="Left" />
 

@@ -89,9 +89,9 @@ public partial class AnnotationWindow : Window
             var c = color;
             var btn = new Button
             {
-                Width = 22,
-                Height = 22,
-                Margin = new Thickness(0, 0, 5, 0),
+                Width = 24,
+                Height = 24,
+                Margin = new Thickness(0, 0, 4, 0),
                 Cursor = Cursors.Hand,
                 Tag = c
             };
@@ -133,8 +133,8 @@ public partial class AnnotationWindow : Window
             var s = size;
             var btn = new Button
             {
-                Width = 26,
-                Height = 26,
+                Width = 28,
+                Height = 28,
                 Margin = new Thickness(0, 0, 4, 0),
                 Cursor = Cursors.Hand,
                 Tag = s,
@@ -150,9 +150,9 @@ public partial class AnnotationWindow : Window
             var dotSize = s + 4;
             var bd = new Border
             {
-                Width = 26,
-                Height = 26,
-                CornerRadius = new CornerRadius(7),
+                Width = 28,
+                Height = 28,
+                CornerRadius = new CornerRadius(14),
                 Background = Math.Abs(s - _activeThickness) < 0.1
                     ? (Brush)FindResource("NavActiveBgBrush")
                     : Brushes.Transparent,

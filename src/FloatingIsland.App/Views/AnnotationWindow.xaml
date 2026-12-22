@@ -12,13 +12,13 @@
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="54" />
+            <RowDefinition Height="56" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Obsidian Toolbar -->
         <Border Grid.Row="0" Background="{StaticResource NotchBgBrush}"
-                BorderBrush="{StaticResource ShellRimBrush}" BorderThickness="0,0,0,1" Padding="14,8">
+                BorderBrush="{StaticResource ShellRimBrush}" BorderThickness="0,0,0,1" Padding="16,8">
             <DockPanel LastChildFill="False">
                 <!-- Left: 4 Tools -->
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
@@ -26,9 +26,9 @@
                                  Margin="0,0,4,0" Cursor="Hand">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Bd" Width="34" Height="32" CornerRadius="9" Background="Transparent">
+                                <Border x:Name="Bd" Width="32" Height="32" CornerRadius="12" Background="Transparent">
                                     <Path Data="{StaticResource IconPencil}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}"
+                                          Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="Ico" />
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -48,9 +48,9 @@
                                  Margin="0,0,4,0" Cursor="Hand">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Bd" Width="34" Height="32" CornerRadius="9" Background="Transparent">
+                                <Border x:Name="Bd" Width="32" Height="32" CornerRadius="12" Background="Transparent">
                                     <Path Data="{StaticResource IconSquare}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}"
+                                          Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="Ico" />
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -70,9 +70,9 @@
                                  Margin="0,0,4,0" Cursor="Hand">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Bd" Width="34" Height="32" CornerRadius="9" Background="Transparent">
+                                <Border x:Name="Bd" Width="32" Height="32" CornerRadius="12" Background="Transparent">
                                     <Path Data="{StaticResource IconArrowUpRight}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}"
+                                          Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="Ico" />
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -92,9 +92,9 @@
                                  Margin="0,0,8,0" Cursor="Hand">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Bd" Width="34" Height="32" CornerRadius="9" Background="Transparent">
+                                <Border x:Name="Bd" Width="32" Height="32" CornerRadius="12" Background="Transparent">
                                     <Path Data="{StaticResource IconGridBlur}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}"
+                                          Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="Ico" />
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -110,35 +110,35 @@
                         </RadioButton.Template>
                     </RadioButton>
 
-                    <Border Width="1" Height="18" Background="{StaticResource ShellRimBrush}" Margin="2,0,10,0" />
+                    <Border Width="1" Height="20" Background="{StaticResource ShellRimBrush}" Margin="8,0" />
 
                     <!-- 5 Colors -->
-                    <StackPanel x:Name="ColorPalettePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <StackPanel x:Name="ColorPalettePanel" Orientation="Horizontal" VerticalAlignment="Center" />
 
-                    <Border Width="1" Height="18" Background="{StaticResource ShellRimBrush}" Margin="0,0,10,0" />
+                    <Border Width="1" Height="20" Background="{StaticResource ShellRimBrush}" Margin="8,0" />
 
                     <!-- 3 Stroke Thicknesses -->
-                    <StackPanel x:Name="ThicknessPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <StackPanel x:Name="ThicknessPanel" Orientation="Horizontal" VerticalAlignment="Center" />
 
-                    <Border Width="1" Height="18" Background="{StaticResource ShellRimBrush}" Margin="0,0,8,0" />
+                    <Border Width="1" Height="20" Background="{StaticResource ShellRimBrush}" Margin="8,0" />
 
-                    <!-- Undo / Redo -->
-                    <Button x:Name="BtnUndo" Style="{StaticResource NavIconButtonStyle}" Width="30" Height="30"
+                    <!-- Undo / Redo (32x32 half-height radius 16) -->
+                    <Button x:Name="BtnUndo" Style="{StaticResource NavIconButtonStyle}" Width="32" Height="32"
                             ToolTip="Hoàn tác (Ctrl+Z)" Click="Undo_Click">
-                        <Path Data="{StaticResource IconUndo}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
+                        <Path Data="{StaticResource IconUndo}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
                     </Button>
-                    <Button x:Name="BtnRedo" Style="{StaticResource NavIconButtonStyle}" Width="30" Height="30"
-                            Margin="2,0,0,0" ToolTip="Làm lại (Ctrl+Y)" Click="Redo_Click">
-                        <Path Data="{StaticResource IconRedo}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14" />
+                    <Button x:Name="BtnRedo" Style="{StaticResource NavIconButtonStyle}" Width="32" Height="32"
+                            Margin="4,0,0,0" ToolTip="Làm lại (Ctrl+Y)" Click="Redo_Click">
+                        <Path Data="{StaticResource IconRedo}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16" />
                     </Button>
                 </StackPanel>
 
-                <!-- Right: Export Actions -->
+                <!-- Right: Export Actions (32px visual / 40px touch target) -->
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Gửi LocalSend"
-                            Margin="0,0,6,0" Click="SendLocalSend_Click" />
+                            Margin="0,0,8,0" Click="SendLocalSend_Click" />
                     <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Lưu PNG"
-                            Margin="0,0,6,0" Click="SavePng_Click" />
+                            Margin="0,0,8,0" Click="SavePng_Click" />
                     <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="Copy"
                             Click="Copy_Click" />
                 </StackPanel>
@@ -149,7 +149,7 @@
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       Padding="20" Background="#070709">
             <Border BorderBrush="{StaticResource ShellRimBrush}" BorderThickness="1"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0C0C0F">
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Background="{StaticResource NotchBgBrush}">
                 <Grid x:Name="CanvasHost"
                       Cursor="Cross"
                       Background="Transparent"

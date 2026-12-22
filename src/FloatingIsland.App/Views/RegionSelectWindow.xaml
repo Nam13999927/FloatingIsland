@@ -32,12 +32,12 @@
                 BorderBrush="{StaticResource ShellRimBrush}"
                 BorderThickness="1"
                 CornerRadius="12"
-                Padding="10,4"
+                Padding="12,4"
                 IsHitTestVisible="False">
             <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="SizeText"
                            FontFamily="{StaticResource AppFontFamily}"
-                           FontSize="11.5"
+                           FontSize="12"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource TextPrimaryBrush}"
                            Typography.NumeralAlignment="Tabular" />
