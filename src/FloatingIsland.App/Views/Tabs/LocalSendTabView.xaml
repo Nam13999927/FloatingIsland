@@ -5,7 +5,7 @@
     <UserControl.Resources>
         <tabs:PeerEqualityConverter x:Key="PeerEqualityConverter" />
     </UserControl.Resources>
-    <Grid Margin="4,2,4,12">
+    <Grid Margin="0,12,0,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

@@ -4,7 +4,7 @@
              AllowDrop="True"
              DragOver="Root_DragOver"
              Drop="Root_Drop">
-    <Grid Margin="4,2,4,12">
+    <Grid Margin="0,12,0,0">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="132" />
             <ColumnDefinition Width="10" />
