@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -33,6 +35,7 @@ public sealed class LocalSendClient : IDisposable
         var expectedFp = peer.Fingerprint?.Trim();
         var handler = new SocketsHttpHandler
         {
+            UseProxy = false,
             ConnectTimeout = TimeSpan.FromSeconds(8),
             SslOptions =
             {
@@ -45,12 +48,104 @@ public sealed class LocalSendClient : IDisposable
 
                     using var owned = cert is X509Certificate2 ? null : new X509Certificate2(cert);
                     var x509 = cert as X509Certificate2 ?? owned!;
-                    var actualFp = Convert.ToHexString(SHA256.HashData(x509.RawData)).ToLowerInvariant();
-                    return string.Equals(actualFp, expectedFp, StringComparison.OrdinalIgnoreCase);
+                    return MatchesCertificateFingerprint(x509, expectedFp);
                 }
             }
         };
         return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+    }
+
+    public static bool MatchesCertificateFingerprint(X509Certificate2 cert, string? expectedFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(expectedFingerprint))
+            return true;
+
+        var normalized = expectedFingerprint
+            .Replace(":", string.Empty, StringComparison.Ordinal)
+            .Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Trim()
+            .ToLowerInvariant();
+        if (normalized.Length == 0)
+            return true;
+
+        // 1. DER SHA-256 (standard X.509 raw bytes)
+        if (MatchesSha256(cert.RawData, normalized))
+            return true;
+
+        // 2. PEM UTF-8 SHA-256 (official LocalSend v2 Flutter/Dart apps hash the PEM string)
+        var pemLf = cert.ExportCertificatePem().Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (MatchesSha256(Encoding.UTF8.GetBytes(pemLf), normalized) ||
+            MatchesSha256(Encoding.UTF8.GetBytes(pemLf + "\n"), normalized))
+        {
+            return true;
+        }
+
+        var pemCrLf = pemLf.Replace("\n", "\r\n", StringComparison.Ordinal);
+        if (MatchesSha256(Encoding.UTF8.GetBytes(pemCrLf), normalized) ||
+            MatchesSha256(Encoding.UTF8.GetBytes(pemCrLf + "\r\n"), normalized))
+        {
+            return true;
+        }
+
+        // 3. SPKI SHA-256 fallback
+        try
+        {
+            var spki = cert.PublicKey.ExportSubjectPublicKeyInfo();
+            if (MatchesSha256(spki, normalized))
+                return true;
+        }
+        catch
+        {
+            // Ignore unsupported key formats
+        }
+
+        return false;
+    }
+
+    private static bool MatchesSha256(byte[] data, string normalizedExpectedHex)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(data));
+        return string.Equals(hash, normalizedExpectedHex, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string BuildBaseUrl(LocalSendPeer peer)
+    {
+        var protocol = string.IsNullOrWhiteSpace(peer.Protocol) ? "https" : peer.Protocol.Trim().ToLowerInvariant();
+        var host = peer.IpAddress.Trim();
+        if (host.Contains(':') && !host.StartsWith('['))
+            host = $"[{host}]";
+        return $"{protocol}://{host}:{peer.Port}";
+    }
+
+    private static string FormatSendError(Exception ex)
+    {
+        Exception? cur = ex;
+        while (cur is not null)
+        {
+            if (cur is AuthenticationException)
+                return "Chứng chỉ TLS không khớp với thiết bị nhận.";
+            if (cur is SocketException se)
+                return $"Không kết nối được tới thiết bị (kiểm tra LocalSend đang mở & cùng Wi-Fi): {se.SocketErrorCode}.";
+            if (cur is TimeoutException)
+                return "Hết thời gian kết nối tới thiết bị.";
+            cur = cur.InnerException;
+        }
+
+        if (ex is TaskCanceledException)
+            return "Hết thời gian kết nối tới thiết bị.";
+
+        var innermost = ex;
+        while (innermost.InnerException is not null)
+            innermost = innermost.InnerException;
+
+        if (string.Equals(ex.Message, "An error occurred while sending the request.", StringComparison.Ordinal) &&
+            !ReferenceEquals(innermost, ex) &&
+            !string.IsNullOrWhiteSpace(innermost.Message))
+        {
+            return innermost.Message;
+        }
+
+        return ex.Message;
     }
 
     public async Task<TransferProgress> SendFilesAsync(
@@ -83,7 +178,7 @@ public sealed class LocalSendClient : IDisposable
 
         var totalBytes = entries.Sum(e => e.Size);
         var firstName = entries[0].RelativeName;
-        var baseUrl = $"{peer.Protocol}://{peer.IpAddress}:{peer.Port}";
+        var baseUrl = BuildBaseUrl(peer);
         string? sessionId = null;
         using var http = CreateHttpClientForPeer(peer);
 
@@ -158,7 +253,7 @@ public sealed class LocalSendClient : IDisposable
         }
         catch (Exception ex)
         {
-            var failed = new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, firstName, entries.Count, 0, totalBytes, 0, TransferStatus.Failed, ErrorMessage: ex.Message);
+            var failed = new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, firstName, entries.Count, 0, totalBytes, 0, TransferStatus.Failed, ErrorMessage: FormatSendError(ex));
             progress?.Report(failed);
             return failed;
         }
@@ -177,7 +272,7 @@ public sealed class LocalSendClient : IDisposable
             [fileId] = new LocalSendFileMetadata(fileId, "message.txt", bytes.LongLength, "text/plain", Preview: text)
         };
 
-        var baseUrl = $"{peer.Protocol}://{peer.IpAddress}:{peer.Port}";
+        var baseUrl = BuildBaseUrl(peer);
         string? sessionId = null;
         using var http = CreateHttpClientForPeer(peer);
 
@@ -229,7 +324,7 @@ public sealed class LocalSendClient : IDisposable
         }
         catch (Exception ex)
         {
-            var failed = new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Failed, ErrorMessage: ex.Message);
+            var failed = new TransferProgress(sessionId ?? string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Failed, ErrorMessage: FormatSendError(ex));
             progress?.Report(failed);
             return failed;
         }

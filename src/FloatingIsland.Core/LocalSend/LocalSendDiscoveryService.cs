@@ -193,6 +193,7 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
         {
             using var handler = new SocketsHttpHandler
             {
+                UseProxy = false,
                 SslOptions =
                 {
                     RemoteCertificateValidationCallback = (_, _, _, _) => true

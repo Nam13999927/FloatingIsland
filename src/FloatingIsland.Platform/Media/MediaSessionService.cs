@@ -17,6 +17,7 @@ public sealed class MediaSessionService : IDisposable
     private string _cachedSourceAppId = string.Empty;
     private byte[]? _cachedThumbnailBytes;
     private bool _hasCachedMetadata;
+    private long _sessionGeneration;
 
     public MediaTrackInfo CurrentTrack { get; private set; } = MediaTrackInfo.Empty;
     public event Action<MediaTrackInfo>? TrackChanged;
@@ -97,6 +98,7 @@ public sealed class MediaSessionService : IDisposable
         }
 
         _currentSession = session;
+        Interlocked.Increment(ref _sessionGeneration);
         ClearCachedMetadata();
 
         if (_currentSession is not null)
@@ -137,6 +139,7 @@ public sealed class MediaSessionService : IDisposable
                 return;
 
             var session = _currentSession;
+            long sessionGen = Volatile.Read(ref _sessionGeneration);
             if (session is null)
             {
                 ClearCachedMetadata();
@@ -170,6 +173,9 @@ public sealed class MediaSessionService : IDisposable
                     }
                 }
 
+                if (_disposed || Volatile.Read(ref _sessionGeneration) != sessionGen || !ReferenceEquals(session, _currentSession))
+                    return;
+
                 _cachedTitle = props?.Title ?? string.Empty;
                 _cachedArtist = props?.Artist ?? string.Empty;
                 _cachedAlbum = props?.AlbumTitle ?? string.Empty;
@@ -178,10 +184,16 @@ public sealed class MediaSessionService : IDisposable
                 _hasCachedMetadata = true;
             }
 
+            if (_disposed || Volatile.Read(ref _sessionGeneration) != sessionGen || !ReferenceEquals(session, _currentSession))
+                return;
+
             var nowUtc = DateTimeOffset.UtcNow;
-            var timelineUpdatedUtc = (timeline.LastUpdatedTime == default || timeline.LastUpdatedTime.Year < 2000)
+            var rawUpdated = timeline?.LastUpdatedTime ?? default;
+            var position = timeline?.Position ?? TimeSpan.Zero;
+            var duration = timeline?.EndTime ?? TimeSpan.Zero;
+            var timelineUpdatedUtc = (rawUpdated == default || rawUpdated.Year < 2000)
                 ? nowUtc
-                : timeline.LastUpdatedTime.ToUniversalTime();
+                : rawUpdated.ToUniversalTime();
             if (timelineUpdatedUtc > nowUtc + TimeSpan.FromSeconds(1))
                 timelineUpdatedUtc = nowUtc;
 
@@ -192,8 +204,8 @@ public sealed class MediaSessionService : IDisposable
                 isPlaying,
                 !string.IsNullOrWhiteSpace(_cachedTitle) || isPlaying,
                 _cachedThumbnailBytes,
-                timeline.Position,
-                timeline.EndTime,
+                position,
+                duration,
                 _cachedAlbum,
                 timelineUpdatedUtc);
 

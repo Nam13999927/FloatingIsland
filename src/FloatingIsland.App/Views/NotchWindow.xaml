@@ -217,7 +217,7 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <Border Width="20" Height="20" CornerRadius="999" Background="#22222A" Margin="0,0,8,0">
+                        <Border Width="20" Height="20" CornerRadius="10" Background="#22222A" Margin="0,0,8,0">
                             <Grid>
                                 <Path Data="{StaticResource IconCopy}" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path.Style>
@@ -272,7 +272,7 @@
                         <TextBlock Text="AI" Style="{StaticResource SubtitleTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
                                    FontSize="11.5" VerticalAlignment="Center" />
-                        <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="999" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Border Background="{StaticResource WorkingBgBrush}" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding NowTab.AgentSummaryText}" Style="{StaticResource CaptionTextStyle}"
                                        Foreground="{StaticResource WorkingFgBrush}" FontSize="10" FontWeight="SemiBold" />
                         </Border>

@@ -48,6 +48,7 @@ public sealed class SpectrumBars : FrameworkElement
         _barBrushes = _currentColors.Select(CreateFrozenBrush).ToArray();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        IsVisibleChanged += OnIsVisibleChanged;
     }
 
     public float[] Levels
@@ -84,7 +85,7 @@ public sealed class SpectrumBars : FrameworkElement
             for (int i = 0; i < incoming.Length; i++)
                 bars._targetLevels[i] = float.IsFinite(incoming[i]) ? Math.Clamp(incoming[i], 0f, 1f) : 0f;
 
-            if (bars.IsLoaded)
+            if (bars.IsLoaded && bars.IsVisible)
                 bars.StartRenderLoop();
             else
                 Array.Copy(bars._targetLevels, bars._displayLevels, incoming.Length);
@@ -109,7 +110,7 @@ public sealed class SpectrumBars : FrameworkElement
             for (int i = 0; i < incoming.Count; i++)
                 bars._targetColors[i] = incoming[i];
 
-            if (bars.IsLoaded)
+            if (bars.IsLoaded && bars.IsVisible)
                 bars.StartRenderLoop();
         }
         bars.InvalidateVisual();
@@ -122,13 +123,26 @@ public sealed class SpectrumBars : FrameworkElement
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (HasPendingAnimation())
+        if (IsVisible && HasPendingAnimation())
             StartRenderLoop();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         StopRenderLoop();
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible && IsLoaded)
+        {
+            if (HasPendingAnimation())
+                StartRenderLoop();
+        }
+        else
+        {
+            StopRenderLoop();
+        }
     }
 
     private bool HasPendingAnimation()

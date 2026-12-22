@@ -1,5 +1,6 @@
 using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.Windowing;
+using NAudio.Wave;
 
 namespace FloatingIsland.Tests.Platform;
 
@@ -97,5 +98,20 @@ public sealed class WindowAndSpectrumTests
             Assert.True(decayed[i] <= bands[i]);
         Assert.True(decayed[0] < bands[0]);
         Assert.True(decayed[2] < bands[2]);
+    }
+
+    [Fact]
+    public void IsSupportedAudioFormat_AcceptsWaveFormatExtensibleFloat32AndPcm16()
+    {
+        var extFloat = new WaveFormatExtensible(48000, 32, 2);
+        Assert.True(WasapiSpectrumService.IsSupportedFloatFormat(extFloat));
+        Assert.False(WasapiSpectrumService.IsSupportedPcm16Format(extFloat));
+
+        var extPcm16 = new WaveFormatExtensible(48000, 16, 2);
+        Assert.True(WasapiSpectrumService.IsSupportedPcm16Format(extPcm16));
+        Assert.False(WasapiSpectrumService.IsSupportedFloatFormat(extPcm16));
+
+        Assert.True(WasapiSpectrumService.IsSupportedFloatFormat(WaveFormat.CreateIeeeFloatWaveFormat(48000, 2)));
+        Assert.True(WasapiSpectrumService.IsSupportedPcm16Format(new WaveFormat(48000, 16, 2)));
     }
 }

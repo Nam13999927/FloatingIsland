@@ -74,9 +74,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
     public string IslandScaleLabel => $"{Math.Round(IslandScale * 100):0}%";
-    public string LyricsOffsetLabel => LyricsOffsetSeconds > 0.001
-        ? $"+{LyricsOffsetSeconds:0.0}s"
-        : $"{LyricsOffsetSeconds:0.0}s";
+    public string LyricsOffsetLabel => Math.Abs(LyricsOffsetSeconds) < 0.05
+        ? "0.0s"
+        : LyricsOffsetSeconds > 0
+            ? $"+{LyricsOffsetSeconds:0.0}s"
+            : $"{LyricsOffsetSeconds:0.0}s";
 
     // LocalSend Settings
     [ObservableProperty] private string _deviceAlias = string.Empty;

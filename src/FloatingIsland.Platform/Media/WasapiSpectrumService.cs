@@ -15,6 +15,8 @@ public sealed class WasapiSpectrumService : IDisposable
     private static readonly float[] FourBandLowHz = { 50f, 180f, 650f, 2600f };
     private static readonly float[] FourBandHighHz = { 180f, 650f, 2600f, 10000f };
     private static readonly float[] FourBandTilt = { 1.0f, 1.85f, 2.9f, 4.4f };
+    private static readonly Guid SubTypeIeeeFloat = new("00000003-0000-0010-8000-00aa00389b71");
+    private static readonly Guid SubTypePcm = new("00000001-0000-0010-8000-00aa00389b71");
 
     private WasapiLoopbackCapture? _capture;
     private readonly object _gate = new();
@@ -35,8 +37,19 @@ public sealed class WasapiSpectrumService : IDisposable
     public bool IsRunning { get; private set; }
     public event Action<float[]>? SpectrumUpdated;
 
+    public static bool IsSupportedFloatFormat(WaveFormat wf) =>
+        wf.BitsPerSample == 32 &&
+        (wf.Encoding == WaveFormatEncoding.IeeeFloat ||
+         (wf is WaveFormatExtensible ext && ext.SubFormat == SubTypeIeeeFloat));
+
+    public static bool IsSupportedPcm16Format(WaveFormat wf) =>
+        wf.BitsPerSample == 16 &&
+        (wf.Encoding == WaveFormatEncoding.Pcm ||
+         (wf is WaveFormatExtensible ext && ext.SubFormat == SubTypePcm));
+
     public void Start()
     {
+        WasapiLoopbackCapture? toDispose = null;
         lock (_gate)
         {
             if (_disposed)
@@ -46,15 +59,16 @@ public sealed class WasapiSpectrumService : IDisposable
             if (IsRunning && _capture is not null)
                 return;
 
-            StartCaptureLocked();
+            toDispose = StartCaptureLocked();
         }
+        DisposeCaptureOutsideLock(toDispose);
     }
 
-    private void StartCaptureLocked()
+    private WasapiLoopbackCapture? StartCaptureLocked()
     {
+        var previous = DetachCaptureLocked();
         try
         {
-            CleanupCaptureLocked();
             var capture = new WasapiLoopbackCapture();
             _sampleRate = Math.Max(8000, capture.WaveFormat.SampleRate);
             capture.DataAvailable += OnDataAvailable;
@@ -65,37 +79,49 @@ public sealed class WasapiSpectrumService : IDisposable
         }
         catch
         {
-            IsRunning = false;
-            CleanupCaptureLocked();
+            var failed = DetachCaptureLocked();
+            if (failed is not null)
+                _ = Task.Run(() => DisposeCaptureOutsideLock(failed));
             ScheduleReconnectLocked();
         }
+        return previous;
     }
 
-    private void CleanupCaptureLocked()
+    private WasapiLoopbackCapture? DetachCaptureLocked()
     {
-        if (_capture is null)
-            return;
-
         var old = _capture;
         _capture = null;
-        old.DataAvailable -= OnDataAvailable;
-        old.RecordingStopped -= OnRecordingStopped;
-        try { old.StopRecording(); } catch { }
-        try { old.Dispose(); } catch { }
+        IsRunning = false;
+        if (old is not null)
+        {
+            old.DataAvailable -= OnDataAvailable;
+            old.RecordingStopped -= OnRecordingStopped;
+        }
+        return old;
+    }
+
+    private static void DisposeCaptureOutsideLock(WasapiLoopbackCapture? capture)
+    {
+        if (capture is null)
+            return;
+
+        try { capture.StopRecording(); } catch { }
+        try { capture.Dispose(); } catch { }
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
     {
+        WasapiLoopbackCapture? toDispose = null;
         lock (_gate)
         {
             if (!ReferenceEquals(sender, _capture))
                 return;
 
-            IsRunning = false;
-            CleanupCaptureLocked();
+            toDispose = DetachCaptureLocked();
             if (_shouldBeRunning && !_disposed)
                 ScheduleReconnectLocked();
         }
+        DisposeCaptureOutsideLock(toDispose);
     }
 
     private void ScheduleReconnectLocked()
@@ -106,6 +132,7 @@ public sealed class WasapiSpectrumService : IDisposable
         _reconnectPending = true;
         _ = Task.Run(async () =>
         {
+            WasapiLoopbackCapture? toDispose = null;
             try
             {
                 await Task.Delay(500).ConfigureAwait(false);
@@ -113,7 +140,7 @@ public sealed class WasapiSpectrumService : IDisposable
                 {
                     _reconnectPending = false;
                     if (_shouldBeRunning && !_disposed && !IsRunning)
-                        StartCaptureLocked();
+                        toDispose = StartCaptureLocked();
                 }
             }
             catch
@@ -123,11 +150,13 @@ public sealed class WasapiSpectrumService : IDisposable
                     _reconnectPending = false;
                 }
             }
+            DisposeCaptureOutsideLock(toDispose);
         });
     }
 
     public void Stop()
     {
+        WasapiLoopbackCapture? toDispose;
         lock (_gate)
         {
             _shouldBeRunning = false;
@@ -135,14 +164,14 @@ public sealed class WasapiSpectrumService : IDisposable
             if (!IsRunning && _capture is null)
                 return;
 
-            CleanupCaptureLocked();
-            IsRunning = false;
+            toDispose = DetachCaptureLocked();
             _bands = new float[BandCount];
             Array.Clear(_ringBuffer);
             _ringWriteIndex = 0;
             _ringFilled = 0;
             _agcPeak = InitialAgcPeak;
         }
+        DisposeCaptureOutsideLock(toDispose);
         SpectrumUpdated?.Invoke(new float[BandCount]);
     }
 
@@ -159,17 +188,16 @@ public sealed class WasapiSpectrumService : IDisposable
 
             var wf = _capture.WaveFormat;
             int channels = wf.Channels;
-            int bitsPerSample = wf.BitsPerSample;
             if (channels <= 0)
                 return;
 
-            if (bitsPerSample == 32 && wf.Encoding == WaveFormatEncoding.IeeeFloat)
+            if (IsSupportedFloatFormat(wf))
             {
                 int floatCount = e.BytesRecorded / 4;
                 var span = MemoryMarshal.Cast<byte, float>(e.Buffer.AsSpan(0, floatCount * 4));
                 PushMonoSamplesLocked(span, channels);
             }
-            else if (bitsPerSample == 16 && wf.Encoding == WaveFormatEncoding.Pcm)
+            else if (IsSupportedPcm16Format(wf))
             {
                 int sampleCount = e.BytesRecorded / 2;
                 var pcm = MemoryMarshal.Cast<byte, short>(e.Buffer.AsSpan(0, sampleCount * 2));

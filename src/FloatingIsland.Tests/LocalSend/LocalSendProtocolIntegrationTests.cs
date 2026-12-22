@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Security;
@@ -317,6 +319,44 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         Assert.All(results, r => Assert.Equal(TransferStatus.Completed, r.Status));
         Assert.True(File.Exists(Path.Combine(_downloadDir, "dup.bin")));
         Assert.True(File.Exists(Path.Combine(_downloadDir, "dup (1).bin")));
+    }
+
+    [Fact]
+    public void MatchesCertificateFingerprint_AcceptsDerPemSpkiAndRejectsMismatch()
+    {
+        var cert = _certInfo.Certificate;
+        var derFp = Convert.ToHexString(SHA256.HashData(cert.RawData)).ToLowerInvariant();
+        var derColonFp = string.Join(":", Enumerable.Range(0, derFp.Length / 2).Select(i => derFp.Substring(i * 2, 2))).ToUpperInvariant();
+        var pemLf = cert.ExportCertificatePem().Replace("\r\n", "\n");
+        var pemLfFp = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pemLf))).ToLowerInvariant();
+        var pemLfNewlineFp = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pemLf + "\n"))).ToLowerInvariant();
+        var pemCrLfFp = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pemLf.Replace("\n", "\r\n")))).ToLowerInvariant();
+
+        Assert.True(LocalSendClient.MatchesCertificateFingerprint(cert, derFp));
+        Assert.True(LocalSendClient.MatchesCertificateFingerprint(cert, derColonFp));
+        Assert.True(LocalSendClient.MatchesCertificateFingerprint(cert, pemLfFp));
+        Assert.True(LocalSendClient.MatchesCertificateFingerprint(cert, pemLfNewlineFp));
+        Assert.True(LocalSendClient.MatchesCertificateFingerprint(cert, pemCrLfFp));
+        Assert.False(LocalSendClient.MatchesCertificateFingerprint(cert, new string('a', 64)));
+    }
+
+    [Fact]
+    public async Task SendTextAsync_WithOfficialLocalSendPemFingerprint_Succeeds()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        await server.StartAsync(0, CancellationToken.None);
+
+        var pemLf = _certInfo.Certificate.ExportCertificatePem().Replace("\r\n", "\n");
+        var pemFp = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pemLf + "\n"))).ToLowerInvariant();
+
+        using var client = new LocalSendClient(new LocalSendDeviceInfo(
+            "PC", "2.1", "Windows", "desktop", "pc-fp", 53317, "https", false, false));
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "iPhone", "2.1", "iPhone", "mobile", pemFp, DateTimeOffset.UtcNow);
+
+        var result = await client.SendTextAsync(peer, "hello via PEM fingerprint", null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
     }
 
     private sealed class SlowlyAbortedStream : Stream

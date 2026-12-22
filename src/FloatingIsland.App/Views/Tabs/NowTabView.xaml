@@ -95,7 +95,7 @@
                                     Command="{Binding PlayPauseCommand}" ToolTip="Phát / Tạm dừng">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="#F4F4F7" CornerRadius="999">
+                                        <Border x:Name="Bd" Background="#F4F4F7" CornerRadius="21">
                                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -438,7 +438,7 @@
                                                                        TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding SubtitleText}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
                                                         </StackPanel>
-                                                        <Border Grid.Column="2" CornerRadius="999" Padding="9,3" VerticalAlignment="Center" Margin="8,0,6,0">
+                                                        <Border Grid.Column="2" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" Margin="8,0,6,0">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">
                                                                     <Setter Property="Background" Value="{StaticResource DoneBgBrush}" />
@@ -572,7 +572,7 @@
                                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
                                 </StackPanel>
 
-                                <Border Grid.Column="2" CornerRadius="999" Padding="11,3.5" VerticalAlignment="Center" Margin="8,0,2,0">
+                                <Border Grid.Column="2" CornerRadius="11" Padding="11,3.5" VerticalAlignment="Center" Margin="8,0,2,0">
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{StaticResource DoneBgBrush}" />

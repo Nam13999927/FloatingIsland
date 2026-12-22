@@ -175,7 +175,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
         if (!_settings.LyricsSyncEnabled)
         {
-            CancelAndDisposeLyricsCts();
+            CancelLyricsFetch();
             ClearLyrics("Đã tắt đồng bộ lời");
         }
         else if (_latestTrack.HasSession && _rawLyricLines.Count == 0 && !HasPlainLyrics)
@@ -329,7 +329,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             else
             {
                 _lastTrackKey = string.Empty;
-                CancelAndDisposeLyricsCts();
+                CancelLyricsFetch();
                 ClearLyrics("Chưa có lời bài hát");
             }
 
@@ -408,20 +408,19 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void CancelAndDisposeLyricsCts()
+    private void CancelLyricsFetch()
     {
         var old = _lyricsCts;
         _lyricsCts = null;
         if (old is not null)
         {
             try { old.Cancel(); } catch (ObjectDisposedException) { }
-            try { old.Dispose(); } catch { }
         }
     }
 
     private void TriggerLyricsFetch(MediaTrackInfo track)
     {
-        CancelAndDisposeLyricsCts();
+        CancelLyricsFetch();
         if (_lyricsService is null || !_settings.LyricsSyncEnabled || string.IsNullOrWhiteSpace(track.Title))
         {
             ClearLyrics(_settings.LyricsSyncEnabled ? "Chưa có lời bài hát" : "Đã tắt đồng bộ lời");
@@ -455,6 +454,10 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             {
                 failed = true;
             }
+            finally
+            {
+                try { cts.Dispose(); } catch { }
+            }
 
             if (token.IsCancellationRequested)
                 return;
@@ -469,7 +472,6 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                     return;
 
                 _lyricsCts = null;
-                try { cts.Dispose(); } catch { }
 
                 if (token.IsCancellationRequested)
                     return;
@@ -632,7 +634,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        CancelAndDisposeLyricsCts();
+        CancelLyricsFetch();
         _positionTimer.Stop();
         _mediaService.TrackChanged -= OnTrackChanged;
         _spectrumService.SpectrumUpdated -= OnSpectrumUpdated;

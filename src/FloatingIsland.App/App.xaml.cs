@@ -46,6 +46,7 @@ public partial class App : Application
     private TrayIconService? _trayIconService;
     private readonly object _crashLogGate = new();
     private readonly Queue<DateTimeOffset> _recentUiExceptions = new();
+    private bool _startupCompleted;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -232,6 +233,7 @@ public partial class App : Application
 
         _notchWindow.Show();
         _windowStateDetector.Start(_notchWindow.GetWindowHandle(), _settings.SelectedMonitorDeviceName);
+        _startupCompleted = true;
 
         if (!_settings.AntigravityHookUserOptedOut && File.Exists(hookExePath))
         {
@@ -295,6 +297,9 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         LogCrash("Dispatcher", e.Exception);
+
+        if (!_startupCompleted)
+            return;
 
         var now = DateTimeOffset.UtcNow;
         lock (_recentUiExceptions)

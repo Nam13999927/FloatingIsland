@@ -518,6 +518,8 @@ public partial class NotchWindow : Window
                 double slimBaseW = _viewModel.NowTab.IsPlaying ? 68.0 : 80.0;
                 if (_viewModel.NowTab.HasWorkingAgent || _viewModel.LocalSendTab.IsSending || (!_viewModel.NowTab.IsPlaying && _settings.ShowClockSeconds))
                     slimBaseW += 14.0;
+                if (!_viewModel.NowTab.IsPlaying && !_settings.Use24HourClock && _settings.ShowClockSeconds)
+                    slimBaseW += 16.0;
                 w = slimBaseW * slimScale;
                 h = 20.0 * slimScale;
                 topOffset = isPill ? 5.0 : 0.0;

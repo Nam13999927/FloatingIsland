@@ -118,13 +118,28 @@ public sealed class WindowStateDetector : IDisposable
 
     private bool DetectExclusiveFullscreen(MonitorBounds targetMonitor)
     {
-        if (NativeMethods.SHQueryUserNotificationState(out int state) == 0 &&
-            (state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN || state == NativeMethods.QUNS_BUSY))
+        var fg = NativeMethods.GetForegroundWindow();
+        var b = targetMonitor.Bounds;
+
+        if (NativeMethods.SHQueryUserNotificationState(out int state) == 0)
         {
-            return true;
+            if (state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN)
+                return true;
+
+            if (state == NativeMethods.QUNS_BUSY &&
+                fg != IntPtr.Zero &&
+                fg != _excludedHwnd &&
+                !IsIgnoredShellWindow(fg) &&
+                !IsOverlayOrToolWindow(fg) &&
+                NativeMethods.GetWindowRect(fg, out var busyRect))
+            {
+                int intersectW = Math.Max(0, Math.Min(busyRect.Right, b.Right) - Math.Max(busyRect.Left, b.Left));
+                int intersectH = Math.Max(0, Math.Min(busyRect.Bottom, b.Bottom) - Math.Max(busyRect.Top, b.Top));
+                if (intersectW > 0 && intersectH > 0)
+                    return true;
+            }
         }
 
-        var fg = NativeMethods.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == _excludedHwnd)
             return false;
 
@@ -134,7 +149,6 @@ public sealed class WindowStateDetector : IDisposable
         if (!NativeMethods.GetWindowRect(fg, out var rect))
             return false;
 
-        var b = targetMonitor.Bounds;
         bool coversFullMonitor = rect.Left <= b.Left + 1 && rect.Top <= b.Top + 1 &&
                                  rect.Right >= b.Right - 1 && rect.Bottom >= b.Bottom - 1;
         if (!coversFullMonitor)
