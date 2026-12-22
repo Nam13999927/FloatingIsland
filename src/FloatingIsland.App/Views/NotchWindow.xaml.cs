@@ -65,12 +65,19 @@ public partial class NotchWindow : Window
 
     public bool IsInternalDragActive { get; set; }
     public double CurrentNotchHeight => Math.Max(0, _curH);
-    public event Action<int, int, double>? LayoutPositionUpdated;
 
     public void OnIncomingTransferStarted()
     {
-        Dispatcher.BeginInvoke(() =>
-            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true));
+        void Handle()
+        {
+            Topmost = true;
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+        }
+
+        if (Dispatcher.CheckAccess())
+            Handle();
+        else
+            Dispatcher.BeginInvoke(Handle);
     }
 
     public NotchWindow(AppSettings settings, NotchViewModel viewModel, ClipboardHistoryStore? clipboardStore = null)
@@ -175,14 +182,12 @@ public partial class NotchWindow : Window
             ShadowLayer.Height = renderH;
             ContentHost.Height = renderH;
             UpdateContentClip();
-            NotifyAnchorUpdated();
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandDamping);
 
         _animator.Register("TopOffset", 0, v =>
         {
             _curTopOffset = v;
             IslandOffsetTransform.Y = v;
-            NotifyAnchorUpdated();
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandDamping);
 
         _animator.Register("Corner", 18, v =>
@@ -226,7 +231,7 @@ public partial class NotchWindow : Window
         }
     }
 
-    private void RevealContentHost(FrameworkElement host, bool snap)
+    private void RevealContentHost(FrameworkElement host, bool snap, bool slideExpanded = true)
     {
         _contentRevealed = true;
         _pendingRevealHost = null;
@@ -245,7 +250,7 @@ public partial class NotchWindow : Window
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         host.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
-        if (host == ExpandedView)
+        if (host == ExpandedView && slideExpanded)
         {
             ContentSlideTransform.Y = -4.0;
             ContentSlideTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
@@ -271,13 +276,13 @@ public partial class NotchWindow : Window
 
     private void UpdateContentClip()
     {
-        ContentHost.Clip = Chrome.CreateClipGeometry(_curW, _curH);
-    }
+        double inset = Chrome.Shape == IslandShape.Notch && _curW > 4.0 && _curH > 2.0
+            ? Math.Clamp(Chrome.EarRadius, 0.0, Math.Min(_curW * 0.15, _curH * 0.48))
+            : 0.0;
+        if (Math.Abs(ContentHost.Padding.Left - inset) > 0.05)
+            ContentHost.Padding = new Thickness(inset, 0, inset, 0);
 
-    private void NotifyAnchorUpdated()
-    {
-        var (cx, bottom, scale) = GetNotchAnchorPixels();
-        LayoutPositionUpdated?.Invoke(cx, bottom, scale);
+        ContentHost.Clip = Chrome.CreateClipGeometry(_curW, _curH);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -317,15 +322,6 @@ public partial class NotchWindow : Window
     }
 
     public IntPtr GetWindowHandle() => _hwnd != IntPtr.Zero ? _hwnd : new WindowInteropHelper(this).Handle;
-
-    public (int CenterXPx, int BottomPx, double DpiScale) GetNotchAnchorPixels()
-    {
-        double scale = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
-        int centerXPx = _cachedMonitor.Bounds.Left + _cachedMonitor.Bounds.Width / 2;
-        double logicalBottom = Math.Max(12.0, _curTopOffset + _curH);
-        int bottomPx = _cachedMonitor.Bounds.Top + (int)Math.Round(logicalBottom * scale);
-        return (centerXPx, bottomPx, scale);
-    }
 
     public void RefreshSettings()
     {
@@ -408,14 +404,19 @@ public partial class NotchWindow : Window
 
     private void OnIncomingRequestClose()
     {
-        Dispatcher.BeginInvoke(() =>
+        void Handle()
         {
             _pointerTracker.SuppressHoverUntilExit();
             _viewModel.IsPinnedOpen = false;
             _viewModel.IsPointerInsideNotch = false;
             _viewModel.ResetCollapseDelay();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
-        });
+        }
+
+        if (Dispatcher.CheckAccess())
+            Handle();
+        else
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, Handle);
     }
 
     private void OnNowTabLayoutHeightHintChanged()
@@ -448,10 +449,11 @@ public partial class NotchWindow : Window
 
     private void OnLocalSendTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(LocalSendTabViewModel.ActiveProgressPercent) or nameof(LocalSendTabViewModel.IsSending))
+        if (e.PropertyName == nameof(LocalSendTabViewModel.IsSending))
         {
-            if (_viewModel.VisualState == NotchVisualState.FullPill && _viewModel.ActiveOuterMode == OuterPillMode.ActiveTransfer)
-                ApplyVisualState(NotchVisualState.FullPill, snap: false, forceTargetUpdate: true);
+            var next = _viewModel.EvaluateState();
+            if (next != _lastAppliedState || (next == NotchVisualState.FullPill && _viewModel.ActiveOuterMode != _lastOuterMode))
+                ApplyVisualState(next, snap: false, forceTargetUpdate: true);
         }
     }
 
@@ -479,8 +481,8 @@ public partial class NotchWindow : Window
     {
         var border = new Border
         {
-            Width = 140,
-            Height = 106,
+            Width = 138,
+            Height = 102,
             Margin = new Thickness(4),
             Background = (Brush)FindResource("CardBgBrush"),
             BorderBrush = (Brush)FindResource("DashedBorderBrush"),
@@ -770,6 +772,9 @@ public partial class NotchWindow : Window
                 break;
         }
 
+        if (ear > 0.0 && w > 0.0)
+            w += ear * 2.0;
+
         _targetW = w;
         _targetH = h;
         _targetTopOffset = topOffset;
@@ -777,6 +782,12 @@ public partial class NotchWindow : Window
         bool stateOrModeChanged = previousState != state || (state == NotchVisualState.FullPill && previousOuterMode != _viewModel.ActiveOuterMode);
         double delta = Math.Max(Math.Abs(w - _curW), Math.Abs(h - _curH));
         var activeHost = GetActiveContentHost(state);
+
+        if (activeHost is null)
+        {
+            _pendingRevealHost = null;
+            _contentRevealed = true;
+        }
 
         if (snap)
         {
@@ -803,9 +814,9 @@ public partial class NotchWindow : Window
                 activeHost.BeginAnimation(OpacityProperty, null);
                 activeHost.Opacity = 0.0;
             }
-            else if (activeHost is not null && (stateOrModeChanged || _pendingRevealHost is null))
+            else if (activeHost is not null && (stateOrModeChanged || (_pendingRevealHost is null && activeHost.Opacity < 0.99)))
             {
-                RevealContentHost(activeHost, snap: false);
+                RevealContentHost(activeHost, snap: false, slideExpanded: previousState != NotchVisualState.Expanded);
             }
 
             _animator.AnimateTo("Width", w);
@@ -1012,6 +1023,7 @@ public partial class NotchWindow : Window
 
     private async void DropToLocalSendTile_Drop(object sender, DragEventArgs e)
     {
+        e.Handled = true;
         if (sender is Border bd)
         {
             bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
@@ -1042,11 +1054,11 @@ public partial class NotchWindow : Window
             }
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         }
-        e.Handled = true;
     }
 
     private async void DropToPeer_Drop(object sender, DragEventArgs e)
     {
+        e.Handled = true;
         if (sender is Border bd)
         {
             bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
@@ -1061,7 +1073,6 @@ public partial class NotchWindow : Window
             ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
             await SendDropDataToPeerAsync(peer, e);
         }
-        e.Handled = true;
     }
 
     private async Task SendDropDataToPeerAsync(LocalSendPeer peer, DragEventArgs e)

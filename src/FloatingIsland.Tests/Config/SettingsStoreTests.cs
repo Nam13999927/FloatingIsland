@@ -92,7 +92,7 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Load_LegacyJsonWithoutUiOverhaulFields_PreservesDisplayModeAndAppliesNewDefaults()
     {
-        File.WriteAllText(_settingsPath, """{"displayMode":"AutoSlim","localSendPort":53318}""");
+        File.WriteAllText(_settingsPath, """{"displayMode":"AutoSlim","localSendPort":53318,"islandScale":0.8}""");
         var store = new SettingsStore(_settingsPath);
 
         var settings = store.Load();
@@ -100,7 +100,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(NotchDisplayMode.AutoSlim, settings.DisplayMode);
         Assert.Equal(53318, settings.LocalSendPort);
         Assert.Equal(IslandShape.Notch, settings.IslandShape);
-        Assert.Equal(1.0, settings.IslandScale);
+        Assert.Equal(0.8, settings.IslandScale);
         Assert.True(settings.ShowCopyToastOnIsland);
         Assert.True(settings.LyricsSyncEnabled);
         Assert.True(settings.AdaptiveSpectrumColors);

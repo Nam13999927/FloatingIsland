@@ -5,6 +5,10 @@ public static class PillLayoutMath
     public const double HorizontalPaddingTotal = 32.0;
     public const double MorphRevealThreshold = 0.60;
     public const double MicroMorphDeltaThreshold = 12.0;
+    public const double DropZoneOuterMargin = 12.0;
+    public const double DropTileOuterWidth = 146.0;
+    public const double DropTileOuterHeight = 110.0;
+    public const double DropScrollbarWidth = 6.0;
 
     public static double ComputePillWidth(
         double leadingW,
@@ -30,14 +34,16 @@ public static class PillLayoutMath
         double targetW,
         double targetH)
     {
-        double totalW = Math.Abs(targetW - startW);
-        double totalH = Math.Abs(targetH - startH);
+        double deltaW = targetW - startW;
+        double deltaH = targetH - startH;
+        double totalW = Math.Abs(deltaW);
+        double totalH = Math.Abs(deltaH);
         if (Math.Max(totalW, totalH) < MicroMorphDeltaThreshold)
             return 1.0;
 
-        double progW = totalW >= 1.0 ? Math.Abs(curW - startW) / totalW : 1.0;
-        double progH = totalH >= 1.0 ? Math.Abs(curH - startH) / totalH : 1.0;
-        double progress = Math.Max(totalW >= totalH ? progW : progH, Math.Min(progW, progH));
+        double progW = totalW >= 1.0 ? (curW - startW) / deltaW : 1.0;
+        double progH = totalH >= 1.0 ? (curH - startH) / deltaH : 1.0;
+        double progress = totalW >= totalH ? progW : progH;
         return Math.Clamp(progress, 0.0, 1.0);
     }
 

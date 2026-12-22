@@ -141,14 +141,21 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
             if (IsTextOnly)
             {
                 var textToCopy = progress.ReceivedText ?? TextPreview;
+                bool copied = false;
                 if (!string.IsNullOrEmpty(textToCopy))
                 {
                     BeforeTextCopiedToClipboard?.Invoke(textToCopy);
                     if (TrySetClipboardText(textToCopy))
+                    {
+                        copied = true;
                         TextCopiedToClipboard?.Invoke(textToCopy, SenderAlias);
+                    }
                 }
-                IsTextCopied = true;
-                TextCopiedToastRequested?.Invoke("Đã copy", SenderAlias);
+                if (copied)
+                {
+                    IsTextCopied = true;
+                    TextCopiedToastRequested?.Invoke("Đã copy", SenderAlias);
+                }
                 Dismiss();
             }
             else
@@ -169,8 +176,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     private void Accept()
     {
         IsAwaitingDecision = false;
-        if (!IsTextOnly)
-            IsTransferring = true;
+        IsTransferring = true;
         StateChanged?.Invoke();
         _decisionTcs?.TrySetResult(true);
     }

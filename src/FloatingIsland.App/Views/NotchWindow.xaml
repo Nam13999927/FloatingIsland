@@ -65,12 +65,14 @@
                                   Height="36"
                                   IsHitTestVisible="True" />
 
-            <!-- Layer 3: Clipped Content Host -->
-            <Grid x:Name="ContentHost"
-                  HorizontalAlignment="Stretch"
-                  VerticalAlignment="Stretch"
-                  Width="132"
-                  Height="36">
+            <!-- Layer 3: Clipped Content Host (Padding dynamically matches Notch EarRadius so sidewalls never crowd content) -->
+            <Border x:Name="ContentHost"
+                    Background="Transparent"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    Width="132"
+                    Height="36">
+                <Grid>
 
                 <!-- 1. Ultra-Thin Strip View (Height 24, CornerRadius 12 — no status dots) -->
                 <Grid x:Name="UltraThinView" Visibility="Collapsed" Margin="16,0" HorizontalAlignment="Center" VerticalAlignment="Center" Height="24">
@@ -144,7 +146,7 @@
                                 <Image Source="{Binding NowTab.AlbumArt}" Stretch="UniformToFill" />
                             </Grid>
                         </Border>
-                        <Grid Grid.Column="2" VerticalAlignment="Center" ClipToBounds="True">
+                        <Grid Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" ClipToBounds="True">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -654,7 +656,7 @@
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Text" Value="Nhận" />
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DataContext.IncomingApproval.IsTextOnly, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <DataTrigger Binding="{Binding IsTextOnly}" Value="True">
                                                         <Setter Property="Text" Value="Copy" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -709,7 +711,8 @@
                         </StackPanel>
                     </Grid>
                 </Grid>
-            </Grid>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>
