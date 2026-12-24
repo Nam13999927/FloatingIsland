@@ -26,8 +26,12 @@ namespace FloatingIsland.App.Views;
 
 public partial class NotchWindow : Window
 {
-    public const double FixedCanvasWidth = 700.0;
-    public const double FixedCanvasHeight = 460.0;
+    public const double BaseLayoutWidth = IslandScaleCalculator.BaseLayoutWidthDip;
+    public const double BaseLayoutHeight = IslandScaleCalculator.BaseLayoutHeightDip;
+    public const double FixedCanvasWidth = IslandScaleCalculator.CanvasWidthDip;
+    public const double FixedCanvasHeight = IslandScaleCalculator.CanvasHeightDip;
+
+    public event Action? MonitorConfigurationChanged;
 
     private readonly AppSettings _settings;
     private readonly NotchViewModel _viewModel;
@@ -37,6 +41,8 @@ public partial class NotchWindow : Window
     private readonly DispatcherTimer _clockTimer;
     private readonly DispatcherTimer _displaySettleTimer;
     private bool _isUpdatingWindowBounds;
+    private bool _pendingRepositionAfterDpi;
+    private int _repositionRetryCount;
 
     private readonly NowTabView _nowTabView;
     private readonly FileTrayTabView _fileTrayTabView;
@@ -76,6 +82,17 @@ public partial class NotchWindow : Window
     private double _curSatOpacity;
     private bool _satHitTestable;
     private bool _satWasVisible;
+    private bool _satExiting;
+    private bool _pendingSatelliteReveal;
+    private double _pendingSatTargetX;
+    private double _pendingSatTargetTop;
+    private double _pendingSatTargetW;
+    private double _pendingSatTargetH;
+    private double _pendingSatTargetCorner;
+    private bool _pendingSatIsAutoHidden;
+    private IslandScaleProfile _scaleProfile = new(1.0, 1.0);
+    private double _curMainScale = 1.0;
+    private double _targetMainScale = 1.0;
     private int _displaySettlePass;
     private bool _contentRevealed = true;
     private FrameworkElement? _pendingRevealHost;
@@ -199,6 +216,7 @@ public partial class NotchWindow : Window
         _displaySettleTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
         _displaySettleTimer.Tick += OnDisplaySettleTick;
 
+        RefreshMonitorAndScaleProfile();
         SyncShellShape();
         UpdateActiveTabContent();
         RebuildMultiPeerWrapPanel();
@@ -319,13 +337,28 @@ public partial class NotchWindow : Window
             SatelliteScaleTransform.ScaleY = _curSatScale;
         }, stiffness: 360.0, damping: 38.0, settleEpsilon: 0.001);
 
+        _animator.Register("MainScale", _scaleProfile.CollapsedScale, v =>
+        {
+            _curMainScale = Math.Clamp(v, 0.5, 1.5);
+            MainIslandScaleTransform.ScaleX = _curMainScale;
+            MainIslandScaleTransform.ScaleY = _curMainScale;
+        }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping, settleEpsilon: 0.0005);
+
         _animator.Register("SatOpacity", 0.0, v =>
         {
             _curSatOpacity = Math.Clamp(v, 0.0, 1.0);
-            SatelliteContainer.Opacity = _curSatOpacity;
-            if (_curSatOpacity <= 0.01 && !_satHitTestable)
+            double displayOpacity = _curSatOpacity;
+            if (_satExiting)
+            {
+                double clearance = IslandScaleCalculator.ComputeSatelliteClearanceDip(
+                    _curW, _curMainScale, _curSatX, _scaleProfile.CollapsedScale, BaseLayoutWidth, FixedCanvasWidth);
+                double cap = IslandScaleCalculator.ComputeSatelliteExitOpacityCap(clearance, _scaleProfile.CollapsedScale);
+                displayOpacity = Math.Min(_curSatOpacity, cap);
+            }
+            SatelliteContainer.Opacity = displayOpacity;
+            if (displayOpacity <= 0.01 && !_satHitTestable)
                 SatelliteContainer.Visibility = Visibility.Collapsed;
-            else if (_curSatOpacity > 0.01 && SatelliteContainer.Visibility != Visibility.Visible)
+            else if (displayOpacity > 0.01 && SatelliteContainer.Visibility != Visibility.Visible)
                 SatelliteContainer.Visibility = Visibility.Visible;
         }, stiffness: 360.0, damping: 38.0, settleEpsilon: 0.001, isOpacityChannel: true);
     }
@@ -356,6 +389,33 @@ public partial class NotchWindow : Window
 
     private void OnAnimatorFrameStepped()
     {
+        if (_satExiting)
+        {
+            double clearance = IslandScaleCalculator.ComputeSatelliteClearanceDip(
+                _curW, _curMainScale, _curSatX, _scaleProfile.CollapsedScale, BaseLayoutWidth, FixedCanvasWidth);
+            double cap = IslandScaleCalculator.ComputeSatelliteExitOpacityCap(clearance, _scaleProfile.CollapsedScale);
+            if (cap <= 0.0)
+            {
+                _satExiting = false;
+                _animator.SnapTo("SatOpacity", 0.0);
+                SatelliteContainer.Opacity = 0.0;
+                SatelliteContainer.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                SatelliteContainer.Opacity = Math.Min(_curSatOpacity, cap);
+            }
+        }
+        else if (_pendingSatelliteReveal &&
+                 IslandScaleCalculator.IsCollapsedDragStripState(_lastAppliedState) &&
+                 IslandScaleCalculator.CanRevealSatelliteAfterCollapse(
+                     _curW, _curMainScale, _pendingSatTargetX, _scaleProfile.CollapsedScale,
+                     PillLayoutMath.SatelliteGap, BaseLayoutWidth, FixedCanvasWidth))
+        {
+            _pendingSatelliteReveal = false;
+            BeginSatelliteRevealAnimation();
+        }
+
         if (_contentRevealed || _pendingRevealHost is null)
             return;
 
@@ -366,6 +426,32 @@ public partial class NotchWindow : Window
         {
             RevealContentHost(_pendingRevealHost, snap: false);
         }
+    }
+
+    private void BeginSatelliteRevealAnimation()
+    {
+        SatelliteShadowLayer.Opacity = _pendingSatIsAutoHidden ? 0.0 : 1.0;
+        SatelliteChrome.Opacity = _pendingSatIsAutoHidden ? 0.0 : 1.0;
+
+        _satHitTestable = true;
+        SatelliteContainer.IsHitTestVisible = true;
+        SatelliteContainer.Visibility = Visibility.Visible;
+
+        _animator.SnapTo("SatX", _pendingSatTargetX - 4.0);
+        _animator.SnapTo("SatTop", _pendingSatTargetTop);
+        _animator.SnapTo("SatWidth", _pendingSatTargetW);
+        _animator.SnapTo("SatHeight", _pendingSatTargetH);
+        _animator.SnapTo("SatCorner", _pendingSatTargetCorner);
+        _animator.SnapTo("SatScale", 0.96);
+
+        _animator.AnimateTo("SatX", _pendingSatTargetX);
+        _animator.AnimateTo("SatTop", _pendingSatTargetTop);
+        _animator.AnimateTo("SatWidth", _pendingSatTargetW);
+        _animator.AnimateTo("SatHeight", _pendingSatTargetH);
+        _animator.AnimateTo("SatCorner", _pendingSatTargetCorner);
+        _animator.AnimateTo("SatScale", 1.0);
+        _animator.AnimateTo("SatOpacity", 1.0);
+        _satWasVisible = true;
     }
 
     private void RevealContentHost(FrameworkElement host, bool snap, bool slideExpanded = true)
@@ -460,6 +546,12 @@ public partial class NotchWindow : Window
             return IntPtr.Zero;
         }
 
+        if (msg == WindowActivationHelper.WmDisplayChange)
+        {
+            ScheduleDisplayChangeResync();
+            return IntPtr.Zero;
+        }
+
         if (msg == WindowActivationHelper.WmActivate)
         {
             int state = unchecked((short)(wParam.ToInt64() & 0xFFFF));
@@ -479,7 +571,9 @@ public partial class NotchWindow : Window
                 FixedCanvasWidth);
 
             var shellRect = GetCurrentShellRect();
-            var dragStrip = new LogicalRect((FixedCanvasWidth - 220.0) / 2.0, 0.0, 220.0, 3.0);
+            LogicalRect? dragStrip = IslandScaleCalculator.IsCollapsedDragStripState(_viewModel.VisualState)
+                ? IslandScaleCalculator.ComputeTopDragCatchStripRect(_scaleProfile.CollapsedScale, FixedCanvasWidth)
+                : null;
             LogicalRect? satRect = GetCurrentSatelliteRect();
 
             if (!IslandPointerTracker.IsPointInteractive(dipX, dipY, shellRect, dragStrip, _viewModel.IsWindowMovingOrResizing, satRect))
@@ -514,7 +608,7 @@ public partial class NotchWindow : Window
 
     public void RefreshSettings()
     {
-        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        RefreshMonitorAndScaleProfile();
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
         SyncReducedMotion();
         WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
@@ -527,6 +621,29 @@ public partial class NotchWindow : Window
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
     }
 
+    private void RefreshMonitorAndScaleProfile()
+    {
+        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        _scaleProfile = IslandScaleCalculator.ResolveScales(
+            _settings.AutoIslandScale,
+            _settings.IslandScale,
+            _cachedMonitor.Bounds.Width,
+            _cachedMonitor.Bounds.Height,
+            _cachedMonitor.DpiScale);
+
+        if (SatelliteLayerScaleTransform is not null)
+        {
+            SatelliteLayerScaleTransform.ScaleX = _scaleProfile.CollapsedScale;
+            SatelliteLayerScaleTransform.ScaleY = _scaleProfile.CollapsedScale;
+        }
+        if (TopDragCatchStrip is not null)
+        {
+            var strip = IslandScaleCalculator.ComputeTopDragCatchStripRect(_scaleProfile.CollapsedScale, FixedCanvasWidth);
+            TopDragCatchStrip.Width = strip.Width;
+            TopDragCatchStrip.Height = strip.Height;
+        }
+    }
+
     private void SyncShellShape()
     {
         Chrome.Shape = _settings.IslandShape;
@@ -536,6 +653,11 @@ public partial class NotchWindow : Window
 
     private (double ScaleX, double ScaleY) GetEffectiveDpiScale()
     {
+        // Always prefer the authoritative DPI of the resolved target monitor so SetWindowPos
+        // never computes coordinates from the stale DPI of the previous monitor during cross-DPI moves.
+        if (_cachedMonitor.DpiScale > 0 && double.IsFinite(_cachedMonitor.DpiScale))
+            return (_cachedMonitor.DpiScale, _cachedMonitor.DpiScale);
+
         if (_hwnd != IntPtr.Zero)
         {
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -543,18 +665,21 @@ public partial class NotchWindow : Window
                 return (dpi.DpiScaleX, dpi.DpiScaleY);
         }
 
-        double fallback = _cachedMonitor.DpiScale > 0 ? _cachedMonitor.DpiScale : 1.0;
-        return (fallback, fallback);
+        return (1.0, 1.0);
     }
 
     private void PositionFixedCanvasOnMonitor()
     {
         if (_isUpdatingWindowBounds)
+        {
+            _pendingRepositionAfterDpi = true;
             return;
+        }
 
         _isUpdatingWindowBounds = true;
         try
         {
+            _pendingRepositionAfterDpi = false;
             var (scaleX, scaleY) = GetEffectiveDpiScale();
             var (xPx, yPx, widthPx, heightPx) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
                 _cachedMonitor.Bounds.Left,
@@ -584,6 +709,20 @@ public partial class NotchWindow : Window
         {
             _isUpdatingWindowBounds = false;
         }
+
+        if (_pendingRepositionAfterDpi && _repositionRetryCount < 2)
+        {
+            _repositionRetryCount++;
+            try
+            {
+                RefreshMonitorAndScaleProfile();
+                PositionFixedCanvasOnMonitor();
+            }
+            finally
+            {
+                _repositionRetryCount--;
+            }
+        }
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -592,18 +731,30 @@ public partial class NotchWindow : Window
         if (_hwnd == IntPtr.Zero)
             return;
 
-        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        if (_isUpdatingWindowBounds)
+        {
+            _pendingRepositionAfterDpi = true;
+            return;
+        }
+
+        RefreshMonitorAndScaleProfile();
         PositionFixedCanvasOnMonitor();
         ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
+        ScheduleDisplayChangeResync();
+    }
+
+    private void ScheduleDisplayChangeResync()
+    {
         Dispatcher.BeginInvoke(() =>
         {
-            _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+            RefreshMonitorAndScaleProfile();
             PositionFixedCanvasOnMonitor();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+            MonitorConfigurationChanged?.Invoke();
 
             // Re-sync in two stages (250ms then 600ms) for Win+P and mixed-DPI transitions
             _displaySettlePass = 1;
@@ -616,9 +767,10 @@ public partial class NotchWindow : Window
     private void OnDisplaySettleTick(object? sender, EventArgs e)
     {
         _displaySettleTimer.Stop();
-        _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        RefreshMonitorAndScaleProfile();
         PositionFixedCanvasOnMonitor();
         ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
+        MonitorConfigurationChanged?.Invoke();
 
         if (_displaySettlePass == 1)
         {
@@ -911,7 +1063,8 @@ public partial class NotchWindow : Window
             _viewModel.HasMaximizedWindow = reading.HasMaximizedWindow;
             _viewModel.IsWindowMovingOrResizing = reading.IsWindowMovingOrResizing;
 
-            TopDragCatchStrip.IsHitTestVisible = !reading.IsWindowMovingOrResizing && _viewModel.VisualState != NotchVisualState.Hidden;
+            TopDragCatchStrip.IsHitTestVisible = !reading.IsWindowMovingOrResizing &&
+                IslandScaleCalculator.IsCollapsedDragStripState(_viewModel.VisualState);
 
             if (reading.IsWindowMovingOrResizing)
             {
@@ -969,6 +1122,9 @@ public partial class NotchWindow : Window
         bool isTypingInTextBox = IsKeyboardFocusWithin && Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
         bool keepOpen = isTypingInTextBox || _viewModel.IsPopupOpen || IsInternalDragActive;
         _viewModel.SetUserInteracting(keepOpen);
+        var dragStrip = IslandScaleCalculator.ComputeTopDragCatchStripRect(_scaleProfile.CollapsedScale, FixedCanvasWidth);
+        var topTriggerStrip = new LogicalRect(dragStrip.Left, 0.0, dragStrip.Width, Math.Max(4.0, 4.0 * _scaleProfile.CollapsedScale));
+
         bool isInside = _pointerTracker.Evaluate(
             new IslandPointerInput(
                 dipX, dipY,
@@ -978,7 +1134,8 @@ public partial class NotchWindow : Window
                 GetTargetShellRect(),
                 _viewModel.IsWindowMovingOrResizing,
                 keepOpen,
-                GetCurrentSatelliteRect()),
+                GetCurrentSatelliteRect(),
+                topTriggerStrip),
             DateTimeOffset.UtcNow);
 
         _viewModel.IncomingApproval.IsPointerHovering = isInside && _viewModel.VisualState == NotchVisualState.IncomingApproval;
@@ -1004,7 +1161,7 @@ public partial class NotchWindow : Window
             _viewModel.ShowStandaloneMicDot,
             _viewModel.IsCameraInUse && _viewModel.IsMicInUse,
             _viewModel.VisualState == NotchVisualState.UltraThinStrip);
-        double trailingGuard = ContentHost.Padding.Right + trailingExtra;
+        double trailingGuard = (ContentHost.Padding.Right + trailingExtra) * _curMainScale;
         bool isOverMicDotZone = hasTrailingInteractive &&
             _viewModel.VisualState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip &&
             isInside &&
@@ -1047,20 +1204,30 @@ public partial class NotchWindow : Window
             ApplyVisualState(next, snap: false);
     }
 
-    private LogicalRect GetCurrentShellRect() =>
-        new((FixedCanvasWidth - _curW) / 2.0, _curTopOffset, _curW, _curH);
+    private LogicalRect GetCurrentShellRect()
+    {
+        var raw = new LogicalRect((BaseLayoutWidth - _curW) / 2.0, _curTopOffset, _curW, _curH);
+        return IslandScaleCalculator.ScaleRectAroundTopCenter(raw, _curMainScale, BaseLayoutWidth, FixedCanvasWidth);
+    }
 
-    private LogicalRect GetTargetShellRect() =>
-        new((FixedCanvasWidth - _targetW) / 2.0, _targetTopOffset, _targetW, _targetH);
+    private LogicalRect GetTargetShellRect()
+    {
+        var raw = new LogicalRect((BaseLayoutWidth - _targetW) / 2.0, _targetTopOffset, _targetW, _targetH);
+        return IslandScaleCalculator.ScaleRectAroundTopCenter(raw, _targetMainScale, BaseLayoutWidth, FixedCanvasWidth);
+    }
 
-    private LogicalRect? GetCurrentSatelliteRect() =>
-        _satHitTestable && _curSatOpacity > 0.1
-            ? new LogicalRect(
-                _curSatX - PillLayoutMath.SatelliteHitHorizontalPad,
-                0.0,
-                _curSatW + PillLayoutMath.SatelliteHitHorizontalPad * 2.0,
-                Math.Max(_curSatY + _curSatH, _viewModel.VisualState == NotchVisualState.AutoHidden ? PillLayoutMath.AutoHiddenSatelliteMinHitHeight : 0.0))
-            : null;
+    private LogicalRect? GetCurrentSatelliteRect()
+    {
+        if (!_satHitTestable || _curSatOpacity <= 0.1)
+            return null;
+
+        var raw = new LogicalRect(
+            _curSatX - PillLayoutMath.SatelliteHitHorizontalPad,
+            0.0,
+            _curSatW + PillLayoutMath.SatelliteHitHorizontalPad * 2.0,
+            Math.Max(_curSatY + _curSatH, _viewModel.VisualState == NotchVisualState.AutoHidden ? PillLayoutMath.AutoHiddenSatelliteMinHitHeight : 0.0));
+        return IslandScaleCalculator.ScaleRectAroundTopCenter(raw, _scaleProfile.CollapsedScale, BaseLayoutWidth, FixedCanvasWidth);
+    }
 
     private void ApplyVisualState(NotchVisualState state, bool snap, bool forceTargetUpdate = false)
     {
@@ -1117,7 +1284,8 @@ public partial class NotchWindow : Window
             Visibility = Visibility.Visible;
         if (!IsHitTestVisible)
             IsHitTestVisible = true;
-        TopDragCatchStrip.IsHitTestVisible = !_viewModel.IsWindowMovingOrResizing;
+        TopDragCatchStrip.IsHitTestVisible = !_viewModel.IsWindowMovingOrResizing &&
+            IslandScaleCalculator.IsCollapsedDragStripState(state);
 
         bool isPill = _settings.IslandShape == IslandShape.Pill;
         double pillTop = isPill ? 8.0 : 0.0;
@@ -1250,6 +1418,7 @@ public partial class NotchWindow : Window
         _targetH = h;
         _targetTopOffset = topOffset;
         _targetEar = ear;
+        _targetMainScale = IslandScaleCalculator.GetTargetScaleForState(state, _scaleProfile);
 
         bool stateOrModeChanged = previousState != state || (state == NotchVisualState.FullPill && previousOuterMode != _viewModel.ActiveOuterMode);
         double delta = Math.Max(Math.Abs(w - _curW), Math.Abs(h - _curH));
@@ -1272,6 +1441,7 @@ public partial class NotchWindow : Window
             _animator.SnapTo("Ear", ear);
             _animator.SnapTo("ShellOpacity", shellOp);
             _animator.SnapTo("ShadowOpacity", shadowOp);
+            _animator.SnapTo("MainScale", _targetMainScale);
             if (activeHost is not null)
                 RevealContentHost(activeHost, snap: true);
         }
@@ -1298,6 +1468,7 @@ public partial class NotchWindow : Window
             _animator.AnimateTo("Ear", ear);
             _animator.AnimateTo("ShellOpacity", shellOp);
             _animator.AnimateTo("ShadowOpacity", shadowOp);
+            _animator.AnimateTo("MainScale", _targetMainScale);
         }
 
         ApplySatelliteState(state, snap, dpi);
@@ -1308,21 +1479,39 @@ public partial class NotchWindow : Window
         var kind = _viewModel.ActiveSatelliteKind;
         if (_settings.IslandShape != IslandShape.Pill ||
             kind == SatelliteActivityKind.None ||
-            state is not (NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden))
+            !IslandScaleCalculator.IsCollapsedDragStripState(state))
         {
+            _pendingSatelliteReveal = false;
             _satHitTestable = false;
             SatelliteContainer.IsHitTestVisible = false;
-            if (snap)
+            if (snap || _animator.ReducedMotion)
             {
+                _satExiting = false;
                 _animator.SnapTo("SatOpacity", 0.0);
                 _animator.SnapTo("SatScale", 0.96);
                 SatelliteContainer.Visibility = Visibility.Collapsed;
             }
             else if (_satWasVisible)
             {
+                _satExiting = true;
                 _animator.AnimateTo("SatOpacity", 0.0);
                 _animator.AnimateTo("SatScale", 0.96);
-                _animator.AnimateTo("SatX", _curSatX - 4.0);
+                _animator.AnimateTo("SatX", _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip);
+
+                double clearance = IslandScaleCalculator.ComputeSatelliteClearanceDip(
+                    _curW, _curMainScale, _curSatX, _scaleProfile.CollapsedScale, BaseLayoutWidth, FixedCanvasWidth);
+                double cap = IslandScaleCalculator.ComputeSatelliteExitOpacityCap(clearance, _scaleProfile.CollapsedScale);
+                if (cap <= 0.0)
+                {
+                    _satExiting = false;
+                    _animator.SnapTo("SatOpacity", 0.0);
+                    SatelliteContainer.Opacity = 0.0;
+                    SatelliteContainer.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    SatelliteContainer.Opacity = Math.Min(_curSatOpacity, cap);
+                }
             }
             _satWasVisible = false;
             return;
@@ -1336,7 +1525,7 @@ public partial class NotchWindow : Window
             : MeasureSatelliteWidth(kind, isUltraThin, dpi);
 
         var layout = PillLayoutMath.ComputeSatelliteLayout(
-            FixedCanvasWidth,
+            BaseLayoutWidth,
             _targetW,
             _targetH,
             _targetTopOffset,
@@ -1346,24 +1535,49 @@ public partial class NotchWindow : Window
             isAutoHiddenStrip: isAutoHidden);
         if (!layout.Fits)
         {
+            _pendingSatelliteReveal = false;
             _satHitTestable = false;
             SatelliteContainer.IsHitTestVisible = false;
-            if (snap)
+            if (snap || _animator.ReducedMotion)
             {
+                _satExiting = false;
                 _animator.SnapTo("SatOpacity", 0.0);
                 _animator.SnapTo("SatScale", 0.96);
                 SatelliteContainer.Visibility = Visibility.Collapsed;
             }
             else if (_satWasVisible)
             {
+                _satExiting = true;
                 _animator.AnimateTo("SatOpacity", 0.0);
                 _animator.AnimateTo("SatScale", 0.96);
-                _animator.AnimateTo("SatX", _curSatX - 4.0);
+                _animator.AnimateTo("SatX", _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip);
             }
             _satWasVisible = false;
             return;
         }
 
+        _satExiting = false;
+
+        bool canRevealNow = snap || _animator.ReducedMotion || _satWasVisible ||
+            IslandScaleCalculator.CanRevealSatelliteAfterCollapse(
+                _curW, _curMainScale, layout.VisualRect.Left, _scaleProfile.CollapsedScale,
+                PillLayoutMath.SatelliteGap, BaseLayoutWidth, FixedCanvasWidth);
+        if (!canRevealNow)
+        {
+            _pendingSatelliteReveal = true;
+            _pendingSatTargetX = layout.VisualRect.Left;
+            _pendingSatTargetTop = layout.VisualRect.Top;
+            _pendingSatTargetW = layout.VisualRect.Width;
+            _pendingSatTargetH = layout.VisualRect.Height;
+            _pendingSatTargetCorner = layout.CornerRadius;
+            _pendingSatIsAutoHidden = isAutoHidden;
+            _satHitTestable = false;
+            SatelliteContainer.IsHitTestVisible = false;
+            SatelliteContainer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _pendingSatelliteReveal = false;
         SatelliteShadowLayer.Opacity = isAutoHidden ? 0.0 : 1.0;
         SatelliteChrome.Opacity = isAutoHidden ? 0.0 : 1.0;
 

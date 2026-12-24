@@ -332,4 +332,57 @@ public sealed class IslandPointerTrackerTests
             new IslandPointerInput(350, 18, 700, NotchVisualState.FullPill, mainShellRect, mainShellRect, false, false, satHitRect),
             t0.AddMilliseconds(260)));
     }
+
+    [Fact]
+    public void IsPointInteractive_WhenDragStripNull_DoesNotBlockTopGapClickThrough()
+    {
+        var expandedPillRect = new LogicalRect(96, 8, 528, 280);
+
+        Assert.False(IslandPointerTracker.IsPointInteractive(360, 2, expandedPillRect, topDragStripRect: null, false));
+        Assert.True(IslandPointerTracker.IsPointInteractive(360, 40, expandedPillRect, topDragStripRect: null, false));
+    }
+
+    [Fact]
+    public void Evaluate_FullPillMidMorph_UsesUnionOfCurrentAndTargetToPreventEdgeFlicker()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+
+        var currentRect = new LogicalRect(280, 0, 160, 32);
+        var targetRect = new LogicalRect(220, 0, 280, 36);
+
+        // Cursor stationary inside TargetShellRect (outside CurrentShellRect)
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(230, 18, 720, NotchVisualState.FullPill, currentRect, targetRect, false, false),
+            t0));
+        // Cursor stationary inside CurrentShellRect (outside a shrinking target)
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(225, 18, 720, NotchVisualState.FullPill, targetRect, currentRect, false, false),
+            t0.AddMilliseconds(20)));
+    }
+
+    [Fact]
+    public void Evaluate_AutoHiddenWithCustomScaledTopTriggerStrip_RespectsScaledWidthAndMinHeight()
+    {
+        var tracker = new IslandPointerTracker(TimeSpan.FromMilliseconds(120));
+        var t0 = DateTimeOffset.UtcNow;
+        var mainStrip = new LogicalRect(324, 0, 72, 3);
+        var scaledTrigger = new LogicalRect(277.5, 0, 165, 3); // 0.75 * 220 centered at 360
+
+        // Outside scaled 165px strip (even though inside default 220px strip)
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(260, 1, 720, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, null, scaledTrigger),
+            t0));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(260, 1, 720, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, null, scaledTrigger),
+            t0.AddMilliseconds(200)));
+
+        // Inside scaled strip with min height 3 DIP
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(280, 3, 720, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, null, scaledTrigger),
+            t0.AddMilliseconds(220)));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(280, 3, 720, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, null, scaledTrigger),
+            t0.AddMilliseconds(350)));
+    }
 }

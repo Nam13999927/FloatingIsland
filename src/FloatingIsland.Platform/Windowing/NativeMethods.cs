@@ -70,6 +70,7 @@ internal static class NativeMethods
 
     public const int WM_CLIPBOARDUPDATE = 0x031D;
     public const int WM_ACTIVATE = 0x0006;
+    public const int WM_DISPLAYCHANGE = 0x007E;
 
     public const int QUNS_BUSY = 2;
     public const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;

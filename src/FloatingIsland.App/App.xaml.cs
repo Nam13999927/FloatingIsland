@@ -269,6 +269,11 @@ public partial class App : Application
 
         _notchWindow = new NotchWindow(_settings, notchVm, _clipboardStore);
         _notchWindow.AttachGlobalHotkeyService(_globalHotkeyService);
+        _notchWindow.MonitorConfigurationChanged += () =>
+        {
+            _windowStateDetector?.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
+            _settingsVm?.RefreshMonitorsAndPeers();
+        };
 
         string? lastScreenshotHotkeyErr = null;
         string? lastRecordHotkeyErr = null;

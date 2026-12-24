@@ -27,6 +27,7 @@ public sealed class AppSettings
     public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.AutoSlim;
     public IslandShape IslandShape { get; set; } = IslandShape.Notch;
     public IslandTheme Theme { get; set; } = IslandTheme.Obsidian;
+    public bool AutoIslandScale { get; set; } = true;
     public double IslandScale { get; set; } = 1.0;
     public bool ShowCopyToastOnIsland { get; set; } = true;
     public bool LyricsSyncEnabled { get; set; } = true;
@@ -43,6 +44,7 @@ public sealed class AppSettings
     public double AnimationSpeed { get; set; } = 1.0;
     public string Language { get; set; } = "vi";
     public string? SelectedMonitorDeviceName { get; set; }
+    public int MonitorSelectionVersion { get; set; } = 2;
 
     public string DeviceAlias { get; set; } = Environment.MachineName;
     public int LocalSendPort { get; set; } = 53317;

@@ -590,6 +590,47 @@
                             </Grid>
                             <Separator Background="{DynamicResource HairlineBrush}" />
 
+                            <StackPanel Margin="0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Kích thước đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                        <TextBlock Text="{Binding ScaleStatusCaption}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                    <controls:SegmentedControl Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                               Width="180"
+                                                               Options="{Binding ScaleModeOptions}"
+                                                               SelectedValue="{Binding SelectedScaleMode, Mode=TwoWay}" />
+                                </Grid>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.Style>
+                                        <Style TargetType="Grid">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsManualScaleSelected}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Grid.Style>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="168" />
+                                        <ColumnDefinition Width="48" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Tỉ lệ cố định (75% – 100%)" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" Style="{StaticResource DarkSliderStyle}" Minimum="0.75" Maximum="1.0"
+                                            TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                            Value="{Binding IslandScale, Mode=TwoWay}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding IslandScale, StringFormat={}{0:P0}}" Style="{StaticResource SubtitleTextStyle}"
+                                               Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -597,7 +638,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Màn hình hiển thị" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Chọn màn hình nơi Island neo ở giữa mép trên." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Mặc định tự bám theo màn hình chính khi đổi Win+P." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}"
                                           ItemsSource="{Binding Monitors}"

@@ -33,7 +33,31 @@ public sealed class SettingsStore
                 return new AppSettings();
 
             var json = File.ReadAllText(SettingsPath);
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            bool hasV2MonitorSelection = false;
+            using (var doc = JsonDocument.Parse(json))
+            {
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if (string.Equals(prop.Name, "monitorSelectionVersion", StringComparison.OrdinalIgnoreCase) &&
+                            prop.Value.TryGetInt32(out int version) &&
+                            version >= 2)
+                        {
+                            hasV2MonitorSelection = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            if (!hasV2MonitorSelection)
+            {
+                settings.SelectedMonitorDeviceName = null;
+                settings.MonitorSelectionVersion = 2;
+            }
+            return settings;
         }
         catch
         {

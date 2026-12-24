@@ -18,6 +18,20 @@ public sealed record MonitorBounds(
 
 public static class MonitorInfoHelper
 {
+    public const string AutoPrimaryDeviceName = "";
+
+    public static MonitorBounds CreateAutoPrimaryOption(MonitorBounds? currentPrimary = null)
+    {
+        var primary = currentPrimary ?? GetMonitorOrPrimary(null);
+        return new MonitorBounds(
+            AutoPrimaryDeviceName,
+            "Tự động theo màn hình chính",
+            primary.Bounds,
+            primary.WorkArea,
+            primary.DpiScale,
+            IsPrimary: true);
+    }
+
     public static IReadOnlyList<MonitorBounds> GetAllMonitors()
     {
         var list = new List<MonitorBounds>();

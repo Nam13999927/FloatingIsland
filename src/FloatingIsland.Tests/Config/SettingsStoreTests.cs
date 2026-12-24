@@ -197,6 +197,51 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(25, settings.FocusDefaultMinutes);
     }
 
+    [Fact]
+    public void Load_WhenFileDoesNotExist_DefaultsToAutoIslandScaleAndAutoPrimaryMonitor()
+    {
+        var store = new SettingsStore(_settingsPath);
+        var settings = store.Load();
+
+        Assert.True(settings.AutoIslandScale);
+        Assert.Equal(1.0, settings.IslandScale);
+        Assert.Null(settings.SelectedMonitorDeviceName);
+        Assert.Equal(2, settings.MonitorSelectionVersion);
+    }
+
+    [Fact]
+    public void Load_LegacyJsonWithImplicitDisplay1AndNoMonitorSelectionVersion_MigratesToAutoPrimary()
+    {
+        File.WriteAllText(_settingsPath, """{"displayMode":"AutoSlim","selectedMonitorDeviceName":"\\\\.\\DISPLAY1"}""");
+        var store = new SettingsStore(_settingsPath);
+
+        var settings = store.Load();
+
+        Assert.Null(settings.SelectedMonitorDeviceName);
+        Assert.Equal(2, settings.MonitorSelectionVersion);
+    }
+
+    [Fact]
+    public void SaveAndLoad_V2PinnedMonitorAndManualScale_PreservesPinnedMonitorAndAutoScaleFlag()
+    {
+        var store = new SettingsStore(_settingsPath);
+        var original = new AppSettings
+        {
+            MonitorSelectionVersion = 2,
+            SelectedMonitorDeviceName = @"\\.\DISPLAY2",
+            AutoIslandScale = false,
+            IslandScale = 0.85
+        };
+
+        store.Save(original);
+        var loaded = store.Load();
+
+        Assert.Equal(2, loaded.MonitorSelectionVersion);
+        Assert.Equal(@"\\.\DISPLAY2", loaded.SelectedMonitorDeviceName);
+        Assert.False(loaded.AutoIslandScale);
+        Assert.Equal(0.85, loaded.IslandScale);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

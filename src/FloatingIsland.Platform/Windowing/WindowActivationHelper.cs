@@ -6,6 +6,7 @@ public static class WindowActivationHelper
 {
     public const int WmNcHitTest = NativeMethods.WM_NCHITTEST;
     public const int WmActivate = NativeMethods.WM_ACTIVATE;
+    public const int WmDisplayChange = NativeMethods.WM_DISPLAYCHANGE;
     public const int HtTransparent = NativeMethods.HTTRANSPARENT;
     public const int HtMaxButton = NativeMethods.HTMAXBUTTON;
     public const int WmNcLButtonDown = NativeMethods.WM_NCLBUTTONDOWN;

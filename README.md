@@ -10,7 +10,7 @@ A Windows 10/11 Dynamic Island overlay built with **WPF** and **.NET 8** featuri
 
 ## Download (Windows 10/11)
 
-1. Tải **`FloatingIsland-v2.1.0-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.1.0-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
+1. Tải **`FloatingIsland-v2.1.1-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.1.1-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
 2. Chạy bộ cài hoặc giải nén rồi mở **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
 3. Từ bản **v2.0.0** trở đi, FloatingIsland hỗ trợ **tự kiểm tra và cập nhật ngay trong app** (kèm kiểm tra bắt buộc `SHA256SUMS.txt` và helper giám sát `FloatingIsland.Updater.exe`).
 
@@ -29,6 +29,7 @@ Mỗi lần phát hành lên GitHub Release **bắt buộc** chạy `scripts/bui
 - **Synced Lyrics & FullPill Live Lyrics:** Supports Apple Music word-synced (TTML/LRC) and estimated syllable-weighted sweeps with per-app/per-device offset memory, smooth spring scrolling, and optional live lyrics strip directly on the FullPill island.
 - **Pill-Only Satellite & Notch Inline Indicators:** Pill shape shows a detached live activity satellite; Notch shape keeps everything ultra-compact inside the main body with a single activity icon and Apple-style privacy dot (Camera green, Mic amber, Recording red).
 - **Focus Timer & Trusted LAN / QR Share:** Built-in Focus countdown integrated into the live activity arbitrator/header chip, plus trusted device pinning, safe-file policy, and one-time expiring LAN QR sharing for LocalSend.
+- **Multi-Monitor Auto-Primary & Dual Auto-Scale:** Automatically follows the primary monitor on `Win+P` / display changes with mixed-DPI re-centering, plus independent adaptive `CollapsedScale` / `PanelScale` proportions with optional manual `75%–100%` override in Settings.
 - **LocalSend v2 LAN Drop:** Send and receive files and text over the local network with TLS certificate fingerprint verification and drag-and-drop directly onto the island.
 - **Clipboard History & Quick Notes:** Built-in tabs for browsing copied items with hover previews and keeping quick notes.
 - **AI Coding Agent Watcher:** Tracks active sessions via `FloatingIsland.Hook` (named pipe) and watchers for Codex, Antigravity, Claude, and Gemini, with optional Telegram notifications.

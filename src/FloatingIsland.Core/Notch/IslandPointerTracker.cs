@@ -30,7 +30,8 @@ public sealed record IslandPointerInput(
     LogicalRect TargetShellRect,
     bool IsWindowMovingOrResizing,
     bool IsKeepOpenLocked,
-    LogicalRect? SatelliteHitRect = null);
+    LogicalRect? SatelliteHitRect = null,
+    LogicalRect? TopTriggerStripRect = null);
 
 public sealed class IslandPointerTracker
 {
@@ -78,7 +79,7 @@ public sealed class IslandPointerTracker
         {
             _pillHoverEnterUtc = null;
             double centerX = input.CanvasWidthDip / 2.0;
-            var triggerStrip = new LogicalRect(centerX - 110.0, 0.0, 220.0, 4.0);
+            var triggerStrip = input.TopTriggerStripRect ?? new LogicalRect(centerX - 110.0, 0.0, 220.0, 4.0);
             bool inSatelliteStrip = input.SatelliteHitRect is { Width: > 0, Height: > 0 } sat && sat.Contains(x, y);
             if (!triggerStrip.Contains(x, y) && !inSatelliteStrip)
             {
@@ -128,9 +129,10 @@ public sealed class IslandPointerTracker
                 return false;
             }
 
-            double left = input.CurrentShellRect.Left - 6.0;
-            double right = input.CurrentShellRect.Right + 6.0;
-            double bottom = input.CurrentShellRect.Bottom + 6.0;
+            var union = input.CurrentShellRect.Union(input.TargetShellRect);
+            double left = union.Left - 6.0;
+            double right = union.Right + 6.0;
+            double bottom = union.Bottom + 6.0;
             // Top edge locked to Y = 0 even when Floating Pill floats below Y = 0
             var triggerRect = new LogicalRect(left, 0.0, Math.Max(0, right - left), Math.Max(0, bottom));
             bool inside = triggerRect.Contains(x, y);
@@ -178,7 +180,7 @@ public sealed class IslandPointerTracker
         double canvasDipX,
         double canvasDipY,
         LogicalRect shellRect,
-        LogicalRect topDragStripRect,
+        LogicalRect? topDragStripRect,
         bool isWindowMovingOrResizing,
         LogicalRect? satelliteRect = null)
     {
@@ -188,7 +190,9 @@ public sealed class IslandPointerTracker
         if (satelliteRect is { Height: > 1.0, Width: > 1.0 } sat && sat.Contains(canvasDipX, canvasDipY))
             return true;
 
-        if (!isWindowMovingOrResizing && topDragStripRect.Contains(canvasDipX, canvasDipY))
+        if (!isWindowMovingOrResizing &&
+            topDragStripRect is { Width: > 0.0, Height: > 0.0 } strip &&
+            strip.Contains(canvasDipX, canvasDipY))
             return true;
 
         return false;

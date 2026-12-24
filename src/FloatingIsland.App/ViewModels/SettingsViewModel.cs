@@ -9,6 +9,7 @@ using FloatingIsland.Core.Agents;
 using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
+using FloatingIsland.Core.Notch;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Core.Telegram;
 using FloatingIsland.Core.Updates;
@@ -73,6 +74,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new SegmentOption("Auto hide", NotchDisplayMode.MakeRoom)
     };
 
+    public IReadOnlyList<SegmentOption> ScaleModeOptions { get; } = new[]
+    {
+        new SegmentOption("Tự động", true),
+        new SegmentOption("Tùy chỉnh", false)
+    };
+
     public IReadOnlyList<SegmentOption> FpsOptions { get; } = new[]
     {
         new SegmentOption("30 fps", 30),
@@ -103,7 +110,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showClockSeconds;
     [ObservableProperty] private bool _showClockDateOnPill;
     [ObservableProperty] private double _animationSpeed;
+    [ObservableProperty] private object _selectedScaleMode = true;
+    [ObservableProperty] private double _islandScale = 1.0;
     [ObservableProperty] private string? _selectedMonitorDeviceName;
+
+    public bool IsManualScaleSelected => !Equals(SelectedScaleMode, true);
+
+    public string ScaleStatusCaption
+    {
+        get
+        {
+            if (IsManualScaleSelected)
+                return "Ghi đè chế độ Tự động — áp cố định cho cả đảo thu gọn và panel.";
+
+            var target = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+            var auto = IslandScaleCalculator.ComputeAutoScales(target.Bounds.Width, target.Bounds.Height, target.DpiScale);
+            return $"Đang áp dụng: Thu gọn {Math.Round(auto.CollapsedScale * 100.0):0}% · Panel {Math.Round(auto.PanelScale * 100.0):0}% (tự đổi theo từng màn hình).";
+        }
+    }
 
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
 
@@ -298,7 +322,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ShowClockSeconds = _settings.ShowClockSeconds;
         ShowClockDateOnPill = _settings.ShowClockDateOnPill;
         AnimationSpeed = _settings.AnimationSpeed;
-        SelectedMonitorDeviceName = _settings.SelectedMonitorDeviceName;
+        SelectedScaleMode = _settings.AutoIslandScale;
+        IslandScale = Math.Clamp(_settings.IslandScale, IslandScaleCalculator.MinScale, IslandScaleCalculator.MaxScale);
+        SelectedMonitorDeviceName = string.IsNullOrWhiteSpace(_settings.SelectedMonitorDeviceName)
+            ? MonitorInfoHelper.AutoPrimaryDeviceName
+            : _settings.SelectedMonitorDeviceName;
 
         DeviceAlias = _settings.DeviceAlias;
         LocalSendPort = _settings.LocalSendPort;
@@ -379,7 +407,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnShowClockSecondsChanged(bool value) => ApplyVisualLive();
     partial void OnShowClockDateOnPillChanged(bool value) => ApplyVisualLive();
     partial void OnAnimationSpeedChanged(double value) => ApplyVisualLive();
-    partial void OnSelectedMonitorDeviceNameChanged(string? value) => ApplyVisualLive();
+    partial void OnSelectedScaleModeChanged(object value)
+    {
+        OnPropertyChanged(nameof(IsManualScaleSelected));
+        OnPropertyChanged(nameof(ScaleStatusCaption));
+        ApplyVisualLive();
+    }
+    partial void OnIslandScaleChanged(double value) => ApplyVisualLive();
+    partial void OnSelectedMonitorDeviceNameChanged(string? value)
+    {
+        ApplyVisualLive();
+        OnPropertyChanged(nameof(ScaleStatusCaption));
+    }
     partial void OnStartWithWindowsChanged(bool value)
     {
         if (_isLoading) return;
@@ -467,8 +506,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.ShowClockSeconds = ShowClockSeconds;
         _settings.ShowClockDateOnPill = ShowClockDateOnPill;
         _settings.AnimationSpeed = Math.Clamp(AnimationSpeed, 0.5, 2.0);
-        _settings.SelectedMonitorDeviceName = SelectedMonitorDeviceName;
+        _settings.AutoIslandScale = SelectedScaleMode is bool auto ? auto : true;
+        _settings.IslandScale = Math.Clamp(Math.Round(IslandScale * 20.0) / 20.0, IslandScaleCalculator.MinScale, IslandScaleCalculator.MaxScale);
+        _settings.SelectedMonitorDeviceName = string.IsNullOrWhiteSpace(SelectedMonitorDeviceName)
+            ? null
+            : SelectedMonitorDeviceName;
+        _settings.MonitorSelectionVersion = 2;
 
+        OnPropertyChanged(nameof(ScaleStatusCaption));
         VisualSettingsChanged?.Invoke();
 
         _visualSaveTimer.Stop();
@@ -491,12 +536,31 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public void RefreshMonitorsAndPeers()
     {
+        var all = MonitorInfoHelper.GetAllMonitors();
+        var primary = all.FirstOrDefault(m => m.IsPrimary);
+
         Monitors.Clear();
-        foreach (var m in MonitorInfoHelper.GetAllMonitors())
+        Monitors.Add(MonitorInfoHelper.CreateAutoPrimaryOption(primary));
+        foreach (var m in all)
             Monitors.Add(m);
 
-        if (string.IsNullOrWhiteSpace(SelectedMonitorDeviceName))
-            SelectedMonitorDeviceName = Monitors.FirstOrDefault(m => m.IsPrimary)?.DeviceName;
+        var expectedSelection = string.IsNullOrWhiteSpace(_settings.SelectedMonitorDeviceName)
+            ? MonitorInfoHelper.AutoPrimaryDeviceName
+            : _settings.SelectedMonitorDeviceName;
+
+        bool wasLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            SelectedMonitorDeviceName = Monitors.Any(m => string.Equals(m.DeviceName, expectedSelection, StringComparison.OrdinalIgnoreCase))
+                ? expectedSelection
+                : MonitorInfoHelper.AutoPrimaryDeviceName;
+        }
+        finally
+        {
+            _isLoading = wasLoading;
+        }
+        OnPropertyChanged(nameof(ScaleStatusCaption));
 
         Peers.Clear();
         foreach (var p in _peerRegistry.GetPeers())
