@@ -12,6 +12,7 @@ namespace FloatingIsland.App.Controls;
 public sealed class ModernToggleSwitch : ToggleButton
 {
     private Border? _track;
+    private Ellipse? _thumb;
     private TranslateTransform? _thumbShift;
     private bool _subscribedSystemParams;
 
@@ -65,7 +66,7 @@ public sealed class ModernToggleSwitch : ToggleButton
     private void BuildVisualTree()
     {
         _thumbShift = new TranslateTransform(0, 0);
-        var thumb = new Ellipse
+        _thumb = new Ellipse
         {
             Width = 16,
             Height = 16,
@@ -74,7 +75,7 @@ public sealed class ModernToggleSwitch : ToggleButton
             Margin = new Thickness(3, 0, 0, 0),
             RenderTransform = _thumbShift
         };
-        thumb.SetResourceReference(Shape.FillProperty, "ToggleThumbBrush");
+        _thumb.SetResourceReference(Shape.FillProperty, "ToggleThumbBrush");
 
         _track = new Border
         {
@@ -82,7 +83,7 @@ public sealed class ModernToggleSwitch : ToggleButton
             Height = 24,
             CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(1),
-            Child = thumb
+            Child = _thumb
         };
         _track.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
         _track.SetResourceReference(Border.BackgroundProperty, "ToggleTrackUncheckedBrush");
@@ -99,6 +100,7 @@ public sealed class ModernToggleSwitch : ToggleButton
             return;
 
         _track.SetResourceReference(Border.BackgroundProperty, isChecked ? "ToggleTrackCheckedBrush" : "ToggleTrackUncheckedBrush");
+        _thumb?.SetResourceReference(Shape.FillProperty, isChecked ? "AccentPrimaryFgBrush" : "ToggleThumbBrush");
         double targetX = isChecked ? 16.0 : 0.0;
 
         if (snap || !SystemParameters.ClientAreaAnimation)

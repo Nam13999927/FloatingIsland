@@ -20,7 +20,7 @@
 
                 <Grid Grid.Row="0" Margin="4,0,0,8">
                     <TextBlock Text="Notes" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
-                               Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button HorizontalAlignment="Right" Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24"
                             AutomationProperties.Name="New note"
                             Command="{Binding CreateNoteCommand}" ToolTip="New note">
@@ -66,12 +66,12 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="{Binding Title}" Style="{StaticResource BaseTextStyle}" FontSize="12"
-                                               Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding Content}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
                                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxHeight="16" Margin="0,2,0,0" />
                                     <TextBlock Text="{Binding TimestampText}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
-                                               Foreground="{StaticResource TextMutedBrush}" Typography.NumeralAlignment="Tabular"
+                                               Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular"
                                                Margin="0,2,0,0" />
                                 </StackPanel>
                                 <Path Grid.Column="1" Data="{StaticResource IconPin}" Width="11" Height="11" VerticalAlignment="Top" Margin="4,2,0,0">
@@ -93,7 +93,7 @@
                 </ListBox>
 
                 <TextBlock Grid.Row="2" Text="{Binding NotesCountText}"
-                           Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextMutedBrush}"
+                           Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextMutedBrush}"
                            FontSize="11" Typography.NumeralAlignment="Tabular" Margin="4,8,0,0" />
             </Grid>
         </Border>
@@ -161,7 +161,7 @@
                             <Path Data="{StaticResource IconPin}" Width="13" Height="13">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
-                                        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SelectedNoteIsPinned}" Value="True">
                                                 <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
@@ -179,12 +179,12 @@
                         </Button>
                         <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="26" Padding="10,2"
                                 AutomationProperties.Name="Send note via LocalSend"
-                                Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
-                                Foreground="#FFFFFFFF" Click="SendNoteButton_Click" ToolTip="Send via LocalSend">
+                                Background="{DynamicResource AccentPrimaryBrush}" BorderBrush="Transparent"
+                                Foreground="{DynamicResource AccentPrimaryFgBrush}" Click="SendNoteButton_Click" ToolTip="Send via LocalSend">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="12" Height="12" Stroke="#FFFFFFFF" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                <TextBlock Text="Send" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFFFF" VerticalAlignment="Center" />
+                                      Width="12" Height="12" Stroke="{DynamicResource AccentPrimaryFgBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Send" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimaryFgBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -215,9 +215,9 @@
                                    StrokeDashArray="4 3" />
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                             <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}"
-                                  Width="20" Height="20" Stroke="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                                  Width="20" Height="20" Stroke="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
                             <TextBlock Text="New note" Style="{StaticResource BaseTextStyle}"
-                                       FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"
+                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold"
                                        Margin="0,8,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Grid>

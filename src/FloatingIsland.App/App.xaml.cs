@@ -818,6 +818,7 @@ public partial class App : Application
         _updateToastFlushTimer?.Stop();
         _updateCoordinator?.Dispose();
         _trayIconService?.Dispose();
+        _themeService?.Dispose();
         _windowStateDetector?.Dispose();
         _globalHotkeyService?.Dispose();
         _volumeMonitor?.Dispose();

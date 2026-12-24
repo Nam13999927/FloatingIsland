@@ -22,7 +22,7 @@
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Text="File Tray" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
-                           Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" Margin="4,0,0,4" />
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" Margin="4,0,0,4" />
                 <TextBlock Grid.Row="1" Text="{Binding TraySummaryText}" Style="{StaticResource TitleTextStyle}"
                            FontSize="13" Typography.NumeralAlignment="Tabular" Margin="4,0,0,12" />
 
@@ -31,9 +31,9 @@
                             IsEnabled="{Binding HasTrayItems}" Margin="0,0,0,8">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
-                                <Setter Property="Background" Value="{StaticResource AccentPrimaryBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}" />
                                 <Setter Property="BorderBrush" Value="Transparent" />
-                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryFgBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                                 <Setter Property="Padding" Value="12,4" />
                                 <Style.Triggers>
@@ -72,7 +72,7 @@
                 </StackPanel>
 
                 <TextBlock Grid.Row="3" Text="No duplicates" Style="{StaticResource CaptionTextStyle}"
-                           Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="4,0,0,0" />
+                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="4,0,0,0" />
             </Grid>
         </Border>
 
@@ -97,7 +97,7 @@
                            StrokeDashArray="5 4" />
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
                     <Path Data="{StaticResource IconInbox}" Style="{StaticResource LucideIconPathStyle}"
-                          Width="26" Height="26" Stroke="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                          Width="26" Height="26" Stroke="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
                     <TextBlock Text="Drop files here" Style="{StaticResource TitleTextStyle}"
                                FontSize="14" FontWeight="SemiBold" Margin="0,10,0,4" HorizontalAlignment="Center" />
                     <TextBlock Text="Hold temporarily to send or drag into any app"
@@ -173,7 +173,7 @@
                                             <Grid Grid.Row="0">
                                                 <Border Width="32" Height="32" CornerRadius="10" Background="{DynamicResource CardHoverBgBrush}">
                                                     <Path Data="{StaticResource IconFile}" Style="{StaticResource LucideIconPathStyle}"
-                                                          Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}"
+                                                          Width="16" Height="16" Stroke="{DynamicResource AccentPrimaryBrush}"
                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                                 <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -186,7 +186,7 @@
                                             </Grid>
 
                                             <TextBlock Grid.Row="1" Text="{Binding DisplayName}" Style="{StaticResource CaptionTextStyle}"
-                                                       FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
+                                                       FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium"
                                                        VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
                                         </Grid>
                                     </Border>
@@ -216,10 +216,10 @@
                                                    x:Name="DashRect" />
                                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
                                             <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="18" Height="18" Stroke="{StaticResource TextSecondaryBrush}"
+                                                  Width="18" Height="18" Stroke="{DynamicResource TextSecondaryBrush}"
                                                   HorizontalAlignment="Center" />
                                             <TextBlock Text="+ Add files" Style="{StaticResource BaseTextStyle}"
-                                                       FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"
+                                                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold"
                                                        Margin="0,6,0,0" HorizontalAlignment="Center" />
                                         </StackPanel>
                                     </Grid>

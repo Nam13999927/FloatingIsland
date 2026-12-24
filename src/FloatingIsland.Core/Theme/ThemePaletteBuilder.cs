@@ -4,6 +4,16 @@ namespace FloatingIsland.Core.Theme;
 
 public readonly record struct ArgbColor(byte A, byte R, byte G, byte B);
 
+public readonly record struct HighContrastSystemColors(
+    ArgbColor Window,
+    ArgbColor WindowText,
+    ArgbColor Control,
+    ArgbColor ControlText,
+    ArgbColor Highlight,
+    ArgbColor HighlightText,
+    ArgbColor GrayText,
+    ArgbColor Border);
+
 public sealed record IslandThemePalette(
     ArgbColor NotchBg,
     ArgbColor ShellRim,
@@ -22,7 +32,20 @@ public sealed record IslandThemePalette(
     ArgbColor SettingsSidebar,
     ArgbColor SettingsCard,
     ArgbColor Hairline,
-    ArgbColor ShadowLayerFill);
+    ArgbColor ShadowLayerFill,
+    ArgbColor ToolTipBg,
+    ArgbColor ToolTipBorder,
+    ArgbColor TextPrimary,
+    ArgbColor TextSecondary,
+    ArgbColor TextMuted,
+    ArgbColor AccentPrimary,
+    ArgbColor FocusRing,
+    ArgbColor PrimaryActionBg,
+    ArgbColor PrimaryActionFg,
+    ArgbColor AccentPrimaryFg,
+    ArgbColor ToggleTrackChecked,
+    ArgbColor ToggleTrackUnchecked,
+    ArgbColor ToggleThumb);
 
 public static class ThemePaletteBuilder
 {
@@ -46,7 +69,20 @@ public static class ThemePaletteBuilder
         SettingsSidebar: new(0xFF, 0x13, 0x13, 0x18),
         SettingsCard: new(0xFF, 0x1A, 0x1A, 0x21),
         Hairline: new(0x12, 0xFF, 0xFF, 0xFF),
-        ShadowLayerFill: new(0xFF, 0x0C, 0x0C, 0x0F));
+        ShadowLayerFill: new(0xFF, 0x0C, 0x0C, 0x0F),
+        ToolTipBg: new(0xFF, 0x1A, 0x1A, 0x21),
+        ToolTipBorder: new(0xFF, 0x36, 0x36, 0x42),
+        TextPrimary: new(0xFF, 0xFF, 0xFF, 0xFF),
+        TextSecondary: new(0x99, 0xFF, 0xFF, 0xFF),
+        TextMuted: new(0x85, 0xFF, 0xFF, 0xFF),
+        AccentPrimary: new(0xFF, 0x4F, 0x7C, 0xFF),
+        FocusRing: new(0xFF, 0xFF, 0xFF, 0xFF),
+        PrimaryActionBg: new(0xFF, 0xFF, 0xFF, 0xFF),
+        PrimaryActionFg: new(0xFF, 0x0C, 0x0C, 0x0F),
+        AccentPrimaryFg: new(0xFF, 0xFF, 0xFF, 0xFF),
+        ToggleTrackChecked: new(0xFF, 0x4F, 0x7C, 0xFF),
+        ToggleTrackUnchecked: new(0xFF, 0x2A, 0x2C, 0x36),
+        ToggleThumb: new(0xFF, 0xFF, 0xFF, 0xFF));
 
     private static readonly IslandThemePalette MidnightGlassPalette = new(
         NotchBg: new(0xE0, 0x12, 0x12, 0x1A),
@@ -66,14 +102,95 @@ public static class ThemePaletteBuilder
         SettingsSidebar: new(0xFF, 0x18, 0x18, 0x22),
         SettingsCard: new(0xFF, 0x1E, 0x1E, 0x28),
         Hairline: new(0x1C, 0xFF, 0xFF, 0xFF),
-        ShadowLayerFill: new(0x38, 0x00, 0x00, 0x00));
+        ShadowLayerFill: new(0x38, 0x00, 0x00, 0x00),
+        ToolTipBg: new(0xFF, 0x1E, 0x1E, 0x28),
+        ToolTipBorder: new(0xFF, 0x38, 0x38, 0x48),
+        TextPrimary: new(0xFF, 0xFF, 0xFF, 0xFF),
+        TextSecondary: new(0x99, 0xFF, 0xFF, 0xFF),
+        TextMuted: new(0x85, 0xFF, 0xFF, 0xFF),
+        AccentPrimary: new(0xFF, 0x4F, 0x7C, 0xFF),
+        FocusRing: new(0xFF, 0xFF, 0xFF, 0xFF),
+        PrimaryActionBg: new(0xFF, 0xFF, 0xFF, 0xFF),
+        PrimaryActionFg: new(0xFF, 0x0C, 0x0C, 0x0F),
+        AccentPrimaryFg: new(0xFF, 0xFF, 0xFF, 0xFF),
+        ToggleTrackChecked: new(0xFF, 0x4F, 0x7C, 0xFF),
+        ToggleTrackUnchecked: new(0xFF, 0x2A, 0x2C, 0x36),
+        ToggleThumb: new(0xFF, 0xFF, 0xFF, 0xFF));
 
-    public static IslandThemePalette Build(IslandTheme theme, ArgbColor? tintSource = null) => theme switch
+    private static readonly IslandThemePalette MidnightGlassOpaquePalette = MidnightGlassPalette with
     {
-        IslandTheme.MidnightGlass => MidnightGlassPalette,
+        NotchBg = Opaque(MidnightGlassPalette.NotchBg),
+        ShellRim = new(0xFF, 0x3A, 0x3A, 0x48),
+        SidebarBg = Opaque(MidnightGlassPalette.SidebarBg),
+        CardBg = Opaque(MidnightGlassPalette.CardBg),
+        MediaCardBg = Opaque(MidnightGlassPalette.MediaCardBg),
+        CardHoverBg = Opaque(MidnightGlassPalette.CardHoverBg),
+        CardSelectedBg = Opaque(MidnightGlassPalette.CardSelectedBg),
+        NavTrackBg = Opaque(MidnightGlassPalette.NavTrackBg),
+        NavHoverBg = Opaque(MidnightGlassPalette.NavHoverBg),
+        NavActiveBg = Opaque(MidnightGlassPalette.NavActiveBg),
+        UtilityCircleBg = Opaque(MidnightGlassPalette.UtilityCircleBg),
+        UtilityCircleHoverBg = Opaque(MidnightGlassPalette.UtilityCircleHoverBg),
+        InputBg = Opaque(MidnightGlassPalette.InputBg),
+        Hairline = new(0xFF, 0x2E, 0x2E, 0x3A),
+        ShadowLayerFill = Opaque(MidnightGlassPalette.NotchBg)
+    };
+
+    public static IslandThemePalette Build(
+        IslandTheme theme,
+        ArgbColor? tintSource = null,
+        bool reduceTransparency = false) => theme switch
+    {
+        IslandTheme.MidnightGlass => reduceTransparency ? MidnightGlassOpaquePalette : MidnightGlassPalette,
         IslandTheme.AdaptiveTint => BuildAdaptiveTint(tintSource ?? DefaultAccentTint),
         _ => ObsidianPalette
     };
+
+    public static IslandThemePalette BuildHighContrast(HighContrastSystemColors sys)
+    {
+        var window = Opaque(sys.Window);
+        var windowText = Opaque(sys.WindowText);
+        var control = Opaque(sys.Control);
+        var highlight = Opaque(sys.Highlight);
+        var highlightText = Opaque(sys.HighlightText);
+        var grayText = Opaque(sys.GrayText);
+        var border = Opaque(sys.Border);
+        var rim = border == window ? windowText : border;
+        var focusRing = highlight == window ? windowText : highlight;
+
+        return new IslandThemePalette(
+            NotchBg: window,
+            ShellRim: rim,
+            SidebarBg: window,
+            CardBg: window,
+            MediaCardBg: window,
+            CardHoverBg: control,
+            CardSelectedBg: highlight,
+            NavTrackBg: window,
+            NavHoverBg: control,
+            NavActiveBg: highlight,
+            UtilityCircleBg: control,
+            UtilityCircleHoverBg: highlight,
+            InputBg: window,
+            SettingsBg: window,
+            SettingsSidebar: window,
+            SettingsCard: window,
+            Hairline: rim,
+            ShadowLayerFill: window,
+            ToolTipBg: window,
+            ToolTipBorder: rim,
+            TextPrimary: windowText,
+            TextSecondary: windowText,
+            TextMuted: grayText,
+            AccentPrimary: highlight,
+            FocusRing: focusRing,
+            PrimaryActionBg: highlight,
+            PrimaryActionFg: highlightText,
+            AccentPrimaryFg: highlightText,
+            ToggleTrackChecked: highlight,
+            ToggleTrackUnchecked: control,
+            ToggleThumb: windowText);
+    }
 
     private static IslandThemePalette BuildAdaptiveTint(ArgbColor tint) => ObsidianPalette with
     {
@@ -85,7 +202,9 @@ public static class ThemePaletteBuilder
         SettingsSidebar = Blend(ObsidianPalette.SettingsSidebar, tint, 0.07),
         SettingsCard = Blend(ObsidianPalette.SettingsCard, tint, 0.07),
         ShellRim = Blend(ObsidianPalette.ShellRim, tint, 0.18),
-        ShadowLayerFill = Blend(ObsidianPalette.NotchBg, tint, 0.07)
+        ShadowLayerFill = Blend(ObsidianPalette.NotchBg, tint, 0.07),
+        ToolTipBg = ObsidianPalette.ToolTipBg,
+        ToolTipBorder = ObsidianPalette.ToolTipBorder
     };
 
     public static ArgbColor Blend(ArgbColor baseColor, ArgbColor tint, double ratio)
@@ -96,6 +215,8 @@ public static class ThemePaletteBuilder
         byte b = LerpChannel(baseColor.B, tint.B, t);
         return new ArgbColor(baseColor.A, r, g, b);
     }
+
+    private static ArgbColor Opaque(ArgbColor c) => new(0xFF, c.R, c.G, c.B);
 
     private static byte LerpChannel(byte from, byte to, double t) =>
         (byte)Math.Clamp((int)Math.Round(from + (to - from) * t), 0, 255);

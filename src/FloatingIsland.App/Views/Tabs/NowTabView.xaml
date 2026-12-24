@@ -84,7 +84,7 @@
                                 <Ellipse Width="6" Height="6" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="{StaticResource AccentPrimaryBrush}" />
+                                            <Setter Property="Fill" Value="{DynamicResource AccentPrimaryBrush}" />
                                             <Setter Property="Visibility" Value="Visible" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsCompleted}" Value="True">
@@ -98,10 +98,10 @@
                             <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="11" TextTrimming="CharacterEllipsis">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
-                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -137,12 +137,12 @@
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset15Selected}" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                            <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -156,12 +156,12 @@
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset25Selected}" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                            <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -175,12 +175,12 @@
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset45Selected}" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                            <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -193,7 +193,7 @@
                                 AutomationProperties.Name="Decrease 5 minutes"
                                 Command="{Binding AdjustFocusMinutesCommand}" CommandParameter="-5" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding SelectedFocusPreviewText}" Style="{StaticResource ClockTextStyle}"
-                                   FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                   FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                    Margin="14,0" VerticalAlignment="Center" />
                         <Button Style="{StaticResource SubtleActionPillStyle}" Content="+5" Padding="8,2" FontSize="11"
                                 AutomationProperties.Name="Increase 5 minutes"
@@ -220,7 +220,7 @@
                     <TextBlock Text="{Binding FocusRemainingText}" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource ClockTextStyle}">
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsFocusPaused}" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource AccentAmberBrush}" />
@@ -316,7 +316,7 @@
                                     Background="{DynamicResource CardHoverBgBrush}" ClipToBounds="True" VerticalAlignment="Top">
                                 <Grid>
                                     <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="16" Height="16" Stroke="{StaticResource TextMutedBrush}"
+                                          Width="16" Height="16" Stroke="{DynamicResource TextMutedBrush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     <Image Source="{Binding AlbumArt}" Stretch="UniformToFill" />
                                 </Grid>
@@ -332,7 +332,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{Binding MediaArtist}" Style="{StaticResource CaptionTextStyle}"
-                                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     <Border Grid.Column="1" Background="{DynamicResource CardHoverBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                             BorderThickness="1" CornerRadius="6" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
@@ -347,7 +347,7 @@
                                             </Style>
                                         </Border.Style>
                                         <TextBlock Text="{Binding SourceAppLabel}" FontSize="10" FontWeight="Medium"
-                                                   Foreground="{StaticResource TextSecondaryBrush}" MaxWidth="56"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="56"
                                                    TextTrimming="CharacterEllipsis" />
                                     </Border>
                                 </Grid>
@@ -361,10 +361,10 @@
                                          Value="{Binding MediaProgressPercent, Mode=OneWay}" />
                             <Grid Margin="0,6,0,0">
                                 <TextBlock Text="{Binding ElapsedTimeText}" Style="{StaticResource CaptionTextStyle}"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
                                            FontSize="11" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Left" />
                                 <TextBlock Text="{Binding DurationTimeText}" Style="{StaticResource CaptionTextStyle}"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
                                            FontSize="11" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" />
                             </Grid>
                         </StackPanel>
@@ -375,7 +375,7 @@
                                     AutomationProperties.Name="Previous track"
                                     Command="{Binding PreviousTrackCommand}" ToolTip="Previous">
                                 <Path Data="{StaticResource IconRewind}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
+                                      Width="15" Height="15" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.75" />
                             </Button>
 
                             <Button Width="38" Height="38" Margin="12,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
@@ -392,7 +392,7 @@
                                 </Button.Style>
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="#FFFFFFFF" CornerRadius="19">
+                                        <Border x:Name="Bd" Background="{DynamicResource PrimaryActionBgBrush}" CornerRadius="19">
                                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -407,7 +407,7 @@
                                 </Button.Template>
                                 <Grid>
                                     <Path Data="{StaticResource IconPlay}" Width="15" Height="15" Stretch="Uniform"
-                                          Fill="#0C0C0F" Stroke="#0C0C0F" StrokeThickness="1.75"
+                                          Fill="{DynamicResource PrimaryActionFgBrush}" Stroke="{DynamicResource PrimaryActionFgBrush}" StrokeThickness="1.75"
                                           StrokeLineJoin="Round" Margin="2,0,0,0"
                                           HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path.Style>
@@ -422,7 +422,7 @@
                                         </Path.Style>
                                     </Path>
                                     <Path Data="{StaticResource IconPause}" Width="15" Height="15" Stretch="Uniform"
-                                          Fill="#0C0C0F" StrokeThickness="0"
+                                          Fill="{DynamicResource PrimaryActionFgBrush}" StrokeThickness="0"
                                           HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path.Style>
                                             <Style TargetType="Path">
@@ -442,7 +442,7 @@
                                     AutomationProperties.Name="Next track"
                                     Command="{Binding NextTrackCommand}" ToolTip="Next">
                                 <Path Data="{StaticResource IconFastForward}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
+                                      Width="15" Height="15" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.75" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -471,13 +471,13 @@
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
                                                 <TextBlock x:Name="Txt" Text="Lyrics" FontSize="11" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
                                                            VerticalAlignment="Center" HorizontalAlignment="Center" />
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsLyricsPaneSelected}" Value="True">
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                    <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                    <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                 </DataTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -504,7 +504,7 @@
                                                         </Ellipse.Style>
                                                     </Ellipse>
                                                     <TextBlock x:Name="Txt" Text="Agent" FontSize="11" FontWeight="SemiBold"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center" />
                                                     <TextBlock Text="· Review" FontSize="10" FontWeight="SemiBold"
                                                                Foreground="{StaticResource AccentAmberBrush}" Margin="4,0,0,0"
@@ -525,7 +525,7 @@
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsAgentPaneSelected}" Value="True">
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                    <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                    <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                 </DataTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -552,14 +552,14 @@
                                                         </Ellipse.Style>
                                                     </Ellipse>
                                                     <TextBlock x:Name="Txt" Text="Focus" FontSize="11" FontWeight="SemiBold"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsFocusPaneSelected}" Value="True">
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                    <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                    <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                 </DataTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -709,7 +709,7 @@
                                     </controls:SpectrumBars.Style>
                                 </controls:SpectrumBars>
                                 <Path Data="{StaticResource IconMusic}" Width="22" Height="22"
-                                      Stroke="{StaticResource TextMutedBrush}" HorizontalAlignment="Center">
+                                      Stroke="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center">
                                     <Path.Style>
                                         <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                             <Setter Property="Visibility" Value="Collapsed" />
@@ -786,7 +786,7 @@
                                                     ContentTemplate="{StaticResource AgentLogoBadgeTemplate}" Focusable="False" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource BaseTextStyle}"
-                                                   FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                             <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold">
@@ -828,9 +828,9 @@
                                             CommandParameter="{Binding}">
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
-                                                <Setter Property="Background" Value="{StaticResource AccentPrimaryBrush}" />
+                                                <Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}" />
                                                 <Setter Property="BorderBrush" Value="Transparent" />
-                                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryFgBrush}" />
                                                 <Setter Property="MinHeight" Value="26" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsWaitingApproval}" Value="True">
@@ -950,13 +950,13 @@
                                                             </Ellipse.Style>
                                                         </Ellipse>
                                                         <TextBlock x:Name="Txt" Text="Agents" FontSize="11" FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="False">
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                        <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                        <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                     </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -981,13 +981,13 @@
                                                             </Ellipse.Style>
                                                         </Ellipse>
                                                         <TextBlock x:Name="Txt" Text="Focus" FontSize="11" FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="True">
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                        <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                        <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                     </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -1061,7 +1061,7 @@
                                                                     ContentTemplate="{StaticResource AgentLogoBadgeTemplate}" Focusable="False" />
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding WorkspaceName}" Style="{StaticResource BaseTextStyle}"
-                                                                   FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                                                                   FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"
                                                                    TextTrimming="CharacterEllipsis" />
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold">
@@ -1094,9 +1094,9 @@
                                                             CommandParameter="{Binding}">
                                                         <Button.Style>
                                                             <Style TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
-                                                                <Setter Property="Background" Value="{StaticResource AccentPrimaryBrush}" />
+                                                                <Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}" />
                                                                 <Setter Property="BorderBrush" Value="Transparent" />
-                                                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryFgBrush}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsWaitingApproval}" Value="True">
                                                                         <Setter Property="Background" Value="{StaticResource AccentAmberBrush}" />
@@ -1190,7 +1190,7 @@
                                   Margin="0,0,4,0" VerticalAlignment="Center">
                                 <Path.Style>
                                     <Style TargetType="Path">
-                                        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
                                                 <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
@@ -1205,7 +1205,7 @@
                                        Typography.NumeralAlignment="Tabular" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
                                                 <Setter Property="Foreground" Value="{StaticResource AccentAmberBrush}" />

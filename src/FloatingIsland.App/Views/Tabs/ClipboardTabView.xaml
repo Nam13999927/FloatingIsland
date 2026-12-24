@@ -20,7 +20,7 @@
 
                 <Grid Grid.Row="0" Margin="4,0,0,8">
                     <TextBlock Text="Folders" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
-                               Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button HorizontalAlignment="Right" Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24"
                             AutomationProperties.Name="New folder"
                             Command="{Binding ToggleAddFolderCommand}" ToolTip="New folder">
@@ -45,11 +45,11 @@
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock x:Name="Lbl" Grid.Column="0" Text="{Binding Label}"
                                                                    Style="{StaticResource CaptionTextStyle}"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                         <TextBlock x:Name="Cnt" Grid.Column="1" Text="{Binding Count}"
                                                                    Style="{StaticResource CaptionTextStyle}"
-                                                                   Foreground="{StaticResource TextMutedBrush}" FontSize="11"
+                                                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                                    Typography.NumeralAlignment="Tabular" Margin="6,0,0,0"
                                                                    VerticalAlignment="Center" />
                                                     </Grid>
@@ -60,9 +60,9 @@
                                                     </Trigger>
                                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                         <Setter TargetName="Pill" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
-                                                        <Setter TargetName="Cnt" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                        <Setter TargetName="Cnt" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                                     </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -102,8 +102,8 @@
                                 <Button Style="{StaticResource SubtleActionPillStyle}" Padding="8,2" FontSize="11"
                                         Content="Cancel" Command="{Binding ToggleAddFolderCommand}" />
                                 <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="24" Padding="8,2" FontSize="11" Margin="4,0,0,0"
-                                        Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
-                                        Foreground="#FFFFFFFF" Content="Add" Command="{Binding ConfirmAddFolderCommand}" />
+                                        Background="{DynamicResource AccentPrimaryBrush}" BorderBrush="Transparent"
+                                        Foreground="{DynamicResource AccentPrimaryFgBrush}" Content="Add" Command="{Binding ConfirmAddFolderCommand}" />
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
@@ -111,9 +111,9 @@
 
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="4,8,0,0">
                     <Path Data="{StaticResource IconLock}" Style="{StaticResource LucideIconPathStyle}"
-                          Width="11" Height="11" Stroke="{StaticResource TextMutedBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                          Width="11" Height="11" Stroke="{DynamicResource TextMutedBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
                     <TextBlock Text="Local only" Style="{StaticResource CaptionTextStyle}"
-                               Foreground="{StaticResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" />
+                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -152,7 +152,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Path Grid.Column="0" Data="{StaticResource IconSearch}" Style="{StaticResource LucideIconPathStyle}"
-                              Width="14" Height="14" Stroke="{StaticResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                              Width="14" Height="14" Stroke="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBox Grid.Column="1" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.Name="Search clipboard"
                                  Style="{StaticResource WatermarkTextBoxStyle}" FontSize="12"
@@ -179,7 +179,7 @@
                             <Path Data="{StaticResource IconEye}" Width="14" Height="14">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
-                                        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
                                         <Setter Property="Visibility" Value="Visible" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsPrivacyMasked}" Value="True">
@@ -192,7 +192,7 @@
                             <Path Data="{StaticResource IconEyeOff}" Width="14" Height="14">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
-                                        <Setter Property="Stroke" Value="{StaticResource AccentPrimaryBrush}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource AccentPrimaryBrush}" />
                                         <Setter Property="Visibility" Value="Collapsed" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsPrivacyMasked}" Value="True">
@@ -252,7 +252,7 @@
                             AutomationProperties.HelpText="Removes all clipboard items that are not pinned"
                             Command="{Binding ClearUnpinnedCommand}" ToolTip="Clear unpinned">
                         <Path Data="{StaticResource IconTrash}" Style="{StaticResource LucideIconPathStyle}"
-                              Width="14" Height="14" Stroke="{StaticResource TextSecondaryBrush}" />
+                              Width="14" Height="14" Stroke="{DynamicResource TextSecondaryBrush}" />
                     </Button>
                 </StackPanel>
             </Grid>
@@ -317,7 +317,7 @@
                                                 </Style>
                                             </Border.Style>
                                             <Path Data="{StaticResource IconFileText}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
+                                                  Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
 
@@ -333,7 +333,7 @@
                                                 </Style>
                                             </Border.Style>
                                             <Path Data="{StaticResource IconFolder}" Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}"
+                                                  Width="16" Height="16" Stroke="{DynamicResource AccentPrimaryBrush}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
 
@@ -373,7 +373,7 @@
                                                         </Style>
                                                     </Border.Style>
                                                     <Path Data="{StaticResource IconLock}" Style="{StaticResource LucideIconPathStyle}"
-                                                          Width="14" Height="14" Stroke="{StaticResource TextMutedBrush}"
+                                                          Width="14" Height="14" Stroke="{DynamicResource TextMutedBrush}"
                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                             </Grid>
@@ -387,12 +387,12 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                                                     <Setter Property="Text" Value="{Binding PreviewText}" />
                                                     <Setter Property="FontSize" Value="12" />
-                                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                     <Setter Property="FontWeight" Value="Medium" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding DataContext.IsPrivacyMasked, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
                                                             <Setter Property="Text" Value="{Binding MaskedPreviewText}" />
-                                                            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -437,7 +437,7 @@
                                                     Command="{Binding DataContext.CopyItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}">
                                                 <Path Data="{StaticResource IconCopy}" Style="{StaticResource LucideIconPathStyle}"
-                                                      Width="12" Height="12" Stroke="{StaticResource TextSecondaryBrush}" />
+                                                      Width="12" Height="12" Stroke="{DynamicResource TextSecondaryBrush}" />
                                             </Button>
 
                                             <Button Width="24" Height="24" Style="{StaticResource NavIconButtonStyle}" Margin="2,0,0,0" ToolTip="Pin"
@@ -447,7 +447,7 @@
                                                 <Path Data="{StaticResource IconPin}" Width="12" Height="12">
                                                     <Path.Style>
                                                         <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
-                                                            <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                                                            <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsPinned}" Value="True">
                                                                     <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
@@ -490,7 +490,7 @@
                     </Style>
                 </StackPanel.Style>
                 <Path Data="{StaticResource IconClipboard}" Style="{StaticResource LucideIconPathStyle}"
-                      Width="22" Height="22" Stroke="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                      Width="22" Height="22" Stroke="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
                 <TextBlock Text="Clipboard is empty" Style="{StaticResource BaseTextStyle}" FontSize="12"
                            FontWeight="SemiBold" Margin="0,8,0,2" HorizontalAlignment="Center" />
                 <TextBlock Text="Copy text, images, or files to keep them here." Style="{StaticResource CaptionTextStyle}"

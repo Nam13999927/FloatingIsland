@@ -11,7 +11,7 @@
         MinHeight="540"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SettingsBgBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         ResizeMode="CanResize">
 
     <WindowChrome.WindowChrome>
@@ -43,10 +43,10 @@
                         <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                             <Setter Property="FontSize" Value="12" />
                             <Setter Property="FontWeight" Value="Medium" />
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -71,12 +71,12 @@
                                           Style="{StaticResource LucideIconPathStyle}"
                                           Width="16"
                                           Height="16"
-                                          Stroke="{StaticResource TextSecondaryBrush}" />
+                                          Stroke="{DynamicResource TextSecondaryBrush}" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
-                                        <Setter TargetName="Glyph" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
@@ -109,13 +109,13 @@
                                   Style="{StaticResource LucideIconPathStyle}"
                                   Width="16"
                                   Height="16"
-                                  Stroke="{StaticResource TextSecondaryBrush}" />
+                                  Stroke="{DynamicResource TextSecondaryBrush}" />
                             <Path x:Name="RestoreGlyph"
                                   Data="{StaticResource IconWindowRestore}"
                                   Style="{StaticResource LucideIconPathStyle}"
                                   Width="16"
                                   Height="16"
-                                  Stroke="{StaticResource TextSecondaryBrush}"
+                                  Stroke="{DynamicResource TextSecondaryBrush}"
                                   Visibility="Collapsed" />
                         </Grid>
                     </Button>
@@ -137,12 +137,12 @@
                                           Style="{StaticResource LucideIconPathStyle}"
                                           Width="16"
                                           Height="16"
-                                          Stroke="{StaticResource TextSecondaryBrush}" />
+                                          Stroke="{DynamicResource TextSecondaryBrush}" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentRedBrush}" />
-                                        <Setter TargetName="Glyph" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
                                         <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
@@ -184,7 +184,7 @@
 
                 <!-- Navigation -->
                 <StackPanel Grid.Row="1">
-                    <TextBlock Text="CÀI ĐẶT" Style="{StaticResource CaptionTextStyle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="12,0,0,8" />
+                    <TextBlock Text="CÀI ĐẶT" Style="{StaticResource CaptionTextStyle}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="12,0,0,8" />
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.DynamicIsland}"
                             AutomationProperties.Name="Dynamic Island"
@@ -194,7 +194,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconSliders}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Dynamic Island" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -205,8 +205,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.DynamicIsland}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -222,7 +222,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="LocalSend (LAN)" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -233,8 +233,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.LocalSend}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -250,7 +250,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconClipboard}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Clipboard" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -261,8 +261,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Clipboard}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -278,7 +278,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="AI Agents" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -289,8 +289,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.AiAgents}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -306,7 +306,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconBell}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Telegram" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -317,8 +317,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Telegram}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -334,7 +334,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Quay &amp; Chụp" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -345,8 +345,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Capture}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -362,7 +362,7 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconVolume}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Tiện ích hệ thống" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -373,8 +373,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.SystemFlyouts}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -390,11 +390,11 @@
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <Path x:Name="Ico" Data="{StaticResource IconInfo}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                              Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                                         <TextBlock x:Name="Lbl" Text="Giới thiệu" Style="{StaticResource SubtitleTextStyle}"
                                                    FontWeight="Medium" VerticalAlignment="Center" />
                                         <!-- Update badge: strictly AccentPrimary #4F7CFF -->
-                                        <Ellipse Width="6" Height="6" Fill="{StaticResource AccentPrimaryBrush}"
+                                        <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentPrimaryBrush}"
                                                  Margin="8,0,0,0" VerticalAlignment="Center">
                                             <Ellipse.Style>
                                                 <Style TargetType="Ellipse">
@@ -415,8 +415,8 @@
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.About}">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -433,12 +433,12 @@
                             Background="{DynamicResource CardBgBrush}" Padding="12,8" MinHeight="32" HorizontalContentAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{StaticResource IconLogOut}" Style="{StaticResource LucideIconPathStyle}"
-                                  Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
+                                  Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
                             <TextBlock Text="Thoát FloatingIsland" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <TextBlock Text="Đóng cửa sổ vẫn chạy dưới khay hệ thống." Style="{StaticResource CaptionTextStyle}"
-                               FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="4,8,4,0" TextAlignment="Center" />
+                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="4,8,4,0" TextAlignment="Center" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -819,7 +819,7 @@
                                     <TextBlock Text="Độ lệch theo thiết bị đầu ra" Style="{StaticResource TitleTextStyle}" FontSize="12" />
                                     <TextBlock Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0">
                                         <Run Text="Thiết bị: " />
-                                        <Run Text="{Binding CurrentOutputDeviceName, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <Run Text="{Binding CurrentOutputDeviceName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         <Run Text=" · Tăng (+) lời sớm hơn, giảm (−) lời muộn hơn." />
                                     </TextBlock>
                                 </StackPanel>
@@ -836,7 +836,7 @@
                                                 MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                 Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                 Background="Transparent" BorderThickness="0"
-                                                Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
+                                                Foreground="{DynamicResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                         <Button Content="+" Command="{Binding IncreaseDeviceLyricsOffsetCommand}"
                                                 AutomationProperties.Name="Tăng độ lệch thiết bị đầu ra"
                                                 Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
@@ -882,7 +882,7 @@
                                                     MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                     Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                     Background="Transparent" BorderThickness="0"
-                                                    Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
+                                                    Foreground="{DynamicResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                             <Button Content="+" Command="{Binding IncreaseAppLyricsOffsetCommand}"
                                                     AutomationProperties.Name="Tăng độ lệch ứng dụng đang phát"
                                                     Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
@@ -930,7 +930,7 @@
                                                         MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                         Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                         Background="Transparent" BorderThickness="0"
-                                                        Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
+                                                        Foreground="{DynamicResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                                 <Button Content="+" Command="{Binding IncreaseTrackLyricsOffsetCommand}"
                                                         AutomationProperties.Name="Tăng độ lệch bài đang phát"
                                                         Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
@@ -995,7 +995,7 @@
                     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <TextBlock Text="{Binding ServerStatusText}" Style="{StaticResource SubtitleTextStyle}"
-                                   Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     </Border>
 
                     <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
@@ -1116,7 +1116,7 @@
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
                                                 <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
-                                                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                           Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}" Content="Gỡ"
                                                     Margin="8,0,0,0"
@@ -1146,7 +1146,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ComboBox Grid.Column="0" ItemsSource="{Binding CandidateDevices}"
+                                <ComboBox Grid.Column="0" Style="{StaticResource DarkComboBoxStyle}"
+                                          ItemsSource="{Binding CandidateDevices}"
                                           AutomationProperties.Name="Chọn thiết bị đã thấy"
                                           SelectedItem="{Binding SelectedCandidateForMyDevice, Mode=TwoWay}"
                                           DisplayMemberPath="DisplayLabel" Margin="0,0,8,0"
@@ -1156,7 +1157,7 @@
                             </Grid>
                             <TextBlock Text="{Binding SelectedCandidateFingerprintFull, StringFormat=Fingerprint: {0}}"
                                        FontSize="10" TextWrapping="Wrap"
-                                       Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0">
+                                       Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -1189,7 +1190,7 @@
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
                                                 <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
-                                                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                           Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}" Content="Gỡ"
                                                     Margin="8,0,0,0"
@@ -1215,8 +1216,8 @@
                     </Border>
 
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{StaticResource AccentPrimaryBrush}"
-                                BorderBrush="Transparent" Foreground="#FFFFFFFF" Padding="16,8"
+                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                                BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
                                 Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
                         <Button Style="{StaticResource PillActionButtonStyle}" Content="Quét lại thiết bị LAN"
                                 Command="{Binding RefreshPeersCommand}" Margin="0,0,8,0" />
@@ -1283,8 +1284,8 @@
                     </Border>
 
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{StaticResource AccentPrimaryBrush}"
-                                BorderBrush="Transparent" Foreground="#FFFFFFFF" Padding="16,8"
+                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                                BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
                                 Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
                         <Button Style="{StaticResource PillActionButtonStyle}" Content="Xóa toàn bộ lịch sử"
                                 AutomationProperties.Name="Xóa toàn bộ lịch sử"
@@ -1314,7 +1315,7 @@
                     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <TextBlock Text="{Binding HookStatusText}" Style="{StaticResource SubtitleTextStyle}"
-                                   Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     </Border>
 
                     <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
@@ -1382,7 +1383,7 @@
                     </Border>
 
                     <Button HorizontalAlignment="Left" Style="{StaticResource PillActionButtonStyle}"
-                            Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent" Foreground="#FFFFFFFF"
+                            Background="{DynamicResource AccentPrimaryBrush}" BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}"
                             Padding="16,8" Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" />
                 </StackPanel>
 
@@ -1484,8 +1485,8 @@
                     </Border>
 
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{StaticResource AccentPrimaryBrush}"
-                                BorderBrush="Transparent" Foreground="#FFFFFFFF" Padding="16,8"
+                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                                BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
                                 Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
                         <Button Style="{StaticResource PillActionButtonStyle}" Content="Gửi tin nhắn test"
                                 Command="{Binding SendTelegramTestCommand}" />
@@ -1606,8 +1607,8 @@
                     </Border>
 
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{StaticResource AccentPrimaryBrush}"
-                                BorderBrush="Transparent" Foreground="#FFFFFFFF" Padding="16,8"
+                        <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                                BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
                                 Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" />
                         <TextBlock Text="Nhấn tổ hợp phím trực tiếp vào ô phím tắt rồi bấm Lưu &amp; Áp dụng."
                                    Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="12,0,0,0" />
@@ -1771,7 +1772,7 @@
                                         <TextBlock Text="FloatingIsland" Style="{StaticResource TitleTextStyle}" FontSize="12" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding CurrentVersionDisplay}" Style="{StaticResource CaptionTextStyle}"
                                                    Margin="8,0,0,0" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
-                                        <TextBlock Text="→ Có bản mới" Foreground="{StaticResource AccentPrimaryBrush}"
+                                        <TextBlock Text="→ Có bản mới" Foreground="{DynamicResource AccentPrimaryBrush}"
                                                    FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
@@ -1784,7 +1785,7 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <TextBlock Text="{Binding AvailableVersionDisplay}" Foreground="{StaticResource AccentPrimaryBrush}"
+                                        <TextBlock Text="{Binding AvailableVersionDisplay}" Foreground="{DynamicResource AccentPrimaryBrush}"
                                                    FontSize="12" FontWeight="SemiBold" Margin="4,0,0,0"
                                                    Typography.NumeralAlignment="Tabular" VerticalAlignment="Center">
                                             <TextBlock.Style>
@@ -1852,12 +1853,12 @@
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                                                                 <Setter Property="FontSize" Value="11" />
-                                                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsHeading}" Value="True">
                                                                         <Setter Property="FontSize" Value="12" />
                                                                         <Setter Property="FontWeight" Value="SemiBold" />
-                                                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -1905,7 +1906,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress, Mode=OneWay}"
                                                  Height="8" VerticalAlignment="Center" Margin="0,0,12,0"
-                                                 Foreground="{StaticResource AccentPrimaryBrush}" Background="{DynamicResource CardBgBrush}"
+                                                 Foreground="{DynamicResource AccentPrimaryBrush}" Background="{DynamicResource CardBgBrush}"
                                                  BorderThickness="0" />
                                     <TextBlock Grid.Column="1" Text="{Binding UpdateDownloadPercentText}"
                                                Style="{StaticResource TitleTextStyle}" FontSize="11"
@@ -1917,8 +1918,8 @@
                                 <!-- Action buttons -->
                                 <StackPanel Orientation="Horizontal">
                                     <Button Style="{StaticResource PillActionButtonStyle}"
-                                            Background="{StaticResource AccentPrimaryBrush}"
-                                            BorderBrush="Transparent" Foreground="#FFFFFFFF"
+                                            Background="{DynamicResource AccentPrimaryBrush}"
+                                            BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}"
                                             Padding="16,8" Margin="0,0,8,0"
                                             IsEnabled="{Binding CanStartUpdate}"
                                             Content="Cập nhật ngay" Command="{Binding StartUpdateCommand}" />

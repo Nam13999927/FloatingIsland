@@ -54,7 +54,7 @@
     <!-- Typography (strict 3-size scale: 15 title / 12 primary / 11 secondary) -->
     <Style x:Key="BaseTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
         <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
@@ -69,13 +69,13 @@
     <Style x:Key="SubtitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Regular" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="CaptionTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="Regular" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="ClockTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
@@ -103,7 +103,7 @@
 
     <!-- Lucide Icon (unified 16x16, stroke 1.75, round caps/joins) -->
     <Style x:Key="LucideIconPathStyle" TargetType="Path">
-        <Setter Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="StrokeThickness" Value="1.75" />
         <Setter Property="StrokeStartLineCap" Value="Round" />
         <Setter Property="StrokeEndLineCap" Value="Round" />
@@ -121,7 +121,7 @@
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -192,24 +192,24 @@
     </Style>
 
     <Style x:Key="PrimaryLightActionPillStyle" TargetType="Button" BasedOn="{StaticResource SpaciousActionPillBaseStyle}">
-        <Setter Property="Background" Value="#FFFFFFFF" />
+        <Setter Property="Background" Value="{DynamicResource PrimaryActionBgBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="#0C0C0F" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryActionFgBrush}" />
     </Style>
 
     <Style x:Key="SecondaryDarkActionPillStyle" TargetType="Button" BasedOn="{StaticResource SpaciousActionPillBaseStyle}">
         <Setter Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <Style x:Key="SubtleActionPillStyle" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -231,7 +231,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
@@ -306,8 +306,8 @@
     <Style x:Key="DarkTextBoxStyle" TargetType="TextBox">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="CaretBrush" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -328,7 +328,7 @@
                                        Margin="{TemplateBinding Padding}"
                                        FontFamily="{TemplateBinding FontFamily}"
                                        FontSize="{TemplateBinding FontSize}"
-                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                        IsHitTestVisible="False"
                                        Visibility="Collapsed" />
@@ -359,8 +359,8 @@
     <Style x:Key="WatermarkTextBoxStyle" TargetType="TextBox">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="CaretBrush" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
@@ -375,7 +375,7 @@
                                    FontFamily="{TemplateBinding FontFamily}"
                                    FontSize="{TemplateBinding FontSize}"
                                    FontWeight="{TemplateBinding FontWeight}"
-                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                    IsHitTestVisible="False"
                                    Visibility="Collapsed" />
@@ -398,8 +398,8 @@
     <Style x:Key="DarkPasswordBoxStyle" TargetType="PasswordBox">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="CaretBrush" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -434,7 +434,7 @@
     <Style x:Key="DarkComboBoxItemStyle" TargetType="ComboBoxItem">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
@@ -459,7 +459,7 @@
     <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -490,7 +490,7 @@
                                             </Grid.ColumnDefinitions>
                                             <Path Grid.Column="1" Data="{StaticResource IconChevronDown}"
                                                   Style="{StaticResource LucideIconPathStyle}"
-                                                  Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}"
+                                                  Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}"
                                                   Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
@@ -499,7 +499,7 @@
                                             <Setter TargetName="Bd" Property="BorderBrush" Value="#28FFFFFF" />
                                         </Trigger>
                                         <Trigger Property="IsChecked" Value="True">
-                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentPrimaryBrush}" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -553,7 +553,7 @@
                                 <RepeatButton Command="Slider.DecreaseLarge">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="4" CornerRadius="2" Background="{StaticResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                                            <Border Height="4" CornerRadius="2" Background="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
                                         </ControlTemplate>
                                     </RepeatButton.Template>
                                 </RepeatButton>
@@ -571,7 +571,7 @@
                                 <Thumb Width="16" Height="16">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Ellipse Fill="#FFFFFFFF" Stroke="{StaticResource AccentPrimaryBrush}" StrokeThickness="1.75" />
+                                            <Ellipse Fill="#FFFFFFFF" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="1.75" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -585,10 +585,10 @@
 
     <!-- Dark ContextMenu (macOS-style compact surface, concentric radii) -->
     <Style TargetType="ContextMenu">
-        <Setter Property="Background" Value="#F517171D" />
-        <Setter Property="BorderBrush" Value="#24FFFFFF" />
+        <Setter Property="Background" Value="{DynamicResource ToolTipBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolTipBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Padding" Value="5" />
         <Setter Property="MinWidth" Value="192" />
         <Setter Property="HasDropShadow" Value="False" />
@@ -635,7 +635,7 @@
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Padding" Value="9,6" />
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="Cursor" Value="Hand" />
@@ -689,12 +689,12 @@
                                              Width="6"
                                              Height="6"
                                              Margin="12,0,0,0"
-                                             Fill="{StaticResource AccentPrimaryBrush}"
+                                             Fill="{DynamicResource AccentPrimaryBrush}"
                                              Visibility="Collapsed"
                                              VerticalAlignment="Center" />
                                     <Path x:Name="CheckMark"
                                           Data="{StaticResource IconCheck}"
-                                          Stroke="{StaticResource AccentPrimaryBrush}"
+                                          Stroke="{DynamicResource AccentPrimaryBrush}"
                                           StrokeThickness="2"
                                           StrokeStartLineCap="Round"
                                           StrokeEndLineCap="Round"
@@ -708,7 +708,7 @@
                                           VerticalAlignment="Center" />
                                     <Path x:Name="SubmenuArrow"
                                           Data="{StaticResource IconChevronRight}"
-                                          Stroke="{StaticResource TextMutedBrush}"
+                                          Stroke="{DynamicResource TextMutedBrush}"
                                           StrokeThickness="1.75"
                                           StrokeStartLineCap="Round"
                                           StrokeEndLineCap="Round"
@@ -733,8 +733,8 @@
                                VerticalOffset="-5"
                                PopupAnimation="Fade">
                             <Grid Margin="10,6,10,14" Background="Transparent">
-                                <Border Background="#F517171D"
-                                        BorderBrush="#24FFFFFF"
+                                <Border Background="{DynamicResource ToolTipBgBrush}"
+                                        BorderBrush="{DynamicResource ToolTipBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="11"
                                         Padding="5"
@@ -758,15 +758,15 @@
                         </DataTrigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="ItemIcon" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                            <Setter TargetName="ItemIcon" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="Role" Value="SubmenuHeader">
                             <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF" />
-                            <Setter TargetName="ItemIcon" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
-                            <Setter TargetName="SubmenuArrow" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
+                            <Setter TargetName="ItemIcon" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                            <Setter TargetName="SubmenuArrow" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <DataTrigger Binding="{Binding Path=(controls:MenuItemAssist.IsDestructive), RelativeSource={RelativeSource TemplatedParent}}" Value="True">
                             <Setter TargetName="ItemIcon" Property="Stroke" Value="{StaticResource DangerFgBrush}" />
@@ -832,13 +832,13 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Dark ToolTip -->
+    <!-- Dark ToolTip (always opaque background for readability on light/white desktops) -->
     <Style TargetType="ToolTip">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
-        <Setter Property="BorderBrush" Value="#24FFFFFF" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ToolTipBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolTipBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="Template">
@@ -928,7 +928,7 @@
                                       Style="{StaticResource LucideIconPathStyle}"
                                       Width="16"
                                       Height="16"
-                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
                                       VerticalAlignment="Center" />
                                 <Border x:Name="PART_LabelHost"
                                         ClipToBounds="True"
@@ -940,7 +940,7 @@
                                                Style="{StaticResource BaseTextStyle}"
                                                FontSize="12"
                                                FontWeight="Medium"
-                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                VerticalAlignment="Center"
                                                TextWrapping="NoWrap">
                                         <TextBlock.RenderTransform>
