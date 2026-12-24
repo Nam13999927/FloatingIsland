@@ -1200,10 +1200,13 @@
                                 </Path>
                             </Grid>
                         </Border>
-                        <TextBlock Grid.Column="1" Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
+                        <TextBlock x:Name="ToastTitleText" Grid.Column="1" Text="{Binding ToastTitle}" Style="{StaticResource BaseTextStyle}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.Name="{Binding ToastLiveAnnouncement}"
                                    Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"
                                    FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding ToastSubtitle}"
+                        <TextBlock x:Name="ToastSubtitleText" Grid.Column="2" Text="{Binding ToastSubtitle}"
+                                   AutomationProperties.LiveSetting="Polite"
                                    Margin="8,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">

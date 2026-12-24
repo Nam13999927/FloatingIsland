@@ -70,9 +70,19 @@ public sealed partial class NotchViewModel : ObservableObject
     [ObservableProperty] private bool _hasActionableToast;
     [ObservableProperty] private bool _hasDismissibleToast;
     [ObservableProperty] private bool _isHoveringActionableToast;
+    [ObservableProperty] private bool _isHoveringToast;
     [ObservableProperty] private bool _hasUpdateBadge;
-    [ObservableProperty] private string _toastTitle = string.Empty;
-    [ObservableProperty] private string _toastSubtitle = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToastLiveAnnouncement))]
+    private string _toastTitle = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToastLiveAnnouncement))]
+    private string _toastSubtitle = string.Empty;
+
+    public string ToastLiveAnnouncement =>
+        string.IsNullOrWhiteSpace(ToastSubtitle) ? ToastTitle : $"{ToastTitle}. {ToastSubtitle}";
     [ObservableProperty] private string _toastIconKind = "Copy";
     [ObservableProperty] private bool _showClockDateOnPill;
 
@@ -464,6 +474,7 @@ public sealed partial class NotchViewModel : ObservableObject
         HasActionableToast = clickAction is not null;
         HasDismissibleToast = isDismissible;
         IsHoveringActionableToast = false;
+        IsHoveringToast = false;
         _toastTimer.Start(duration, now);
         HasActiveToast = true;
     }
@@ -478,6 +489,7 @@ public sealed partial class NotchViewModel : ObservableObject
         HasActionableToast = false;
         HasDismissibleToast = false;
         IsHoveringActionableToast = false;
+        IsHoveringToast = false;
         HasActiveToast = false;
         IsInterruptiveToast = false;
         _toastTimer.Clear();
@@ -496,6 +508,7 @@ public sealed partial class NotchViewModel : ObservableObject
         HasActionableToast = false;
         HasDismissibleToast = false;
         IsHoveringActionableToast = false;
+        IsHoveringToast = false;
         HasActiveToast = false;
         IsInterruptiveToast = false;
         _toastTimer.Clear();
@@ -528,6 +541,7 @@ public sealed partial class NotchViewModel : ObservableObject
                     HasActionableToast = false;
                     HasDismissibleToast = false;
                     IsHoveringActionableToast = false;
+                    IsHoveringToast = false;
                     _toastClickAction = null;
                     _toastTimer.Clear();
                     _toastCoalescer.ClearAll();
@@ -544,7 +558,7 @@ public sealed partial class NotchViewModel : ObservableObject
                 if (HasActiveToast)
                 {
                     bool pauseForFlyout = HasSystemFlyout && (HasActionableToast || HasDismissibleToast);
-                    bool paused = pauseForFlyout || ((HasActionableToast || HasDismissibleToast) && IsHoveringActionableToast);
+                    bool paused = pauseForFlyout || IsHoveringToast;
                     if (_toastTimer.Tick(now, isPaused: paused))
                     {
                         HasActiveToast = false;
@@ -552,6 +566,7 @@ public sealed partial class NotchViewModel : ObservableObject
                         HasActionableToast = false;
                         HasDismissibleToast = false;
                         IsHoveringActionableToast = false;
+                        IsHoveringToast = false;
                         _toastClickAction = null;
                         _toastCoalescer.ClearActive();
                         ToastStateChanged?.Invoke();

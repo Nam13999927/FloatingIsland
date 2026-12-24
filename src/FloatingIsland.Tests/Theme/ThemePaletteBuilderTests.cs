@@ -44,6 +44,113 @@ public sealed class ThemePaletteBuilderTests
     }
 
     [Fact]
+    public void MidnightGlass_WithReduceTransparency_ReturnsFullyOpaqueSurfacesPreservingRgb()
+    {
+        var translucent = ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: false);
+        var opaque = ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: true);
+
+        Assert.Equal(0xFF, opaque.NotchBg.A);
+        Assert.Equal(0xFF, opaque.SidebarBg.A);
+        Assert.Equal(0xFF, opaque.CardBg.A);
+        Assert.Equal(0xFF, opaque.MediaCardBg.A);
+        Assert.Equal(0xFF, opaque.CardHoverBg.A);
+        Assert.Equal(0xFF, opaque.CardSelectedBg.A);
+        Assert.Equal(0xFF, opaque.NavTrackBg.A);
+        Assert.Equal(0xFF, opaque.NavHoverBg.A);
+        Assert.Equal(0xFF, opaque.NavActiveBg.A);
+        Assert.Equal(0xFF, opaque.UtilityCircleBg.A);
+        Assert.Equal(0xFF, opaque.UtilityCircleHoverBg.A);
+        Assert.Equal(0xFF, opaque.InputBg.A);
+        Assert.Equal(0xFF, opaque.ShadowLayerFill.A);
+        Assert.Equal(0xFF, opaque.ToolTipBg.A);
+
+        Assert.Equal((translucent.NotchBg.R, translucent.NotchBg.G, translucent.NotchBg.B),
+            (opaque.NotchBg.R, opaque.NotchBg.G, opaque.NotchBg.B));
+        Assert.Equal((translucent.CardBg.R, translucent.CardBg.G, translucent.CardBg.B),
+            (opaque.CardBg.R, opaque.CardBg.G, opaque.CardBg.B));
+        Assert.Equal((translucent.SidebarBg.R, translucent.SidebarBg.G, translucent.SidebarBg.B),
+            (opaque.SidebarBg.R, opaque.SidebarBg.G, opaque.SidebarBg.B));
+    }
+
+    [Fact]
+    public void AllThemes_ToolTipBgIsOpaque_AndMeetsWcagAAOnWhiteBackground()
+    {
+        var white = new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF);
+        var palettes = new[]
+        {
+            ThemePaletteBuilder.Build(IslandTheme.Obsidian),
+            ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: false),
+            ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: true),
+            ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, new ArgbColor(0xFF, 0xFF, 0x40, 0x80))
+        };
+
+        foreach (var p in palettes)
+        {
+            Assert.Equal(0xFF, p.ToolTipBg.A);
+            var effectiveBg = CompositeOver(p.ToolTipBg, white);
+            var effectivePrimary = CompositeOver(p.TextPrimary, effectiveBg);
+            var effectiveSecondary = CompositeOver(p.TextSecondary, effectiveBg);
+            var effectiveMuted = CompositeOver(p.TextMuted, effectiveBg);
+
+            Assert.True(ContrastRatio(effectivePrimary, effectiveBg) >= 4.5,
+                $"Primary tooltip contrast failed for bg {p.ToolTipBg}");
+            Assert.True(ContrastRatio(effectiveSecondary, effectiveBg) >= 4.5,
+                $"Secondary tooltip contrast failed for bg {p.ToolTipBg}");
+            Assert.True(ContrastRatio(effectiveMuted, effectiveBg) >= 4.5,
+                $"Muted tooltip contrast failed for bg {p.ToolTipBg}");
+        }
+    }
+
+    [Fact]
+    public void HighContrast_DarkAndLightSystemThemes_MapSystemColorsAndStayOpaque()
+    {
+        var aquatic = new HighContrastSystemColors(
+            Window: new(0xFF, 0x20, 0x20, 0x20),
+            WindowText: new(0xFF, 0xFF, 0xFF, 0xFF),
+            Control: new(0xFF, 0x2D, 0x2D, 0x2D),
+            ControlText: new(0xFF, 0xFF, 0xFF, 0xFF),
+            Highlight: new(0xFF, 0x8E, 0xE3, 0xF0),
+            HighlightText: new(0xFF, 0x26, 0x3B, 0x50),
+            GrayText: new(0xFF, 0xA6, 0xA6, 0xA6),
+            Border: new(0xFF, 0xFF, 0xFF, 0xFF));
+
+        var darkHc = ThemePaletteBuilder.BuildHighContrast(aquatic);
+        Assert.Equal(aquatic.Window, darkHc.NotchBg);
+        Assert.Equal(aquatic.Window, darkHc.SettingsBg);
+        Assert.Equal(aquatic.Window, darkHc.ToolTipBg);
+        Assert.Equal(aquatic.WindowText, darkHc.TextPrimary);
+        Assert.Equal(aquatic.WindowText, darkHc.TextSecondary);
+        Assert.Equal(aquatic.GrayText, darkHc.TextMuted);
+        Assert.Equal(aquatic.Highlight, darkHc.AccentPrimary);
+        Assert.Equal(aquatic.HighlightText, darkHc.AccentPrimaryFg);
+        Assert.Equal(aquatic.Highlight, darkHc.PrimaryActionBg);
+        Assert.Equal(aquatic.HighlightText, darkHc.PrimaryActionFg);
+        Assert.Equal(aquatic.Highlight, darkHc.ToggleTrackChecked);
+        Assert.Equal(aquatic.Control, darkHc.ToggleTrackUnchecked);
+        Assert.Equal(aquatic.WindowText, darkHc.ToggleThumb);
+        Assert.Equal(aquatic.Highlight, darkHc.FocusRing);
+
+        var desert = new HighContrastSystemColors(
+            Window: new(0xFF, 0xFF, 0xFA, 0xEF),
+            WindowText: new(0xFF, 0x3D, 0x3D, 0x3D),
+            Control: new(0xFF, 0xFF, 0xFA, 0xEF),
+            ControlText: new(0xFF, 0x20, 0x20, 0x20),
+            Highlight: new(0xFF, 0x90, 0x39, 0x09),
+            HighlightText: new(0xFF, 0xFF, 0xF5, 0xE3),
+            GrayText: new(0xFF, 0x67, 0x67, 0x67),
+            Border: new(0xFF, 0x3D, 0x3D, 0x3D));
+
+        var lightHc = ThemePaletteBuilder.BuildHighContrast(desert);
+        Assert.Equal(desert.Window, lightHc.NotchBg);
+        Assert.Equal(desert.WindowText, lightHc.TextPrimary);
+        Assert.Equal(desert.Highlight, lightHc.NavActiveBg);
+        Assert.Equal(desert.HighlightText, lightHc.PrimaryActionFg);
+        Assert.Equal(0xFF, lightHc.Hairline.A);
+        Assert.Equal(0xFF, lightHc.ShellRim.A);
+        Assert.Equal(0xFF, lightHc.ToolTipBg.A);
+    }
+
+    [Fact]
     public void AdaptiveTint_BlendsSurface7PercentAndRim18Percent()
     {
         var obsidian = ThemePaletteBuilder.Build(IslandTheme.Obsidian);
@@ -65,5 +172,32 @@ public sealed class ThemePaletteBuilderTests
         var fallbackPalette = ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, null);
         Assert.Equal(ThemePaletteBuilder.Blend(obsidian.NotchBg, fallbackTint, 0.07), fallbackPalette.NotchBg);
         Assert.Equal(ThemePaletteBuilder.Blend(obsidian.ShellRim, fallbackTint, 0.18), fallbackPalette.ShellRim);
+    }
+
+    private static ArgbColor CompositeOver(ArgbColor fg, ArgbColor bg)
+    {
+        double a = fg.A / 255.0;
+        byte r = (byte)Math.Round(fg.R * a + bg.R * (1.0 - a));
+        byte g = (byte)Math.Round(fg.G * a + bg.G * (1.0 - a));
+        byte b = (byte)Math.Round(fg.B * a + bg.B * (1.0 - a));
+        return new ArgbColor(0xFF, r, g, b);
+    }
+
+    private static double ContrastRatio(ArgbColor c1, ArgbColor c2)
+    {
+        double l1 = RelativeLuminance(c1);
+        double l2 = RelativeLuminance(c2);
+        double lighter = Math.Max(l1, l2);
+        double darker = Math.Min(l1, l2);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    private static double RelativeLuminance(ArgbColor c) =>
+        0.2126 * Linearize(c.R) + 0.7152 * Linearize(c.G) + 0.0722 * Linearize(c.B);
+
+    private static double Linearize(byte channel)
+    {
+        double v = channel / 255.0;
+        return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
     }
 }

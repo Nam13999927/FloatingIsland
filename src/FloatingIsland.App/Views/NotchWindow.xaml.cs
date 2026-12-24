@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -98,6 +99,7 @@ public partial class NotchWindow : Window
     private FrameworkElement? _pendingRevealHost;
     private bool _wasInsideWhilePinned;
     private bool _isApplyingVisualState;
+    private string? _lastAnnouncedToastKey;
 
     public bool IsInternalDragActive { get; set; }
     public double CurrentNotchHeight => Math.Max(0, _curH);
@@ -818,7 +820,25 @@ public partial class NotchWindow : Window
     private void OnToastStateChanged()
     {
         Dispatcher.BeginInvoke(() =>
-            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true));
+        {
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+            if (_viewModel.HasActiveToast)
+            {
+                var announcement = _viewModel.ToastLiveAnnouncement;
+                if (!string.IsNullOrWhiteSpace(announcement) &&
+                    !string.Equals(announcement, _lastAnnouncedToastKey, StringComparison.Ordinal))
+                {
+                    _lastAnnouncedToastKey = announcement;
+                    var peer = UIElementAutomationPeer.FromElement(ToastTitleText)
+                               ?? UIElementAutomationPeer.CreatePeerForElement(ToastTitleText);
+                    peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+            }
+            else
+            {
+                _lastAnnouncedToastKey = null;
+            }
+        });
     }
 
     private void OnIncomingStateChanged()
@@ -1148,10 +1168,12 @@ public partial class NotchWindow : Window
              (_viewModel.ActiveOuterMode == OuterPillMode.TransientToast && isInteractiveToast) ||
              (_viewModel.ActiveOuterMode is OuterPillMode.Meeting or OuterPillMode.CameraMic && (_viewModel.IsMicInUse || _viewModel.IsCameraInUse)));
 
-        _viewModel.IsHoveringActionableToast = isInside &&
-            _viewModel.VisualState == NotchVisualState.FullPill &&
+        bool isPointerOverToastShell = _viewModel.VisualState == NotchVisualState.FullPill &&
             _viewModel.ActiveOuterMode == OuterPillMode.TransientToast &&
-            isInteractiveToast;
+            (isInside || GetCurrentShellRect().Contains(dipX, dipY));
+
+        _viewModel.IsHoveringToast = isPointerOverToastShell;
+        _viewModel.IsHoveringActionableToast = isPointerOverToastShell && isInteractiveToast;
 
         var currentRect = GetCurrentShellRect();
         bool hasTrailingInteractive = _viewModel.ShowStandaloneMicDot || (_viewModel.IsNotchShape && _viewModel.HasInlineActivity);
