@@ -130,6 +130,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
                         <Button Content="15m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="15"
+                                AutomationProperties.Name="15 minutes"
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -148,6 +149,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="25m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="25"
+                                AutomationProperties.Name="25 minutes"
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -166,6 +168,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="45m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="45"
+                                AutomationProperties.Name="45 minutes"
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -187,11 +190,13 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
                         <Button Style="{StaticResource SubtleActionPillStyle}" Content="−5" Padding="8,2" FontSize="11"
+                                AutomationProperties.Name="Decrease 5 minutes"
                                 Command="{Binding AdjustFocusMinutesCommand}" CommandParameter="-5" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding SelectedFocusPreviewText}" Style="{StaticResource ClockTextStyle}"
                                    FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
                                    Margin="14,0" VerticalAlignment="Center" />
                         <Button Style="{StaticResource SubtleActionPillStyle}" Content="+5" Padding="8,2" FontSize="11"
+                                AutomationProperties.Name="Increase 5 minutes"
                                 Command="{Binding AdjustFocusMinutesCommand}" CommandParameter="5" VerticalAlignment="Center" />
                     </StackPanel>
 
@@ -249,6 +254,8 @@
                         <Button Style="{StaticResource SubtleActionPillStyle}" Content="+5m" Padding="10,4" Margin="0,0,6,0"
                                 Command="{Binding AddFocusFiveMinutesCommand}" />
                         <Button Style="{StaticResource SubtleActionPillStyle}" Content="Reset" Padding="10,4"
+                                AutomationProperties.Name="Reset focus timer"
+                                AutomationProperties.HelpText="Resets the current focus timer"
                                 Command="{Binding ResetFocusCommand}" />
                     </StackPanel>
                 </StackPanel>
@@ -365,6 +372,7 @@
                         <!-- Transport Controls -->
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button Style="{StaticResource NavIconButtonStyle}" Width="36" Height="36"
+                                    AutomationProperties.Name="Previous track"
                                     Command="{Binding PreviousTrackCommand}" ToolTip="Previous">
                                 <Path Data="{StaticResource IconRewind}" Style="{StaticResource LucideIconPathStyle}"
                                       Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
@@ -372,6 +380,16 @@
 
                             <Button Width="38" Height="38" Margin="12,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     Command="{Binding PlayPauseCommand}" ToolTip="Play / Pause">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="AutomationProperties.Name" Value="Play" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="AutomationProperties.Name" Value="Pause" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="Bd" Background="#FFFFFFFF" CornerRadius="19">
@@ -421,6 +439,7 @@
                             </Button>
 
                             <Button Style="{StaticResource NavIconButtonStyle}" Width="36" Height="36"
+                                    AutomationProperties.Name="Next track"
                                     Command="{Binding NextTrackCommand}" ToolTip="Next">
                                 <Path Data="{StaticResource IconFastForward}" Style="{StaticResource LucideIconPathStyle}"
                                       Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
@@ -446,6 +465,7 @@
                                 BorderThickness="1" CornerRadius="14" Padding="2" HorizontalAlignment="Left" Height="28">
                             <StackPanel Orientation="Horizontal">
                                 <Button Command="{Binding SelectLyricsPaneCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                        AutomationProperties.Name="Lyrics pane"
                                         ToolTip="{Binding LyricsProviderTooltip}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
@@ -464,7 +484,8 @@
                                     </Button.Template>
                                 </Button>
 
-                                <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
+                                <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                        AutomationProperties.Name="Agent pane">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -511,7 +532,8 @@
                                     </Button.Template>
                                 </Button>
 
-                                <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
+                                <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                        AutomationProperties.Name="Focus pane">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -560,6 +582,7 @@
                             </StackPanel.Style>
 
                             <Button Padding="8,2" Margin="0,0,4,0"
+                                    AutomationProperties.Name="Switch agent session"
                                     Content="{Binding SelectedAgentIndexText}" Command="{Binding SelectNextAgentSessionCommand}"
                                     ToolTip="Next agent session">
                                 <Button.Style>
@@ -575,6 +598,7 @@
                             </Button>
 
                             <Button Content="Clear done" Command="{Binding ClearCompletedSessionsCommand}"
+                                    AutomationProperties.Name="Clear completed agent sessions"
                                     Padding="8,2" FontSize="11">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">
@@ -625,6 +649,7 @@
 
                             <Button x:Name="SyncLyricsButton"
                                     Content="↺ Sync"
+                                    AutomationProperties.Name="Sync lyrics"
                                     Click="SyncLyricsButton_Click"
                                     Visibility="Collapsed"
                                     HorizontalAlignment="Right"
@@ -906,7 +931,8 @@
                             <Border Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="14" Padding="2" HorizontalAlignment="Left" Height="26">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
+                                    <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                        AutomationProperties.Name="Agent pane">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Background="Transparent">
@@ -936,7 +962,8 @@
                                             </ControlTemplate>
                                         </Button.Template>
                                     </Button>
-                                    <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
+                                    <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                        AutomationProperties.Name="Focus pane">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Background="Transparent">
@@ -982,6 +1009,7 @@
                                 <TextBlock Text="{Binding AgentSummaryText}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
                                            Typography.NumeralAlignment="Tabular" Margin="0,0,8,0" VerticalAlignment="Center" />
                                 <Button Padding="8,2" FontSize="11"
+                                        AutomationProperties.Name="Clear completed agent sessions"
                                         Content="Clear done" Command="{Binding ClearCompletedSessionsCommand}">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">

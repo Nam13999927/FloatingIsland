@@ -46,6 +46,8 @@
               Visibility="Collapsed"
               Opacity="0"
               IsHitTestVisible="False"
+              Focusable="False"
+              AutomationProperties.Name="{Binding SatelliteAutomationName}"
               Cursor="Hand"
               Background="#01000000"
               Width="104"
@@ -693,6 +695,7 @@
                                 </Style>
                             </StackPanel.Style>
                         <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                AutomationProperties.Name="{Binding MicTooltip}"
                                 ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -730,6 +733,7 @@
                             </Path>
                         </Button>
                         <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                AutomationProperties.Name="{Binding CameraTooltip}"
                                 ToolTip="{Binding CameraTooltip}" Command="{Binding OpenCameraPrivacySettingsCommand}">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -778,6 +782,7 @@
                             </StackPanel.Style>
                             <!-- Slot 1: Single inline activity icon -->
                             <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="{Binding InlineActivityTooltip}"
                                     ToolTip="{Binding InlineActivityTooltip}"
                                     Click="NotchInlineActivityButton_Click"
                                     MouseRightButtonUp="NotchInlineActivityButton_MouseRightButtonUp">
@@ -946,6 +951,7 @@
                             </Button>
                             <!-- Slot 2: Single Apple Privacy Dot (6px) -->
                             <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="{Binding CombinedPrivacyTooltip}"
                                     ToolTip="{Binding CombinedPrivacyTooltip}" Click="NotchPrivacyDotButton_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -1219,6 +1225,7 @@
                         <!-- Dismiss button (×) shown on dismissible toasts (e.g. Update notification) -->
                         <Button Grid.Column="3" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand"
                                 FocusVisualStyle="{StaticResource PillFocusVisualStyle}" ToolTip="Dismiss"
+                                AutomationProperties.Name="Dismiss notification"
                                 Click="DismissToastButton_Click" MouseLeftButtonUp="DismissToastButton_MouseLeftButtonUp">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -1566,6 +1573,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="1" Height="16" Background="{DynamicResource ShellRimBrush}" Margin="8,0" />
                             <Button Width="24" Height="24" Margin="0,0,4,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="Pause or resume recording"
                                     ToolTip="Pause / Resume" Command="{Binding CaptureTab.ToggleRecordPauseCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -1612,6 +1620,7 @@
                                 </Grid>
                             </Button>
                             <Button Width="24" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="Stop recording"
                                     ToolTip="Stop recording" Command="{Binding CaptureTab.StopRecordingCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -1800,6 +1809,7 @@
                                 </Style>
                             </StackPanel.Style>
                         <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                AutomationProperties.Name="{Binding MicTooltip}"
                                 ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -1837,6 +1847,7 @@
                             </Path>
                         </Button>
                         <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                AutomationProperties.Name="{Binding CameraTooltip}"
                                 ToolTip="{Binding CameraTooltip}" Command="{Binding OpenCameraPrivacySettingsCommand}">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -1885,6 +1896,7 @@
                             </StackPanel.Style>
                             <!-- Slot 1: Single inline activity icon -->
                             <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="{Binding InlineActivityTooltip}"
                                     ToolTip="{Binding InlineActivityTooltip}"
                                     Click="NotchInlineActivityButton_Click"
                                     MouseRightButtonUp="NotchInlineActivityButton_MouseRightButtonUp">
@@ -2053,6 +2065,7 @@
                             </Button>
                             <!-- Slot 2: Single Apple Privacy Dot (6px) -->
                             <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="{Binding CombinedPrivacyTooltip}"
                                     ToolTip="{Binding CombinedPrivacyTooltip}" Click="NotchPrivacyDotButton_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2262,6 +2275,7 @@
                         <!-- Right Utility Action (Unified Activity chip | Deferred pills | Hairline | Settings) -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button x:Name="HeaderActivityChip" Height="28" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    AutomationProperties.Name="{Binding HeaderActivityAutomationName}"
                                     Click="HeaderActivityChip_Click" MouseRightButtonUp="HeaderActivityChip_MouseRightButtonUp">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2559,6 +2573,7 @@
                             </Button>
 
                             <Button Command="{Binding OpenDeferredIncomingCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0"
+                                    AutomationProperties.Name="Open incoming transfer"
                                     ToolTip="Open incoming transfer">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2585,6 +2600,7 @@
                             </Button>
 
                             <Button Command="{Binding OpenDeferredCaptureResultCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0"
+                                    AutomationProperties.Name="Open saved capture"
                                     ToolTip="Open saved capture">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2613,6 +2629,7 @@
                             <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="8,0" VerticalAlignment="Center" />
 
                             <Button x:Name="BtnSettings" Style="{StaticResource UtilityCircleButtonStyle}"
+                                    AutomationProperties.Name="Settings"
                                     Click="SettingsButton_Click" ToolTip="Settings">
                                 <Grid Width="24" Height="24">
                                     <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16"
@@ -2842,6 +2859,7 @@
                                 </Button.Style>
                             </Button>
                             <Button Style="{StaticResource NavIconButtonStyle}" Width="32" Height="32"
+                                    AutomationProperties.Name="Close incoming transfer"
                                     Command="{Binding DismissCommand}" ToolTip="Close">
                                 <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16"
                                       Stroke="{StaticResource TextSecondaryBrush}" />
@@ -3063,6 +3081,7 @@
                             <TextBlock Grid.Column="0" Text="{Binding Title}" Style="{StaticResource TitleTextStyle}"
                                        FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Style="{StaticResource NavIconButtonStyle}" Width="28" Height="28"
+                                    AutomationProperties.Name="Close QR share"
                                     Command="{Binding StopCommand}" ToolTip="Close">
                                 <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="14" Height="14"
                                       Stroke="{StaticResource TextSecondaryBrush}" />
@@ -3103,6 +3122,7 @@
 
                             <!-- Deferred Incoming badge (never dismisses QR mid-scan) -->
                             <Button Command="{Binding OpenDeferredIncomingCommand}" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                    AutomationProperties.Name="Open incoming transfer"
                                     Padding="8,3" MinHeight="24" Cursor="Hand">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">
@@ -3158,6 +3178,7 @@
                                        Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <Button Grid.Column="3" Style="{StaticResource NavIconButtonStyle}" Width="32" Height="32"
+                                AutomationProperties.Name="Close capture result"
                                 VerticalAlignment="Top" Command="{Binding DismissCaptureResultCommand}" ToolTip="Close">
                             <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="16" Height="16"
                                   Stroke="{StaticResource TextSecondaryBrush}" />

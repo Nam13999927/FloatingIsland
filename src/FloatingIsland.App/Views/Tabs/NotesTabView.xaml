@@ -22,6 +22,7 @@
                     <TextBlock Text="Notes" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
                                Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button HorizontalAlignment="Right" Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24"
+                            AutomationProperties.Name="New note"
                             Command="{Binding CreateNoteCommand}" ToolTip="New note">
                         <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
                     </Button>
@@ -121,12 +122,14 @@
                 <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource HairlineBrush}"
                         Padding="0,0,0,8" Margin="0,0,0,8">
                     <TextBox Text="{Binding EditorTitle, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="Note title"
                              Style="{StaticResource WatermarkTextBoxStyle}"
                              FontSize="16" FontWeight="SemiBold"
                              controls:TextBoxAssist.Placeholder="Title…" />
                 </Border>
 
                 <TextBox Grid.Row="1" Text="{Binding EditorContent, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Note content"
                          Style="{StaticResource WatermarkTextBoxStyle}"
                          FontSize="12" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalContentAlignment="Top"
@@ -139,11 +142,22 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource NavIconButtonStyle}" Width="26" Height="26"
+                                AutomationProperties.Name="Copy note"
                                 Command="{Binding CopyNoteCommand}" ToolTip="Copy">
                             <Path Data="{StaticResource IconCopy}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
                         </Button>
-                        <Button Style="{StaticResource NavIconButtonStyle}" Width="26" Height="26" Margin="2,0,0,0"
+                        <Button Width="26" Height="26" Margin="2,0,0,0"
                                 Command="{Binding TogglePinNoteCommand}" ToolTip="Pin">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NavIconButtonStyle}">
+                                    <Setter Property="AutomationProperties.Name" Value="Pin note" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedNoteIsPinned}" Value="True">
+                                            <Setter Property="AutomationProperties.Name" Value="Unpin note" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <Path Data="{StaticResource IconPin}" Width="13" Height="13">
                                 <Path.Style>
                                     <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
@@ -158,10 +172,13 @@
                             </Path>
                         </Button>
                         <Button Style="{StaticResource NavIconButtonStyle}" Width="26" Height="26" Margin="2,0,6,0"
+                                AutomationProperties.Name="Delete note"
+                                AutomationProperties.HelpText="Deletes the selected note"
                                 Command="{Binding DeleteNoteCommand}" ToolTip="Delete">
                             <Path Data="{StaticResource IconTrash}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
                         </Button>
                         <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="26" Padding="10,2"
+                                AutomationProperties.Name="Send note via LocalSend"
                                 Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
                                 Foreground="#FFFFFFFF" Click="SendNoteButton_Click" ToolTip="Send via LocalSend">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

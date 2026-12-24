@@ -104,6 +104,8 @@ public sealed partial class NotchViewModel : ObservableObject
     [ObservableProperty] private bool _hasInlineActivity;
     [ObservableProperty] private bool _hasTrailingIndicator;
     [ObservableProperty] private string _inlineActivityTooltip = string.Empty;
+    [ObservableProperty] private string _headerActivityAutomationName = string.Empty;
+    [ObservableProperty] private string _satelliteAutomationName = string.Empty;
 
     // Wave 2: Focus satellite state
     [ObservableProperty] private bool _isFocusActive;
@@ -663,6 +665,8 @@ public sealed partial class NotchViewModel : ObservableObject
             ShowStandaloneMicDot = plan.ShowStandaloneMicDot;
             HasTrailingIndicator = (IsNotchShape && HasInlineActivity) || ShowStandaloneMicDot;
             UpdateInlineActivityTooltip(plan.InlineActivityKind);
+            HeaderActivityAutomationName = FormatActivityAutomationName(plan.HeaderActivityKind);
+            SatelliteAutomationName = FormatActivityAutomationName(plan.SatelliteKind);
             IsSatelliteUltraThin = VisualState == NotchVisualState.UltraThinStrip;
             IsSatelliteAutoHidden = VisualState == NotchVisualState.AutoHidden;
 
@@ -768,6 +772,29 @@ public sealed partial class NotchViewModel : ObservableObject
             _ => string.Empty
         };
     }
+
+    private string FormatActivityAutomationName(SatelliteActivityKind kind) => kind switch
+    {
+        SatelliteActivityKind.Recording =>
+            $"Recording {CaptureTab?.RecordingElapsedText ?? "00:00"}{(CaptureTab?.IsRecordingPaused == true ? ", paused" : ", active")}",
+        SatelliteActivityKind.AgentWaitingApproval =>
+            $"{NowTab.PrimaryAgentSession?.WorkspaceName ?? "AI agent"}, review needed",
+        SatelliteActivityKind.AgentWorking =>
+            $"{NowTab.PrimaryAgentSession?.WorkspaceName ?? "AI agent"}, working {NowTab.PrimaryAgentSession?.ElapsedPillText ?? "00:00"}",
+        SatelliteActivityKind.FocusTimer =>
+            $"Focus timer {FocusRemainingText}{(IsFocusPaused ? ", paused" : ", running")}",
+        SatelliteActivityKind.Meeting =>
+            $"Meeting active, {MeetingElapsedText}",
+        SatelliteActivityKind.CameraMic =>
+            IsMicInUse && IsCameraInUse ? "Microphone and camera active" :
+            IsMicInUse ? (IsMicMuted ? "Microphone muted" : "Microphone active") :
+            IsCameraInUse ? "Camera active" : "Privacy indicator",
+        SatelliteActivityKind.ActiveTransfer =>
+            $"Sending files, {LocalSendTab.ActiveProgressPercent:0} percent",
+        SatelliteActivityKind.Media =>
+            $"Now playing, {NowTab.MediaTitle}",
+        _ => string.Empty
+    };
 
     private void ExecuteActivityPrimaryAction(SatelliteActivityKind kind)
     {

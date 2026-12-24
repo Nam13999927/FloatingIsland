@@ -177,6 +177,7 @@
                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                                 <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                        AutomationProperties.Name="Remove file"
                                                         Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Opacity="0" IsHitTestVisible="False"
                                                         Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}" ToolTip="Remove">
@@ -202,6 +203,7 @@
 
                         <!-- Dashed Add tile -->
                         <Button Width="132" Height="88" Margin="0,0,8,8"
+                                AutomationProperties.Name="Add files"
                                 Command="{Binding AddFilesViaDialogCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">

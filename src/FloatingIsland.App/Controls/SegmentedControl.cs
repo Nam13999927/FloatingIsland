@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -66,6 +67,21 @@ public sealed class SegmentedControl : ContentControl
         Content = _rootBorder;
         PreviewKeyDown += OnSegmentedPreviewKeyDown;
         Loaded += (_, _) => RebuildItems();
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() =>
+        new SegmentedControlAutomationPeer(this);
+
+    private sealed class SegmentedControlAutomationPeer : FrameworkElementAutomationPeer
+    {
+        public SegmentedControlAutomationPeer(SegmentedControl owner) : base(owner) { }
+
+        protected override AutomationControlType GetAutomationControlTypeCore() =>
+            AutomationControlType.Group;
+
+        protected override bool IsControlElementCore() => true;
+
+        protected override bool IsContentElementCore() => true;
     }
 
     private static void OnOptionsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

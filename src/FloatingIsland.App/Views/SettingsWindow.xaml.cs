@@ -70,6 +70,7 @@ public partial class SettingsWindow : Window
             MaximizeGlyph.Visibility = Visibility.Collapsed;
             RestoreGlyph.Visibility = Visibility.Visible;
             BtnMaximize.ToolTip = "Khôi phục kích thước";
+            System.Windows.Automation.AutomationProperties.SetName(BtnMaximize, "Khôi phục kích thước");
         }
         else
         {
@@ -79,6 +80,7 @@ public partial class SettingsWindow : Window
             MaximizeGlyph.Visibility = Visibility.Visible;
             RestoreGlyph.Visibility = Visibility.Collapsed;
             BtnMaximize.ToolTip = "Phóng to";
+            System.Windows.Automation.AutomationProperties.SetName(BtnMaximize, "Phóng to");
         }
     }
 

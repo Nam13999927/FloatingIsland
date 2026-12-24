@@ -11,6 +11,7 @@
 
         <!-- Sub-mode SegmentedControl (Chụp ảnh | Quay màn hình) -->
         <controls:SegmentedControl Grid.Row="0"
+                                   AutomationProperties.Name="Capture mode"
                                    Width="240"
                                    HorizontalAlignment="Left"
                                    Options="{Binding CaptureModeOptions}"
@@ -44,7 +45,8 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Command="{Binding CaptureRegionCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
+                <Button Grid.Column="0" Command="{Binding CaptureRegionCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                        AutomationProperties.Name="Capture region">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
@@ -74,7 +76,8 @@
                     </Button.Template>
                 </Button>
 
-                <Button Grid.Column="2" Command="{Binding CaptureFullScreenCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
+                <Button Grid.Column="2" Command="{Binding CaptureFullScreenCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                        AutomationProperties.Name="Capture full screen">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
@@ -98,7 +101,8 @@
                     </Button.Template>
                 </Button>
 
-                <Button Grid.Column="4" Command="{Binding CaptureWindowCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
+                <Button Grid.Column="4" Command="{Binding CaptureWindowCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                        AutomationProperties.Name="Capture window">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
@@ -224,7 +228,8 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <Button Grid.Column="0" Command="{Binding SelectRecordFullScreenCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
+                    <Button Grid.Column="0" Command="{Binding SelectRecordFullScreenCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                            AutomationProperties.Name="Record full screen">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
@@ -249,7 +254,8 @@
                         </Button.Template>
                     </Button>
 
-                    <Button Grid.Column="2" Command="{Binding SelectRecordRegionCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
+                    <Button Grid.Column="2" Command="{Binding SelectRecordRegionCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                            AutomationProperties.Name="Record region">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
@@ -286,6 +292,7 @@
                                 <TextBlock Text="Âm thanh hệ thống" Style="{StaticResource BaseTextStyle}" FontSize="12" VerticalAlignment="Center" />
                             </StackPanel>
                             <controls:ModernToggleSwitch DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                                         AutomationProperties.Name="Record system audio"
                                                          IsChecked="{Binding RecordSystemAudio}" />
                         </DockPanel>
                         <DockPanel>
@@ -295,6 +302,7 @@
                                 <TextBlock Text="Microphone" Style="{StaticResource BaseTextStyle}" FontSize="12" VerticalAlignment="Center" />
                             </StackPanel>
                             <controls:ModernToggleSwitch DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                                         AutomationProperties.Name="Record microphone"
                                                          IsChecked="{Binding RecordMicrophone}" />
                         </DockPanel>
                     </StackPanel>

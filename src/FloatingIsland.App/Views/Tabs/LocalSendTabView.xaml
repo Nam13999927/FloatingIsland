@@ -57,6 +57,7 @@
                     </Button.Style>
                 </Button>
                 <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="26" Padding="10,2"
+                        AutomationProperties.Name="Scan LAN devices"
                         Command="{Binding RefreshDiscoveryCommand}" ToolTip="Scan LAN devices">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="{StaticResource IconRefresh}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
@@ -79,9 +80,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox Grid.Column="0" Text="{Binding TextToSend, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="Message or URL to send"
                              Style="{StaticResource DarkTextBoxStyle}" FontSize="12" Height="32" Padding="10,4"
                              controls:TextBoxAssist.Placeholder="Message or URL…" />
                     <Button Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource PillActionButtonStyle}" Height="32" Width="34"
+                            AutomationProperties.Name="Share text as QR code"
                             Padding="0" ToolTip="Share as QR" Command="{Binding ShareTextViaQrCommand}">
                         <Path Data="{StaticResource IconQrCode}" Style="{StaticResource LucideIconPathStyle}" Width="15" Height="15"
                               Stroke="{StaticResource TextPrimaryBrush}" />
@@ -167,6 +170,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border x:Name="PeerRow" Background="{DynamicResource CardBgBrush}"
+                                    AutomationProperties.Name="{Binding Alias}"
                                     BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                                     CornerRadius="12" Padding="10,8" Margin="0,0,0,6"
                                     Cursor="Hand" Focusable="True"

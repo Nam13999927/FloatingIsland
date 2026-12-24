@@ -1,4 +1,7 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -119,7 +122,73 @@ public sealed class ExpandingNavTabButton : Button
     private static void OnVisualStatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ExpandingNavTabButton btn)
+        {
             btn.UpdateRevealState(snap: !btn._hasSnappedInitial);
+            if (e.Property == IsActiveProperty &&
+                UIElementAutomationPeer.FromElement(btn) is ExpandingNavTabButtonAutomationPeer peer)
+            {
+                peer.RaiseSelectionChanged((bool)e.OldValue, (bool)e.NewValue);
+            }
+        }
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() =>
+        new ExpandingNavTabButtonAutomationPeer(this);
+
+    private void TriggerAutomationSelect() => OnClick();
+
+    private sealed class ExpandingNavTabButtonAutomationPeer : ButtonAutomationPeer, ISelectionItemProvider
+    {
+        private readonly ExpandingNavTabButton _owner;
+
+        public ExpandingNavTabButtonAutomationPeer(ExpandingNavTabButton owner) : base(owner)
+        {
+            _owner = owner;
+        }
+
+        protected override AutomationControlType GetAutomationControlTypeCore() =>
+            AutomationControlType.TabItem;
+
+        protected override string GetNameCore()
+        {
+            if (!string.IsNullOrWhiteSpace(_owner.Label))
+                return _owner.Label;
+
+            var explicitName = AutomationProperties.GetName(_owner);
+            if (!string.IsNullOrWhiteSpace(explicitName))
+                return explicitName;
+
+            return base.GetNameCore();
+        }
+
+        public override object? GetPattern(PatternInterface patternInterface)
+        {
+            if (patternInterface == PatternInterface.SelectionItem)
+                return this;
+
+            return base.GetPattern(patternInterface);
+        }
+
+        public bool IsSelected => _owner.IsActive;
+
+        public IRawElementProviderSimple? SelectionContainer => null;
+
+        public void AddToSelection() => _owner.TriggerAutomationSelect();
+
+        public void RemoveFromSelection() { }
+
+        public void Select() => _owner.TriggerAutomationSelect();
+
+        public void RaiseSelectionChanged(bool oldValue, bool newValue)
+        {
+            if (oldValue != newValue)
+            {
+                RaisePropertyChangedEvent(
+                    SelectionItemPatternIdentifiers.IsSelectedProperty,
+                    oldValue,
+                    newValue);
+            }
+        }
     }
 
     private void UpdateHoverChrome()
