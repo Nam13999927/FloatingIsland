@@ -33,7 +33,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Command="{Binding DataContext.SelectFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" Margin="0,0,0,3" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                            CommandParameter="{Binding}" Margin="0,0,0,3" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="Pill" Background="Transparent" CornerRadius="8" Padding="8,6">
@@ -131,8 +131,19 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
-                        BorderThickness="1" CornerRadius="10" Padding="10,0" Height="32">
+                <Border Grid.Column="0" Background="{DynamicResource InputBgBrush}" CornerRadius="10" Padding="10,0" Height="32">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Style.Triggers>
+                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+                                    <Setter Property="BorderThickness" Value="1.5" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -239,12 +250,15 @@
 
             <!-- Scrollable Compact ~56px Rows -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl x:Name="ClipboardItemsControl" ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border x:Name="RowCard" Background="{DynamicResource CardBgBrush}"
                                     BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                                     CornerRadius="10" Padding="8" MinHeight="56" Margin="0,0,0,6" Cursor="Hand"
+                                    Focusable="True"
+                                    FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                                    PreviewKeyDown="Item_PreviewKeyDown"
                                     PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
                                     MouseMove="Item_MouseMove"
                                     MouseLeftButtonUp="Item_MouseLeftButtonUp"

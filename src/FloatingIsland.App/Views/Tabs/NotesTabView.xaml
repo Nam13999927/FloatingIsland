@@ -36,7 +36,7 @@
                             <Setter Property="Padding" Value="0" />
                             <Setter Property="Background" Value="Transparent" />
                             <Setter Property="Cursor" Value="Hand" />
-                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocusVisualStyle}" />
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
@@ -177,7 +177,7 @@
 
         <!-- Empty State: Dashed New note Card -->
         <Button Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Top" Width="140" Height="96"
-                Command="{Binding CreateNoteCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                Command="{Binding CreateNoteCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
             <Button.Style>
                 <Style TargetType="Button">
                     <Setter Property="Visibility" Value="Collapsed" />

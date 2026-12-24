@@ -202,7 +202,7 @@
 
                         <!-- Dashed Add tile -->
                         <Button Width="132" Height="88" Margin="0,0,8,8"
-                                Command="{Binding AddFilesViaDialogCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                Command="{Binding AddFilesViaDialogCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Grid>

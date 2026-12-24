@@ -130,7 +130,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
                         <Button Content="15m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="15"
-                                Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,6,0">
+                                Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
@@ -148,7 +148,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="25m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="25"
-                                Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,6,0">
+                                Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
@@ -166,7 +166,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="45m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="45"
-                                Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
@@ -370,7 +370,7 @@
                                       Width="15" Height="15" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.75" />
                             </Button>
 
-                            <Button Width="38" Height="38" Margin="12,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="38" Height="38" Margin="12,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     Command="{Binding PlayPauseCommand}" ToolTip="Play / Pause">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -445,7 +445,7 @@
                         <Border Grid.Column="0" Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                 BorderThickness="1" CornerRadius="14" Padding="2" HorizontalAlignment="Left" Height="28">
                             <StackPanel Orientation="Horizontal">
-                                <Button Command="{Binding SelectLyricsPaneCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                <Button Command="{Binding SelectLyricsPaneCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                         ToolTip="{Binding LyricsProviderTooltip}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
@@ -464,7 +464,7 @@
                                     </Button.Template>
                                 </Button>
 
-                                <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -511,7 +511,7 @@
                                     </Button.Template>
                                 </Button>
 
-                                <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -797,7 +797,7 @@
                                             Content="Hide"
                                             Command="{Binding DataContext.DismissAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}" />
-                                    <Button Height="26" Padding="12,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                    <Button Height="26" Padding="12,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                             Content="{Binding PrimaryActionLabel}"
                                             Command="{Binding DataContext.FocusAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}">
@@ -906,7 +906,7 @@
                             <Border Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="14" Padding="2" HorizontalAlignment="Left" Height="26">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                    <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Background="Transparent">
@@ -936,7 +936,7 @@
                                             </ControlTemplate>
                                         </Button.Template>
                                     </Button>
-                                    <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                    <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Background="Transparent">

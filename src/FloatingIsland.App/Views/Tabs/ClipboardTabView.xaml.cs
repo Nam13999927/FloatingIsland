@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using FloatingIsland.App.ViewModels;
@@ -200,6 +201,65 @@ public partial class ClipboardTabView : UserControl
     {
         if (DataContext is ClipboardTabViewModel vm && sender is MenuItem { Tag: ClipboardItemViewModel item })
             vm.DeleteItemCommand.Execute(item);
+    }
+
+    private void Item_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not Border rowCard || rowCard.DataContext is not ClipboardItemViewModel item)
+            return;
+
+        if (DataContext is not ClipboardTabViewModel vm)
+            return;
+
+        if (e.Key == Key.Enter)
+        {
+            vm.CopyItemCommand.Execute(item);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Apps || (e.Key == Key.F10 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0))
+        {
+            if (rowCard.ContextMenu is { } menu)
+            {
+                menu.PlacementTarget = rowCard;
+                menu.Placement = PlacementMode.Bottom;
+                menu.IsOpen = true;
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.Key is Key.Up or Key.Down)
+        {
+            int index = vm.Items.IndexOf(item);
+            int targetIndex = e.Key == Key.Up ? index - 1 : index + 1;
+            if (targetIndex >= 0 && targetIndex < vm.Items.Count)
+            {
+                if (ClipboardItemsControl.ItemContainerGenerator.ContainerFromIndex(targetIndex) is DependencyObject container &&
+                    FindFirstFocusableBorder(container) is { } nextRow)
+                {
+                    nextRow.Focus();
+                    nextRow.BringIntoView();
+                }
+            }
+            e.Handled = true;
+        }
+    }
+
+    private static Border? FindFirstFocusableBorder(DependencyObject root)
+    {
+        if (root is Border b && b.Focusable)
+            return b;
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindFirstFocusableBorder(VisualTreeHelper.GetChild(root, i));
+            if (found is not null)
+                return found;
+        }
+        return null;
     }
 
     private static bool IsInsideButton(DependencyObject? source)

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,27 +11,55 @@ namespace FloatingIsland.App.Controls;
 
 public sealed class ModernToggleSwitch : ToggleButton
 {
-    private static readonly SolidColorBrush CheckedTrackBrush = CreateFrozen(0x4F, 0x7C, 0xFF);
-    private static readonly SolidColorBrush UncheckedTrackBrush = CreateFrozen(0x2A, 0x2C, 0x36);
-    private static readonly SolidColorBrush ThumbBrush = CreateFrozen(0xFF, 0xFF, 0xFF);
-
     private Border? _track;
     private TranslateTransform? _thumbShift;
+    private bool _subscribedSystemParams;
 
     public ModernToggleSwitch()
     {
         Width = 40;
         Height = 24;
         Cursor = Cursors.Hand;
-        FocusVisualStyle = null;
         Background = Brushes.Transparent;
         BorderThickness = new Thickness(0);
+        SetResourceReference(FocusVisualStyleProperty, "PillFocusVisualStyle");
 
         BuildVisualTree();
 
         Checked += (_, _) => AnimateState(isChecked: true, snap: false);
         Unchecked += (_, _) => AnimateState(isChecked: false, snap: false);
-        Loaded += (_, _) => AnimateState(IsChecked == true, snap: true);
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribedSystemParams)
+        {
+            SystemParameters.StaticPropertyChanged += OnSystemParametersPropertyChanged;
+            _subscribedSystemParams = true;
+        }
+        AnimateState(IsChecked == true, snap: true);
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribedSystemParams)
+        {
+            SystemParameters.StaticPropertyChanged -= OnSystemParametersPropertyChanged;
+            _subscribedSystemParams = false;
+        }
+    }
+
+    private void OnSystemParametersPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+        {
+            if (!Dispatcher.CheckAccess())
+                Dispatcher.BeginInvoke(() => AnimateState(IsChecked == true, snap: true));
+            else
+                AnimateState(IsChecked == true, snap: true);
+        }
     }
 
     private void BuildVisualTree()
@@ -40,21 +69,23 @@ public sealed class ModernToggleSwitch : ToggleButton
         {
             Width = 16,
             Height = 16,
-            Fill = ThumbBrush,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 0, 0),
+            Margin = new Thickness(3, 0, 0, 0),
             RenderTransform = _thumbShift
         };
+        thumb.SetResourceReference(Shape.FillProperty, "ToggleThumbBrush");
 
         _track = new Border
         {
             Width = 40,
             Height = 24,
             CornerRadius = new CornerRadius(12),
-            Background = UncheckedTrackBrush,
+            BorderThickness = new Thickness(1),
             Child = thumb
         };
+        _track.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+        _track.SetResourceReference(Border.BackgroundProperty, "ToggleTrackUncheckedBrush");
 
         Content = _track;
         var template = new ControlTemplate(typeof(ModernToggleSwitch));
@@ -67,10 +98,10 @@ public sealed class ModernToggleSwitch : ToggleButton
         if (_track is null || _thumbShift is null)
             return;
 
-        _track.Background = isChecked ? CheckedTrackBrush : UncheckedTrackBrush;
+        _track.SetResourceReference(Border.BackgroundProperty, isChecked ? "ToggleTrackCheckedBrush" : "ToggleTrackUncheckedBrush");
         double targetX = isChecked ? 16.0 : 0.0;
 
-        if (snap)
+        if (snap || !SystemParameters.ClientAreaAnimation)
         {
             _thumbShift.BeginAnimation(TranslateTransform.XProperty, null);
             _thumbShift.X = targetX;
@@ -83,12 +114,5 @@ public sealed class ModernToggleSwitch : ToggleButton
             };
             _thumbShift.BeginAnimation(TranslateTransform.XProperty, anim);
         }
-    }
-
-    private static SolidColorBrush CreateFrozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

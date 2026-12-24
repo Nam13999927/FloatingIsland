@@ -692,7 +692,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                        <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                        <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -729,7 +729,7 @@
                                 </Path.Style>
                             </Path>
                         </Button>
-                        <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                        <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 ToolTip="{Binding CameraTooltip}" Command="{Binding OpenCameraPrivacySettingsCommand}">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -777,7 +777,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <!-- Slot 1: Single inline activity icon -->
-                            <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     ToolTip="{Binding InlineActivityTooltip}"
                                     Click="NotchInlineActivityButton_Click"
                                     MouseRightButtonUp="NotchInlineActivityButton_MouseRightButtonUp">
@@ -945,7 +945,7 @@
                                 </Grid>
                             </Button>
                             <!-- Slot 2: Single Apple Privacy Dot (6px) -->
-                            <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     ToolTip="{Binding CombinedPrivacyTooltip}" Click="NotchPrivacyDotButton_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -1218,7 +1218,7 @@
                         </TextBlock>
                         <!-- Dismiss button (×) shown on dismissible toasts (e.g. Update notification) -->
                         <Button Grid.Column="3" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand"
-                                FocusVisualStyle="{x:Null}" ToolTip="Dismiss"
+                                FocusVisualStyle="{StaticResource PillFocusVisualStyle}" ToolTip="Dismiss"
                                 Click="DismissToastButton_Click" MouseLeftButtonUp="DismissToastButton_MouseLeftButtonUp">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -1565,7 +1565,7 @@
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="1" Height="16" Background="{DynamicResource ShellRimBrush}" Margin="8,0" />
-                            <Button Width="24" Height="24" Margin="0,0,4,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="24" Height="24" Margin="0,0,4,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     ToolTip="Pause / Resume" Command="{Binding CaptureTab.ToggleRecordPauseCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -1611,7 +1611,7 @@
                                     </Path>
                                 </Grid>
                             </Button>
-                            <Button Width="24" Height="24" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="24" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     ToolTip="Stop recording" Command="{Binding CaptureTab.StopRecordingCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -1799,7 +1799,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                        <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                        <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -1836,7 +1836,7 @@
                                 </Path.Style>
                             </Path>
                         </Button>
-                        <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                        <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 ToolTip="{Binding CameraTooltip}" Command="{Binding OpenCameraPrivacySettingsCommand}">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -1884,7 +1884,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <!-- Slot 1: Single inline activity icon -->
-                            <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     ToolTip="{Binding InlineActivityTooltip}"
                                     Click="NotchInlineActivityButton_Click"
                                     MouseRightButtonUp="NotchInlineActivityButton_MouseRightButtonUp">
@@ -2052,7 +2052,7 @@
                                 </Grid>
                             </Button>
                             <!-- Slot 2: Single Apple Privacy Dot (6px) -->
-                            <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     ToolTip="{Binding CombinedPrivacyTooltip}" Click="NotchPrivacyDotButton_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2261,7 +2261,7 @@
 
                         <!-- Right Utility Action (Unified Activity chip | Deferred pills | Hairline | Settings) -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button x:Name="HeaderActivityChip" Height="28" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            <Button x:Name="HeaderActivityChip" Height="28" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     Click="HeaderActivityChip_Click" MouseRightButtonUp="HeaderActivityChip_MouseRightButtonUp">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2558,7 +2558,7 @@
                                 </Button.Style>
                             </Button>
 
-                            <Button Command="{Binding OpenDeferredIncomingCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,6,0"
+                            <Button Command="{Binding OpenDeferredIncomingCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0"
                                     ToolTip="Open incoming transfer">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -2584,7 +2584,7 @@
                                 </Button.Style>
                             </Button>
 
-                            <Button Command="{Binding OpenDeferredCaptureResultCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,6,0"
+                            <Button Command="{Binding OpenDeferredCaptureResultCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0"
                                     ToolTip="Open saved capture">
                                 <Button.Style>
                                     <Style TargetType="Button">

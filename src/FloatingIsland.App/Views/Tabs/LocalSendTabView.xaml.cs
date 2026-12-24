@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.LocalSend;
 
@@ -191,5 +193,65 @@ public partial class LocalSendTabView : UserControl
             vm.SelectPeerCommand.Execute(peer);
             InternalDragStateChanged?.Invoke(false);
         }
+    }
+
+    private void PeerRow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not Border peerRow || peerRow.Tag is not LocalSendPeer peer)
+            return;
+
+        if (DataContext is not LocalSendTabViewModel vm)
+            return;
+
+        if (e.Key == Key.Enter)
+        {
+            vm.SelectPeerCommand.Execute(peer);
+            InternalDragStateChanged?.Invoke(false);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Apps || (e.Key == Key.F10 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0))
+        {
+            if (peerRow.ContextMenu is { } menu)
+            {
+                menu.PlacementTarget = peerRow;
+                menu.Placement = PlacementMode.Bottom;
+                menu.IsOpen = true;
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.Key is Key.Up or Key.Down)
+        {
+            int index = vm.Peers.IndexOf(peer);
+            int targetIndex = e.Key == Key.Up ? index - 1 : index + 1;
+            if (targetIndex >= 0 && targetIndex < vm.Peers.Count)
+            {
+                if (PeersItemsControl.ItemContainerGenerator.ContainerFromIndex(targetIndex) is DependencyObject container &&
+                    FindFirstFocusableBorder(container) is { } nextRow)
+                {
+                    nextRow.Focus();
+                    nextRow.BringIntoView();
+                }
+            }
+            e.Handled = true;
+        }
+    }
+
+    private static Border? FindFirstFocusableBorder(DependencyObject root)
+    {
+        if (root is Border b && b.Focusable)
+            return b;
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindFirstFocusableBorder(VisualTreeHelper.GetChild(root, i));
+            if (found is not null)
+                return found;
+        }
+        return null;
     }
 }

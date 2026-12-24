@@ -163,13 +163,16 @@
                         </Style.Triggers>
                     </Style>
                 </ScrollViewer.Style>
-                <ItemsControl ItemsSource="{Binding Peers}">
+                <ItemsControl x:Name="PeersItemsControl" ItemsSource="{Binding Peers}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border x:Name="PeerRow" Background="{DynamicResource CardBgBrush}"
                                     BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                                     CornerRadius="12" Padding="10,8" Margin="0,0,0,6"
-                                    Cursor="Hand" MouseLeftButtonUp="PeerRow_Click" Tag="{Binding}">
+                                    Cursor="Hand" Focusable="True"
+                                    FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                                    PreviewKeyDown="PeerRow_PreviewKeyDown"
+                                    MouseLeftButtonUp="PeerRow_Click" Tag="{Binding}">
                                 <Border.ContextMenu>
                                     <ContextMenu Opened="PeerContextMenu_Opened" Closed="PeerContextMenu_Closed">
                                         <MenuItem Header="Send File Tray"

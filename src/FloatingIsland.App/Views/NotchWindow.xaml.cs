@@ -1802,6 +1802,16 @@ public partial class NotchWindow : Window
         }
     }
 
+    private static readonly NotchTabKind[] OrderedTabs =
+    [
+        NotchTabKind.Now,
+        NotchTabKind.Clipboard,
+        NotchTabKind.LocalSend,
+        NotchTabKind.FileTray,
+        NotchTabKind.Notes,
+        NotchTabKind.Capture
+    ];
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
@@ -1836,6 +1846,52 @@ public partial class NotchWindow : Window
             if (WindowActivationHelper.GetForegroundWindowHandle() == _hwnd && _previousForegroundHwnd != IntPtr.Zero)
                 WindowActivationHelper.TryRestoreForegroundWindow(_previousForegroundHwnd, _hwnd);
             e.Handled = true;
+            return;
+        }
+
+        if (_viewModel.VisualState == NotchVisualState.Expanded)
+        {
+            var mods = Keyboard.Modifiers;
+            bool hasCtrl = (mods & ModifierKeys.Control) != 0;
+            bool hasAlt = (mods & ModifierKeys.Alt) != 0;
+            if (hasCtrl && !hasAlt)
+            {
+                if (e.Key == Key.Tab)
+                {
+                    int current = Array.IndexOf(OrderedTabs, _viewModel.ActiveTab);
+                    if (current < 0)
+                        current = 0;
+                    int delta = (mods & ModifierKeys.Shift) != 0 ? -1 : 1;
+                    int next = (current + delta + OrderedTabs.Length) % OrderedTabs.Length;
+                    _viewModel.SelectTabCommand.Execute(OrderedTabs[next]);
+                    UpdateActiveTabContent();
+                    ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
+                    e.Handled = true;
+                    return;
+                }
+
+                if ((mods & ModifierKeys.Shift) == 0)
+                {
+                    int tabIndex = e.Key switch
+                    {
+                        Key.D1 or Key.NumPad1 => 0,
+                        Key.D2 or Key.NumPad2 => 1,
+                        Key.D3 or Key.NumPad3 => 2,
+                        Key.D4 or Key.NumPad4 => 3,
+                        Key.D5 or Key.NumPad5 => 4,
+                        Key.D6 or Key.NumPad6 => 5,
+                        _ => -1
+                    };
+                    if (tabIndex >= 0 && tabIndex < OrderedTabs.Length)
+                    {
+                        _viewModel.SelectTabCommand.Execute(OrderedTabs[tabIndex]);
+                        UpdateActiveTabContent();
+                        ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
+                        e.Handled = true;
+                        return;
+                    }
+                }
+            }
         }
     }
 

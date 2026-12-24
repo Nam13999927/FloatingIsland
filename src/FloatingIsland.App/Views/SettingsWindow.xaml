@@ -58,7 +58,7 @@
                             Width="44"
                             Height="40"
                             WindowChrome.IsHitTestVisibleInChrome="True"
-                            FocusVisualStyle="{x:Null}"
+                            FocusVisualStyle="{StaticResource RectFocusVisualStyle}"
                             Cursor="Hand"
                             ToolTip="Thu nhỏ"
                             Click="MinimizeButton_Click">
@@ -90,7 +90,7 @@
                             Height="40"
                             Background="Transparent"
                             WindowChrome.IsHitTestVisibleInChrome="True"
-                            FocusVisualStyle="{x:Null}"
+                            FocusVisualStyle="{StaticResource RectFocusVisualStyle}"
                             Cursor="Hand"
                             ToolTip="Phóng to"
                             Click="MaximizeButton_Click">
@@ -122,7 +122,7 @@
                             Width="44"
                             Height="40"
                             WindowChrome.IsHitTestVisibleInChrome="True"
-                            FocusVisualStyle="{x:Null}"
+                            FocusVisualStyle="{StaticResource RectFocusVisualStyle}"
                             Cursor="Hand"
                             ToolTip="Đóng"
                             Click="CloseButton_Click">
@@ -184,7 +184,7 @@
                     <TextBlock Text="CÀI ĐẶT" Style="{StaticResource CaptionTextStyle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="12,0,0,8" />
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.DynamicIsland}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -211,7 +211,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.LocalSend}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -238,7 +238,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Clipboard}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -265,7 +265,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.AiAgents}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -292,7 +292,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Telegram}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -319,7 +319,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Capture}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -346,7 +346,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.SystemFlyouts}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -373,7 +373,7 @@
                     </Button>
 
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.About}"
-                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
@@ -583,6 +583,7 @@
                                     <TextBlock Text="Điều chỉnh độ nhanh khi bung/thu Island." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <Slider Grid.Column="1" Style="{StaticResource DarkSliderStyle}" Minimum="0.6" Maximum="1.6"
+                                        SmallChange="0.1" LargeChange="0.2"
                                         TickFrequency="0.1" IsSnapToTickEnabled="True"
                                         Value="{Binding AnimationSpeed, Mode=TwoWay}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="2" Text="{Binding AnimationSpeed, StringFormat={}{0:0.0}x}" Style="{StaticResource SubtitleTextStyle}"
@@ -623,6 +624,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Tỉ lệ cố định (75% – 100%)" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
                                     <Slider Grid.Column="1" Style="{StaticResource DarkSliderStyle}" Minimum="0.75" Maximum="1.0"
+                                            SmallChange="0.05" LargeChange="0.1"
                                             TickFrequency="0.05" IsSnapToTickEnabled="True"
                                             Value="{Binding IslandScale, Mode=TwoWay}" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{Binding IslandScale, StringFormat={}{0:P0}}" Style="{StaticResource SubtitleTextStyle}"
@@ -804,7 +806,7 @@
                                                 MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                 Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                 Background="Transparent" BorderThickness="0"
-                                                Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" />
+                                                Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                         <Button Content="+" Command="{Binding IncreaseDeviceLyricsOffsetCommand}"
                                                 Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                 ToolTip="Tăng 0.1s (lời hiện sớm hơn)"
@@ -847,7 +849,7 @@
                                                     MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                     Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                     Background="Transparent" BorderThickness="0"
-                                                    Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" />
+                                                    Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                             <Button Content="+" Command="{Binding IncreaseAppLyricsOffsetCommand}"
                                                     Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                     ToolTip="Tăng 0.1s cho ứng dụng này (lời sớm hơn)"
@@ -892,7 +894,7 @@
                                                         MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                         Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                         Background="Transparent" BorderThickness="0"
-                                                        Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" />
+                                                        Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                                 <Button Content="+" Command="{Binding IncreaseTrackLyricsOffsetCommand}"
                                                         Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                         ToolTip="Tăng 0.1s (lời hiện sớm hơn)"
