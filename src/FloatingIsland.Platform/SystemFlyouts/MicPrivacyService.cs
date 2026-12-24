@@ -18,6 +18,7 @@ public sealed class MicPrivacyService : IDisposable
     private bool _pollingActive = true;
     private bool _isMicInUse;
     private bool _isMuted;
+    private string[] _activeApps = Array.Empty<string>();
     private string _activeAppsSummary = string.Empty;
     private bool _disposed;
 
@@ -38,6 +39,11 @@ public sealed class MicPrivacyService : IDisposable
     public bool IsMuted
     {
         get { lock (_gate) return _isMuted; }
+    }
+
+    public IReadOnlyList<string> ActiveApps
+    {
+        get { lock (_gate) return _activeApps; }
     }
 
     public string ActiveAppsSummary
@@ -83,9 +89,10 @@ public sealed class MicPrivacyService : IDisposable
         {
             changed = _pollingActive != active;
             _pollingActive = active;
-            if (!active && _isMicInUse)
+            if (!active && (_isMicInUse || _activeApps.Length > 0))
             {
                 _isMicInUse = false;
+                _activeApps = Array.Empty<string>();
                 _activeAppsSummary = string.Empty;
                 changed = true;
             }
@@ -206,9 +213,12 @@ public sealed class MicPrivacyService : IDisposable
         {
             if (!_pollingActive || _disposed)
                 return;
-            changed = inUse != _isMicInUse || muted != _isMuted || !string.Equals(summary, _activeAppsSummary, StringComparison.Ordinal);
+            changed = inUse != _isMicInUse || muted != _isMuted ||
+                      !_activeApps.SequenceEqual(apps, StringComparer.OrdinalIgnoreCase) ||
+                      !string.Equals(summary, _activeAppsSummary, StringComparison.Ordinal);
             _isMicInUse = inUse;
             _isMuted = muted;
+            _activeApps = apps.Count == 0 ? Array.Empty<string>() : apps.ToArray();
             _activeAppsSummary = summary;
         }
 

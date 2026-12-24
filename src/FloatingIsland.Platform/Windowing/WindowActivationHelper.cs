@@ -5,6 +5,7 @@ namespace FloatingIsland.Platform.Windowing;
 public static class WindowActivationHelper
 {
     public const int WmNcHitTest = NativeMethods.WM_NCHITTEST;
+    public const int WmActivate = NativeMethods.WM_ACTIVATE;
     public const int HtTransparent = NativeMethods.HTTRANSPARENT;
     public const int HtMaxButton = NativeMethods.HTMAXBUTTON;
     public const int WmNcLButtonDown = NativeMethods.WM_NCLBUTTONDOWN;
@@ -178,6 +179,19 @@ public static class WindowActivationHelper
             widthPx,
             heightPx,
             NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+    }
+
+    public static IntPtr GetForegroundWindowHandle() => NativeMethods.GetForegroundWindow();
+
+    public static bool TryRestoreForegroundWindow(IntPtr hwnd, IntPtr selfHwnd)
+    {
+        if (hwnd == IntPtr.Zero || hwnd == selfHwnd)
+            return false;
+
+        if (!NativeMethods.IsWindow(hwnd) || !NativeMethods.IsWindowVisible(hwnd))
+            return false;
+
+        return NativeMethods.SetForegroundWindow(hwnd);
     }
 
     public static void BringHwndToForeground(IntPtr hwnd)

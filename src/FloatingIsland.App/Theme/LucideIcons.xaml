@@ -60,5 +60,17 @@
     <StreamGeometry x:Key="IconBluetooth">M6.5 6.5l11 11L12 23V1l5.5 5.5l-11 11</StreamGeometry>
     <StreamGeometry x:Key="IconMonitor">M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 21h8 M12 17v4</StreamGeometry>
     <StreamGeometry x:Key="IconCrop">M6.13 1L6 16a2 2 0 0 0 2 2h15 M1 6.13L16 6a2 2 0 0 1 2 2v15</StreamGeometry>
+    <StreamGeometry x:Key="IconChevronRight">M9 18l6-6l-6-6</StreamGeometry>
+    <StreamGeometry x:Key="IconPanelTop">M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M3 9h18</StreamGeometry>
+    <StreamGeometry x:Key="IconEyeOff">M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94 M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19 M14.12 14.12a3 3 0 1 1-4.24-4.24 M1 1l22 22</StreamGeometry>
+    <StreamGeometry x:Key="IconEye">M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0</StreamGeometry>
+    <StreamGeometry x:Key="IconTimer">M10 2h4 M12 14l3-3 M12 22a8 8 0 1 0 0-16a8 8 0 1 0 0 16z</StreamGeometry>
+    <StreamGeometry x:Key="IconLock">M7 11V7a5 5 0 0 1 10 0v4 M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z</StreamGeometry>
+    <StreamGeometry x:Key="IconRadar">M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M16.24 7.76a6 6 0 0 1 0 8.49 M7.76 16.24a6 6 0 0 1 0-8.49 M19.07 4.93a10 10 0 0 1 0 14.14 M4.93 19.07a10 10 0 0 1 0-14.14</StreamGeometry>
+    <StreamGeometry x:Key="IconInbox">M22 12h-6l-2 3h-4l-2-3H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z</StreamGeometry>
+    <StreamGeometry x:Key="IconQrCode">M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M14 14h2v2h-2z M18 14h3v3h-3z M14 18h3v3h-3z M19 19h2v2h-2z</StreamGeometry>
+    <StreamGeometry x:Key="IconShield">M12 22s8-4 8-10V5l-8-3l-8 3v7c0 6 8 10 8 10z</StreamGeometry>
+    <StreamGeometry x:Key="IconShieldCheck">M12 22s8-4 8-10V5l-8-3l-8 3v7c0 6 8 10 8 10z M9 12l2 2l4-4</StreamGeometry>
+    <StreamGeometry x:Key="IconUserCheck">M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8a4 4 0 1 0 0 8z M16 11l2 2l4-4</StreamGeometry>
 
 </ResourceDictionary>

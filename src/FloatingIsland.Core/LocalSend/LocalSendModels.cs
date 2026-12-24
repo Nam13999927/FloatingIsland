@@ -47,7 +47,12 @@ public sealed record IncomingTransferRequest(
     long TotalSize,
     bool IsTextOnly,
     string? TextPreview,
-    CancellationToken CancellationToken);
+    CancellationToken CancellationToken,
+    DeviceTrustTier EffectiveTier = DeviceTrustTier.Unknown,
+    bool IsTlsVerified = false,
+    bool IsTlsMismatch = false,
+    NetworkTrustLevel NetworkTrust = NetworkTrustLevel.Private,
+    bool IsAliasFingerprintConflict = false);
 
 public enum TransferDirection
 {
@@ -77,7 +82,11 @@ public sealed record TransferProgress(
     TransferStatus Status,
     IReadOnlyList<string>? SavedFilePaths = null,
     string? ReceivedText = null,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    DeviceTrustTier SenderTier = DeviceTrustTier.Unknown,
+    bool IsAutoAccepted = false,
+    string? SenderFingerprint = null,
+    bool HasDangerousFile = false);
 
 public enum LocalSendServerStatus
 {

@@ -94,6 +94,41 @@ public sealed class IslandPointerTrackerTests
     }
 
     [Fact]
+    public void Evaluate_AutoHidden_HoveringSatelliteStripRequires120MsDwellAndResetsOnExitOrDrag()
+    {
+        var tracker = new IslandPointerTracker(TimeSpan.FromMilliseconds(120));
+        var t0 = DateTimeOffset.UtcNow;
+        var mainStrip = new LogicalRect(302, 0, 96, 4);
+        var satHit = new LogicalRect(402, 0, 32, 8);
+
+        // Hover on satellite strip (outside 220px top-center main trigger is X > 460; let's place satHit beyond 460)
+        var farSatHit = new LogicalRect(468, 0, 32, 8);
+
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(480, 4, 700, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, farSatHit),
+            t0));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(480, 4, 700, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, farSatHit),
+            t0.AddMilliseconds(80)));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(480, 4, 700, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, farSatHit),
+            t0.AddMilliseconds(130)));
+
+        // Leaving resets dwell
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(550, 4, 700, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, farSatHit),
+            t0.AddMilliseconds(160)));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(480, 4, 700, NotchVisualState.AutoHidden, mainStrip, mainStrip, false, false, farSatHit),
+            t0.AddMilliseconds(200)));
+
+        // Window drag suppresses hover
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(480, 4, 700, NotchVisualState.AutoHidden, mainStrip, mainStrip, true, false, farSatHit),
+            t0.AddMilliseconds(350)));
+    }
+
+    [Fact]
     public void Evaluate_KeepOpenLocked_StaysTrueWhenCursorOutside()
     {
         var tracker = new IslandPointerTracker();
@@ -234,5 +269,67 @@ public sealed class IslandPointerTrackerTests
         Assert.False(tracker.Evaluate(new IslandPointerInput(350, 18, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(240)));
         Assert.False(tracker.Evaluate(new IslandPointerInput(350, 18, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(320)));
         Assert.True(tracker.Evaluate(new IslandPointerInput(350, 18, 700, NotchVisualState.FullPill, pillRect, pillRect, false, false), t0.AddMilliseconds(340)));
+    }
+
+    [Fact]
+    public void IsPointInteractive_IncludesSatelliteRectButExcludesGapAndHoverExpand()
+    {
+        var mainRect = new LogicalRect(210, 8, 280, 36);
+        var stripRect = new LogicalRect(240, 0, 220, 3);
+        var satRect = new LogicalRect(500, 8, 100, 36);
+
+        Assert.True(IslandPointerTracker.IsPointInteractive(550, 24, mainRect, stripRect, false, satRect));
+        Assert.False(IslandPointerTracker.IsPointInteractive(495, 24, mainRect, stripRect, false, satRect));
+
+        var tracker = new IslandPointerTracker();
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(550, 24, 700, NotchVisualState.FullPill, mainRect, mainRect, false, false),
+            DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void CaptureResult_PointerInsideShell_ReturnsTrueToPauseAutoDismiss()
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var cardRect = new LogicalRect(160, 8, 380, 104); // Right=540, Bottom=112
+
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(350, 60, 700, NotchVisualState.CaptureResult, cardRect, cardRect, false, false),
+            t0));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(553, 60, 700, NotchVisualState.CaptureResult, cardRect, cardRect, false, false),
+            t0.AddMilliseconds(20)));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(555, 60, 700, NotchVisualState.CaptureResult, cardRect, cardRect, false, false),
+            t0.AddMilliseconds(40)));
+    }
+
+    [Fact]
+    public void Evaluate_NotchSatelliteOverlapBand_SuppressesMainHoverAndDwell()
+    {
+        var tracker = new IslandPointerTracker(pillHoverDwell: TimeSpan.FromMilliseconds(100));
+        var t0 = DateTimeOffset.UtcNow;
+
+        // Main body is [220, 480] with 6px ears on both sides -> total shell [214, 486]
+        var mainShellRect = new LogicalRect(214, 0, 272, 36);
+        // Satellite visual is [488, 584] (8px gap from bodyRight=480), hit rect is [484, 588]
+        var satHitRect = new LogicalRect(484, 0, 104, 36);
+
+        // Cursor at x=485 (inside both main triggerRect [208, 492] and satellite hit pad [484, 588])
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(485, 18, 700, NotchVisualState.FullPill, mainShellRect, mainShellRect, false, false, satHitRect),
+            t0));
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(489, 18, 700, NotchVisualState.FullPill, mainShellRect, mainShellRect, false, false, satHitRect),
+            t0.AddMilliseconds(150)));
+
+        // Moving back onto main body outside satellite hit rect starts a fresh dwell
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 18, 700, NotchVisualState.FullPill, mainShellRect, mainShellRect, false, false, satHitRect),
+            t0.AddMilliseconds(160)));
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(350, 18, 700, NotchVisualState.FullPill, mainShellRect, mainShellRect, false, false, satHitRect),
+            t0.AddMilliseconds(260)));
     }
 }

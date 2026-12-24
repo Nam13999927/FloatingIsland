@@ -3,11 +3,15 @@ namespace FloatingIsland.Core.Animation;
 public sealed class SpringScalar
 {
     public const double IslandStiffness = 280.0;
-    public const double IslandDamping = 26.0;
+    public const double IslandWidthDamping = 26.5;
+    public const double IslandCriticalDamping = 33.5;
+    public const double IslandDamping = IslandWidthDamping;
 
     private const double MaxStepDt = 0.05;
     private const double MaxSubStepDt = 0.008;
-    private const double SettleEpsilon = 0.05;
+    public const double DefaultSettleEpsilon = 0.05;
+
+    private readonly double _settleEpsilon;
 
     public double Value { get; private set; }
     public double Velocity { get; private set; }
@@ -16,15 +20,20 @@ public sealed class SpringScalar
     public double Damping { get; set; }
 
     public bool IsSettled =>
-        Math.Abs(Target - Value) < SettleEpsilon &&
-        Math.Abs(Velocity) < SettleEpsilon;
+        Math.Abs(Target - Value) < _settleEpsilon &&
+        Math.Abs(Velocity) < _settleEpsilon;
 
-    public SpringScalar(double initialValue, double stiffness = 320.0, double damping = 28.0)
+    public SpringScalar(
+        double initialValue,
+        double stiffness = 320.0,
+        double damping = 28.0,
+        double settleEpsilon = DefaultSettleEpsilon)
     {
         Value = initialValue;
         Target = initialValue;
         Stiffness = stiffness;
         Damping = damping;
+        _settleEpsilon = settleEpsilon > 0.0 ? settleEpsilon : DefaultSettleEpsilon;
     }
 
     public void SnapTo(double value)

@@ -11,6 +11,7 @@ public enum NotchVisualState
     Expanded,
     DropToSend,
     IncomingApproval,
+    QrShare,
     CaptureResult
 }
 
@@ -31,4 +32,5 @@ public sealed record NotchEnvironmentSnapshot(
     bool HasIncomingApproval = false,
     bool HasSystemFlyout = false,
     bool IsRecording = false,
-    bool HasCaptureResult = false);
+    bool HasCaptureResult = false,
+    bool HasActiveQrShare = false);

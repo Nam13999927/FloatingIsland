@@ -174,4 +174,32 @@ public sealed class TelegramNotifierTests
         Assert.DoesNotContain(encoded, message);
         Assert.Contains("bot[REDACTED]", message);
     }
+
+    [Fact]
+    public async Task NotifySessionTransitionAsync_SkipsWaitingApprovalEvenWhenWorkingEnabled()
+    {
+        var dpapi = new DpapiSecretStore();
+        var settings = new AppSettings
+        {
+            TelegramEnabled = true,
+            TelegramBotTokenProtected = dpapi.ProtectString("tok"),
+            TelegramChatId = "111",
+            TelegramNotifyOnWorking = true,
+            TelegramNotifyOnDone = true
+        };
+
+        var handler = new StubHttpHandler();
+        using var notifier = new TelegramNotifier(settings, dpapi, handler);
+
+        var session = new AgentSessionInfo
+        {
+            SessionId = "s-wait",
+            Agent = AgentKind.ClaudeCode,
+            WorkspaceName = "FloatingIsland",
+            Status = AgentSessionStatus.WaitingApproval
+        };
+
+        Assert.False(await notifier.NotifySessionTransitionAsync(session, AgentSessionStatus.Working));
+        Assert.Empty(handler.Requests);
+    }
 }

@@ -18,9 +18,6 @@ public sealed class SegmentedControl : ContentControl
         DependencyProperty.Register(nameof(SelectedValue), typeof(object), typeof(SegmentedControl),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnStateChanged));
 
-    private static readonly SolidColorBrush TrackBg = CreateFrozen(0x18, 0x18, 0x1E);
-    private static readonly SolidColorBrush ActiveBg = CreateFrozen(0x38, 0x38, 0x44);
-    private static readonly SolidColorBrush HoverBg = CreateFrozen(0x22, 0x22, 0x2B);
     private static readonly SolidColorBrush ActiveFg = CreateFrozen(0xFF, 0xFF, 0xFF);
     private static readonly SolidColorBrush IdleFg = CreateFrozen(0x99, 0xFF, 0xFF, 0xFF);
 
@@ -51,7 +48,6 @@ public sealed class SegmentedControl : ContentControl
         _rootBorder = new Border
         {
             Height = 32,
-            Background = TrackBg,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(16),
             Padding = new Thickness(4),
@@ -59,6 +55,7 @@ public sealed class SegmentedControl : ContentControl
             UseLayoutRounding = true,
             Child = _grid
         };
+        _rootBorder.SetResourceReference(Border.BackgroundProperty, "NavTrackBgBrush");
 
         Content = _rootBorder;
         Loaded += (_, _) => RebuildItems();
@@ -102,7 +99,7 @@ public sealed class SegmentedControl : ContentControl
             var bd = new Border
             {
                 Height = 24,
-                Background = isSelected ? ActiveBg : Brushes.Transparent,
+                Background = Brushes.Transparent,
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 0, 12, 0),
                 Cursor = Cursors.Hand,
@@ -110,11 +107,15 @@ public sealed class SegmentedControl : ContentControl
                 Child = text
             };
 
-            if (!isSelected)
+            if (isSelected)
+            {
+                bd.SetResourceReference(Border.BackgroundProperty, "NavActiveBgBrush");
+            }
+            else
             {
                 bd.MouseEnter += (_, _) =>
                 {
-                    bd.Background = HoverBg;
+                    bd.SetResourceReference(Border.BackgroundProperty, "CardHoverBgBrush");
                     text.Foreground = ActiveFg;
                 };
                 bd.MouseLeave += (_, _) =>

@@ -67,6 +67,15 @@ public static partial class MediaMetadataNormalizer
         return new NormalizedMediaMetadata(displayTitle, cleanTitle, cleanArtist, albumTitle, displaySubtitle);
     }
 
+    [GeneratedRegex(@"\s*(\([^)]*(feat\.?|ft\.?|featuring|with\s+)[^)]*\)|\[[^\]]*(feat\.?|ft\.?|featuring|with\s+)[^\]]*\])", RegexOptions.IgnoreCase)]
+    private static partial Regex FeaturedSuffixRegex();
+
+    [GeneratedRegex(@"\s*[-–—]\s*(remaster(?:ed)?(?:\s+\d{4})?|\d{4}\s+remaster(?:ed)?|radio\s+edit|single(?:\s+version)?|ep|live(?:\s+at\s+.*|\s+from\s+.*)?|acoustic(?:\s+version)?|explicit|clean|deluxe(?:\s+edition)?|bonus\s+track)\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex EditionSuffixRegex();
+
+    [GeneratedRegex(@"\s*(?:,|&|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|/)\s*", RegexOptions.IgnoreCase)]
+    private static partial Regex ArtistSplitRegex();
+
     public static string CleanTitle(string? title)
     {
         if (string.IsNullOrWhiteSpace(title))
@@ -77,5 +86,38 @@ public static partial class MediaMetadataNormalizer
         if (pipeIdx > 2)
             cleaned = cleaned[..pipeIdx];
         return cleaned.Trim();
+    }
+
+    public static string CleanLookupTitle(string? title)
+    {
+        var cleaned = CleanTitle(title);
+        if (string.IsNullOrEmpty(cleaned))
+            return string.Empty;
+
+        var noFeat = FeaturedSuffixRegex().Replace(cleaned, string.Empty).Trim();
+        if (noFeat.Length >= 2)
+            cleaned = noFeat;
+
+        var noEdition = EditionSuffixRegex().Replace(cleaned, string.Empty).Trim();
+        if (noEdition.Length >= 2)
+            cleaned = noEdition;
+
+        return cleaned;
+    }
+
+    public static string ExtractPrimaryArtist(string? artist)
+    {
+        if (string.IsNullOrWhiteSpace(artist))
+            return string.Empty;
+
+        var trimmed = artist.Trim();
+        var parts = ArtistSplitRegex().Split(trimmed);
+        foreach (var part in parts)
+        {
+            var candidate = part.Trim();
+            if (candidate.Length > 0)
+                return candidate;
+        }
+        return trimmed;
     }
 }

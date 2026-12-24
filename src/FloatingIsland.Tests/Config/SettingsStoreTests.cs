@@ -25,8 +25,11 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(1.0, settings.IslandScale);
         Assert.True(settings.ShowCopyToastOnIsland);
         Assert.True(settings.LyricsSyncEnabled);
-        Assert.Equal(0.6, settings.LyricsOffsetSeconds);
+        Assert.False(settings.ShowLyricsOnPill);
+        Assert.Equal(0.0, settings.LyricsOffsetSeconds);
+        Assert.True(settings.EnableEstimatedWordSweep);
         Assert.True(settings.AdaptiveSpectrumColors);
+        Assert.True(settings.EnableMusicSpectrum);
         Assert.True(settings.HideOnExclusiveFullscreen);
         Assert.False(settings.GameModeManualEnabled);
         Assert.False(settings.ShowClockDateOnPill);
@@ -69,6 +72,9 @@ public sealed class SettingsStoreTests : IDisposable
             EnableBrightnessFlyout = false,
             EnableMicPrivacyIndicator = false,
             EnableBluetoothBattery = false,
+            EnableMusicSpectrum = false,
+            EnableEstimatedWordSweep = false,
+            ShowLyricsOnPill = true,
             StartWithWindows = true
         };
 
@@ -102,6 +108,9 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.EnableBrightnessFlyout);
         Assert.False(loaded.EnableMicPrivacyIndicator);
         Assert.False(loaded.EnableBluetoothBattery);
+        Assert.False(loaded.EnableMusicSpectrum);
+        Assert.False(loaded.EnableEstimatedWordSweep);
+        Assert.True(loaded.ShowLyricsOnPill);
         Assert.True(loaded.StartWithWindows);
     }
 
@@ -131,6 +140,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(0.8, settings.IslandScale);
         Assert.True(settings.ShowCopyToastOnIsland);
         Assert.True(settings.LyricsSyncEnabled);
+        Assert.False(settings.ShowLyricsOnPill);
+        Assert.True(settings.EnableMusicSpectrum);
         Assert.True(settings.AdaptiveSpectrumColors);
         Assert.False(settings.ShowClockDateOnPill);
     }
@@ -160,6 +171,30 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(settings.EnableMicPrivacyIndicator);
         Assert.True(settings.EnableBluetoothBattery);
         Assert.False(settings.StartWithWindows);
+    }
+
+    [Fact]
+    public void Load_LegacyJsonWithoutTheme_DefaultsToObsidian()
+    {
+        File.WriteAllText(_settingsPath, """{"displayMode":"AutoSlim","localSendPort":53317}""");
+        var store = new SettingsStore(_settingsPath);
+
+        var settings = store.Load();
+
+        Assert.Equal(IslandTheme.Obsidian, settings.Theme);
+    }
+
+    [Fact]
+    public void Load_LegacyJsonWithoutWave2Fields_AppliesWave2Defaults()
+    {
+        File.WriteAllText(_settingsPath, """{"displayMode":"AutoSlim","localSendPort":53317}""");
+        var store = new SettingsStore(_settingsPath);
+
+        var settings = store.Load();
+
+        Assert.True(settings.MaskSensitivePreviewsByDefault);
+        Assert.True(settings.EnableCameraPrivacyIndicator);
+        Assert.Equal(25, settings.FocusDefaultMinutes);
     }
 
     public void Dispose()

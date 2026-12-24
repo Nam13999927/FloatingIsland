@@ -65,4 +65,74 @@ public sealed class LrcParserTests
         Assert.Equal(TimeSpan.FromMilliseconds(2750), later[0].Timestamp);
         Assert.Equal("LineB", later[0].Text);
     }
+
+    [Fact]
+    public void Parse_EnhancedLrcInlineTags_ExtractsWordTimingsWithVietnameseOffsets()
+    {
+        const string lrc = "[00:10.00]<00:10.00>đến, <00:10.50>thế <00:11.00>giới";
+
+        var lines = LrcParser.Parse(lrc);
+
+        Assert.Single(lines);
+        var line = lines[0];
+        Assert.Equal("đến, thế giới", line.Text);
+        Assert.NotNull(line.Words);
+        Assert.Equal(3, line.Words!.Count);
+        foreach (var w in line.Words)
+            Assert.Equal(w.Text, line.Text.Substring(w.CharStart, w.CharLength));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(10000), line.Words[0].Start);
+        Assert.Equal(TimeSpan.FromMilliseconds(10500), line.Words[0].End);
+        Assert.Equal(TimeSpan.FromMilliseconds(10500), line.Words[1].Start);
+        Assert.Equal(TimeSpan.FromMilliseconds(11000), line.Words[1].End);
+        Assert.Equal(TimeSpan.FromMilliseconds(11000), line.Words[2].Start);
+        // Trailing text exists after the last inline tag, so EndTimestamp must remain null
+        Assert.Null(line.EndTimestamp);
+    }
+
+    [Fact]
+    public void Parse_EnhancedLrcWithExplicitTrailingEndTag_SetsEndTimestamp()
+    {
+        const string lrc = "[00:10.00]<00:10.00>Hello <00:10.60>world<00:11.80>";
+        var lines = LrcParser.Parse(lrc);
+        Assert.Single(lines);
+        Assert.Equal(TimeSpan.FromMilliseconds(11800), lines[0].EndTimestamp);
+    }
+
+    [Fact]
+    public void Parse_ManyBilingualDuplicateTimestampLines_PreservesPrimarySecondaryOrder()
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < 25; i++)
+        {
+            var sec = i * 2;
+            sb.AppendLine($"[00:{sec:00}.00]Primary {i}");
+            sb.AppendLine($"[00:{sec:00}.00]Translation {i}");
+        }
+
+        var lines = LrcParser.Parse(sb.ToString());
+        Assert.Equal(25, lines.Count);
+        for (int i = 0; i < 25; i++)
+        {
+            Assert.Equal($"Primary {i}", lines[i].Text);
+            Assert.Equal($"Translation {i}", lines[i].SecondaryText);
+        }
+    }
+
+    [Fact]
+    public void Parse_DuplicateTimestampAndBackingVocal_HandledCleanly()
+    {
+        const string lrc = """
+            [00:05.00]Hello world
+            [00:05.00]Xin chào thế giới
+            [00:09.00](ooh yeah)
+            """;
+
+        var lines = LrcParser.Parse(lrc);
+
+        Assert.Equal(2, lines.Count);
+        Assert.Equal("Hello world", lines[0].Text);
+        Assert.Equal("Xin chào thế giới", lines[0].SecondaryText);
+        Assert.True(lines[1].IsBackingVocal);
+    }
 }

@@ -421,6 +421,278 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         }
     }
 
+    private sealed class FixedNetworkProfileService : INetworkProfileService
+    {
+        public NetworkProfileSnapshot Current { get; set; }
+        public event Action<NetworkProfileSnapshot>? ProfileChanged { add { } remove { } }
+        public FixedNetworkProfileService(NetworkTrustLevel level, string? name = "TestNet") =>
+            Current = new NetworkProfileSnapshot(level, name);
+        public void Refresh() { }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task MyDevice_WithMatchingMtlsCert_AutoAcceptsIntoQuarantineAndWritesMotW()
+    {
+        var senderCert = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "my-sender.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+        var settings = CreateSettings();
+        settings.OnlyAcceptTrustedDevices = true;
+        settings.AutoAcceptMyDevices = true;
+        var store = new TrustedDeviceStore(settings);
+        store.SetTier(senderCert.Sha256Fingerprint, "My iPhone", DeviceTrustTier.MyDevice);
+
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Public, "Cafe");
+        bool promptCalled = false;
+        TransferProgress? completed = null;
+
+        await using var server = new LocalSendServer(settings, _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint), store, network);
+        server.IncomingTransferRequested += _ => { promptCalled = true; return Task.FromResult(false); };
+        server.TransferProgressChanged += p =>
+        {
+            if (p.Direction == TransferDirection.Incoming && p.Status == TransferStatus.Completed)
+                completed = p;
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        var file = Path.Combine(_sourceDir, "mine.txt");
+        await File.WriteAllTextAsync(file, "from my phone");
+
+        using var client = new LocalSendClient(
+            new LocalSendDeviceInfo("My iPhone", "2.2", "iPhone", "mobile", senderCert.Sha256Fingerprint, 53317, "https", false, false),
+            senderCert.Certificate);
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendFilesAsync(peer, new[] { file }, null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
+        Assert.False(promptCalled);
+        Assert.NotNull(completed);
+        Assert.True(completed!.IsAutoAccepted);
+        Assert.Equal(DeviceTrustTier.MyDevice, completed.SenderTier);
+        var saved = Path.Combine(_downloadDir, "MyDevices", "mine.txt");
+        Assert.True(File.Exists(saved));
+        Assert.True(File.Exists(saved + ":Zone.Identifier"));
+    }
+
+    [Fact]
+    public async Task SpoofedMyDevice_WithMismatchedClientCert_IsBlockedOnPublicWifi()
+    {
+        var realMyCert = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "real-my.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+        var attackerCert = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "attacker.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+
+        var settings = CreateSettings();
+        var store = new TrustedDeviceStore(settings);
+        store.SetTier(realMyCert.Sha256Fingerprint, "My iPhone", DeviceTrustTier.MyDevice);
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Public, "Cafe");
+
+        bool blockedFired = false;
+        bool blockedMismatch = false;
+        await using var server = new LocalSendServer(settings, _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint), store, network);
+        server.IncomingTransferBlocked += (_, _, isMismatch) => { blockedFired = true; blockedMismatch = isMismatch; };
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var client = new LocalSendClient(
+            new LocalSendDeviceInfo("Spoofed", "2.2", "iPhone", "mobile", realMyCert.Sha256Fingerprint, 53317, "https", false, false),
+            attackerCert.Certificate);
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendTextAsync(peer, "spoof!", null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Rejected, result.Status);
+        Assert.True(blockedFired);
+        Assert.True(blockedMismatch);
+    }
+
+    [Fact]
+    public async Task MissingClientCert_ClaimingMyDevice_DowngradesToUnknownEvenOnPrivateWifi()
+    {
+        var myCert = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "my-no-cert.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+        var settings = CreateSettings();
+        var store = new TrustedDeviceStore(settings);
+        store.SetTier(myCert.Sha256Fingerprint, "My iPhone", DeviceTrustTier.MyDevice);
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Private, "Home");
+
+        IncomingTransferRequest? captured = null;
+        await using var server = new LocalSendServer(settings, _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint), store, network);
+        server.IncomingTransferRequested += req => { captured = req; return Task.FromResult(false); };
+        await server.StartAsync(0, CancellationToken.None);
+
+        // No client certificate supplied
+        using var client = new LocalSendClient(
+            new LocalSendDeviceInfo("Legacy", "2.1", "iPhone", "mobile", myCert.Sha256Fingerprint, 53317, "https", false, false));
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendTextAsync(peer, "no cert", null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Rejected, result.Status);
+        Assert.NotNull(captured);
+        Assert.Equal(DeviceTrustTier.Unknown, captured!.EffectiveTier);
+        Assert.False(captured.IsTlsVerified);
+        Assert.False(captured.IsTlsMismatch);
+    }
+
+    [Fact]
+    public async Task TrustedDevice_WithMatchingMtlsCert_OnPublicWifi_PromptsAndWritesMotW()
+    {
+        var trustedCert = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "trusted.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+        var settings = CreateSettings();
+        settings.AutoAcceptMyDevices = true;
+        var store = new TrustedDeviceStore(settings);
+        store.SetTier(trustedCert.Sha256Fingerprint, "Friend Phone", DeviceTrustTier.Trusted);
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Public, "Cafe");
+
+        IncomingTransferRequest? captured = null;
+        await using var server = new LocalSendServer(settings, _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint), store, network);
+        server.IncomingTransferRequested += req => { captured = req; return Task.FromResult(true); };
+        await server.StartAsync(0, CancellationToken.None);
+
+        var file = Path.Combine(_sourceDir, "friend.txt");
+        await File.WriteAllTextAsync(file, "from friend");
+
+        using var client = new LocalSendClient(
+            new LocalSendDeviceInfo("Friend Phone", "2.2", "Android", "mobile", trustedCert.Sha256Fingerprint, 53317, "https", false, false),
+            trustedCert.Certificate);
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendFilesAsync(peer, new[] { file }, null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
+        Assert.NotNull(captured);
+        Assert.Equal(DeviceTrustTier.Trusted, captured!.EffectiveTier);
+        Assert.True(captured.IsTlsVerified);
+        var saved = Path.Combine(_downloadDir, "friend.txt");
+        Assert.True(File.Exists(saved));
+        var ads = File.ReadAllText(saved + ":Zone.Identifier");
+        Assert.Contains("ZoneId=3", ads);
+    }
+
+    [Fact]
+    public async Task PrepareUpload_WithNullInfoOrFiles_ReturnsBadRequest()
+    {
+        await using var server = new LocalSendServer(CreateSettings(), _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint));
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+        };
+        using var http = new HttpClient(handler);
+        var content = new StringContent("{\"info\":null,\"files\":null}", Encoding.UTF8, "application/json");
+        var resp = await http.PostAsync($"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/prepare-upload", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnknownSender_OnPublicWifi_WithTempAllowNew_ReachesPrompt()
+    {
+        var settings = CreateSettings();
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Public, "Cafe");
+        IncomingTransferRequest? captured = null;
+
+        await using var server = new LocalSendServer(
+            settings,
+            _certInfo,
+            new PeerRegistry(_certInfo.Sha256Fingerprint),
+            trustedDeviceStore: null,
+            networkProfileService: network,
+            isTemporaryAllowNewActive: () => true);
+        server.IncomingTransferRequested += req => { captured = req; return Task.FromResult(false); };
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var client = new LocalSendClient(new LocalSendDeviceInfo(
+            "Guest", "2.2", "Phone", "mobile", "guest-fp", 53317, "https", false, false));
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendTextAsync(peer, "hello with temp allow", null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Rejected, result.Status);
+        Assert.NotNull(captured);
+        Assert.Equal(DeviceTrustTier.Unknown, captured!.EffectiveTier);
+    }
+
+    [Fact]
+    public async Task MyDevice_AutoAcceptedText_OnPublicWifi_SucceedsWithoutPrompt()
+    {
+        var senderCert = new LocalSendCertificateProvider(
+            Path.Combine(_tempDir, "my-text.dpapi"),
+            new DpapiSecretStore()).GetOrCreateCertificate();
+        var settings = CreateSettings();
+        settings.OnlyAcceptTrustedDevices = true;
+        settings.AutoAcceptMyDevices = true;
+        var store = new TrustedDeviceStore(settings);
+        store.SetTier(senderCert.Sha256Fingerprint, "My Phone", DeviceTrustTier.MyDevice);
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Public, "Cafe");
+
+        bool promptCalled = false;
+        TransferProgress? completed = null;
+        await using var server = new LocalSendServer(settings, _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint), store, network);
+        server.IncomingTransferRequested += _ => { promptCalled = true; return Task.FromResult(false); };
+        server.TransferProgressChanged += p =>
+        {
+            if (p.Direction == TransferDirection.Incoming && p.Status == TransferStatus.Completed)
+                completed = p;
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var client = new LocalSendClient(
+            new LocalSendDeviceInfo("My Phone", "2.2", "iPhone", "mobile", senderCert.Sha256Fingerprint, 53317, "https", false, false),
+            senderCert.Certificate);
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendTextAsync(peer, "auto text", null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
+        Assert.False(promptCalled);
+        Assert.NotNull(completed);
+        Assert.True(completed!.IsAutoAccepted);
+        Assert.Equal("auto text", completed.ReceivedText);
+    }
+
+    [Fact]
+    public async Task UnknownSender_ReceivedExecutable_SetsHasDangerousFileAndWritesMotW()
+    {
+        var settings = CreateSettings();
+        var network = new FixedNetworkProfileService(NetworkTrustLevel.Private, "Home");
+        TransferProgress? completed = null;
+
+        await using var server = new LocalSendServer(settings, _certInfo, new PeerRegistry(_certInfo.Sha256Fingerprint), trustedDeviceStore: null, networkProfileService: network);
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        server.TransferProgressChanged += p =>
+        {
+            if (p.Direction == TransferDirection.Incoming && p.Status == TransferStatus.Completed)
+                completed = p;
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        var exeFile = Path.Combine(_sourceDir, "tool.exe");
+        await File.WriteAllBytesAsync(exeFile, new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+
+        using var client = new LocalSendClient(new LocalSendDeviceInfo(
+            "Stranger", "2.1", "PC", "desktop", "stranger-fp", 53317, "https", false, false));
+        var peer = new LocalSendPeer("127.0.0.1", server.ActualPort, "https", "Test-PC", "2.1", "Windows", "desktop", _certInfo.Sha256Fingerprint, DateTimeOffset.UtcNow);
+
+        var result = await client.SendFilesAsync(peer, new[] { exeFile }, null, CancellationToken.None);
+
+        Assert.Equal(TransferStatus.Completed, result.Status);
+        Assert.NotNull(completed);
+        Assert.True(completed!.HasDangerousFile);
+        var saved = Path.Combine(_downloadDir, "tool.exe");
+        Assert.True(File.Exists(saved));
+        var ads = File.ReadAllText(saved + ":Zone.Identifier");
+        Assert.Contains("ZoneId=3", ads);
+    }
+
     private sealed class SlowlyAbortedStream : Stream
     {
         private int _chunks;

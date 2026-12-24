@@ -43,6 +43,9 @@ public sealed class TelegramNotifier : IDisposable
         if (previousStatus == session.Status)
             return false;
 
+        if (session.Status == AgentSessionStatus.WaitingApproval)
+            return false;
+
         if (session.Status == AgentSessionStatus.Working && !_settings.TelegramNotifyOnWorking)
             return false;
 

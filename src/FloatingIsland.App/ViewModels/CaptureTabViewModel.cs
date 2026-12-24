@@ -30,6 +30,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     private RecordingRegionBorderWindow? _regionBorderWindow;
     private bool _isResultCardHovering;
     private bool _isGameModeSuppressingResult;
+    private bool _isDeferred;
     private bool _isBusyCapturing;
     private DateTimeOffset _lastScreenshotTime;
 
@@ -100,16 +101,24 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         UpdateResultDismissTimer();
     }
 
+    public void SetDeferred(bool isDeferred)
+    {
+        if (_isDeferred == isDeferred)
+            return;
+        _isDeferred = isDeferred;
+        UpdateResultDismissTimer();
+    }
+
     private void UpdateResultDismissTimer()
     {
-        if (!HasCaptureResult || _isResultCardHovering || _isGameModeSuppressingResult)
+        if (!HasCaptureResult || _isResultCardHovering || _isGameModeSuppressingResult || _isDeferred)
             _resultAutoDismissTimer.Stop();
         else
             RestartResultDismissTimer();
     }
 
     public event Func<Task>? RequestCollapseBeforeCapture;
-    public event Action<string, string, Action>? ScreenshotCopiedToastRequested;
+    public event Action<string, string>? ScreenshotCopiedToastRequested;
     public event Action<string, string, string>? StatusToastRequested;
     public event Action? RecordingStateChanged;
     public event Action? CaptureResultStateChanged;
@@ -267,10 +276,9 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
             }
         }
 
-        ScreenshotCopiedToastRequested?.Invoke(
-            "Đã copy ảnh",
-            $"{data.Width}×{data.Height}",
-            () => _dispatcher.BeginInvoke(OpenAnnotationWindow));
+        var toast = FloatingIsland.Core.Notch.PrivacyMaskFormatter.FormatClipboardImageToast(
+            data.Width, data.Height, _settings.MaskSensitivePreviewsByDefault);
+        ScreenshotCopiedToastRequested?.Invoke(toast.Title, toast.Subtitle);
     }
 
     [RelayCommand]
@@ -278,34 +286,9 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     {
         if (LastScreenshot is null) return;
         CapturedImageHelper.CopyToClipboard(LastScreenshot);
-        StatusToastRequested?.Invoke("Đã copy ảnh", LastScreenshotDimensionsText, "Copy");
-    }
-
-    [RelayCommand]
-    private void AnnotateLastScreenshot()
-    {
-        if (LastScreenshot is null) return;
-        OpenAnnotationWindow();
-    }
-
-    private void OpenAnnotationWindow()
-    {
-        if (LastScreenshot is null) return;
-        var win = new AnnotationWindow(
-            LastScreenshot,
-            _settings,
-            sendViaLocalSend: SendFilePathViaLocalSend,
-            onCopied: bmp =>
-            {
-                LastScreenshot = bmp;
-                StatusToastRequested?.Invoke("Đã copy ảnh chú thích", $"{bmp.PixelWidth}×{bmp.PixelHeight}", "Copy");
-            },
-            onSaved: path =>
-            {
-                StatusToastRequested?.Invoke("Đã lưu PNG", Path.GetFileName(path), "Check");
-            });
-        win.Show();
-        win.Activate();
+        var toast = FloatingIsland.Core.Notch.PrivacyMaskFormatter.FormatClipboardImageToast(
+            LastScreenshot.PixelWidth, LastScreenshot.PixelHeight, _settings.MaskSensitivePreviewsByDefault);
+        StatusToastRequested?.Invoke(toast.Title, toast.Subtitle, "Copy");
     }
 
     [RelayCommand]
@@ -493,7 +476,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     private void RestartResultDismissTimer()
     {
         _resultAutoDismissTimer.Stop();
-        if (HasCaptureResult && !_isResultCardHovering && !_isGameModeSuppressingResult)
+        if (HasCaptureResult && !_isResultCardHovering && !_isGameModeSuppressingResult && !_isDeferred)
             _resultAutoDismissTimer.Start();
     }
 

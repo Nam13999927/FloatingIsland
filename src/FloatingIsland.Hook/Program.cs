@@ -30,6 +30,9 @@ try
     string? workspacePath = null;
     string? sessionId = null;
     string? terminationReason = null;
+    string? toolName = null;
+    string? notificationType = null;
+    string? message = null;
 
     if (!string.IsNullOrWhiteSpace(rawStdin))
     {
@@ -58,6 +61,16 @@ try
                 terminationReason =
                     GetString(root, "terminationReason") ??
                     GetString(root, "stop_reason");
+
+                toolName =
+                    GetString(root, "toolName") ??
+                    GetString(root, "tool_name");
+
+                notificationType =
+                    GetString(root, "notificationType") ??
+                    GetString(root, "notification_type");
+
+                message = GetString(root, "message");
             }
         }
         catch
@@ -67,6 +80,9 @@ try
             workspacePath = TryExtractTruncatedJsonString(rawStdin, "cwd");
             sessionId = TryExtractTruncatedJsonString(rawStdin, "conversationId", "session_id", "thread_id", "sessionId");
             terminationReason = TryExtractTruncatedJsonString(rawStdin, "terminationReason", "stop_reason");
+            toolName = TryExtractTruncatedJsonString(rawStdin, "toolName", "tool_name");
+            notificationType = TryExtractTruncatedJsonString(rawStdin, "notificationType", "notification_type");
+            message = TryExtractTruncatedJsonString(rawStdin, "message");
         }
     }
 
@@ -85,6 +101,8 @@ try
         _ => "antigravity"
     };
     string workspaceName = ExtractWorkspaceName(workspacePath, normalizedAgent);
+    toolName = SanitizeField(toolName, 128);
+    message = SanitizeField(message, 256);
     var payload = JsonSerializer.Serialize(new
     {
         agent = normalizedAgent,
@@ -93,6 +111,9 @@ try
         workspacePath,
         workspaceName,
         terminationReason,
+        toolName,
+        notificationType,
+        message,
         timestampUtc = DateTimeOffset.UtcNow.ToString("O")
     });
 
@@ -210,4 +231,16 @@ static string ExtractWorkspaceName(string? workspacePath, string agent)
     var trimmed = workspacePath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     var name = Path.GetFileName(trimmed);
     return string.IsNullOrWhiteSpace(name) ? trimmed : name;
+}
+
+static string? SanitizeField(string? value, int maxLength)
+{
+    if (string.IsNullOrWhiteSpace(value))
+        return null;
+
+    var collapsed = value.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim();
+    if (collapsed.Length == 0)
+        return null;
+
+    return collapsed.Length > maxLength ? collapsed[..maxLength] : collapsed;
 }

@@ -10,7 +10,7 @@
         MinWidth="760"
         MinHeight="540"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource SettingsBgBrush}"
+        Background="{DynamicResource SettingsBgBrush}"
         Foreground="{StaticResource TextPrimaryBrush}"
         ResizeMode="CanResize">
 
@@ -22,7 +22,7 @@
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
-    <Grid x:Name="WindowRootGrid" Background="{StaticResource SettingsBgBrush}">
+    <Grid x:Name="WindowRootGrid" Background="{DynamicResource SettingsBgBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="40" />
             <RowDefinition Height="*" />
@@ -30,8 +30,8 @@
 
         <!-- Custom Obsidian Title Bar -->
         <Border Grid.Row="0"
-                Background="{StaticResource SettingsBgBrush}"
-                BorderBrush="{StaticResource HairlineBrush}"
+                Background="{DynamicResource SettingsBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
                 BorderThickness="0,0,0,1">
             <Grid>
                 <TextBlock x:Name="TitleBarText"
@@ -74,11 +74,11 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                         <Setter TargetName="Glyph" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -159,8 +159,8 @@
             </Grid.ColumnDefinitions>
 
         <!-- Left Sidebar -->
-        <Border Grid.Column="0" Background="{StaticResource SettingsSidebarBrush}"
-                BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0" Padding="12,16">
+        <Border Grid.Column="0" Background="{DynamicResource SettingsSidebarBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,1,0" Padding="12,16">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -197,10 +197,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.DynamicIsland}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -224,10 +224,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.LocalSend}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -251,10 +251,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Clipboard}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -278,10 +278,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.AiAgents}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -305,10 +305,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Telegram}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -332,10 +332,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Capture}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -359,10 +359,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.SystemFlyouts}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -400,10 +400,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.About}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Ico" Property="Stroke" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
@@ -417,7 +417,7 @@
                 <!-- Exit App Pinned Footer -->
                 <StackPanel Grid.Row="2">
                     <Button Command="{Binding ExitApplicationCommand}" Style="{StaticResource PillActionButtonStyle}"
-                            Background="{StaticResource CardBgBrush}" Padding="12,8" MinHeight="32" HorizontalContentAlignment="Center">
+                            Background="{DynamicResource CardBgBrush}" Padding="12,8" MinHeight="32" HorizontalContentAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{StaticResource IconLogOut}" Style="{StaticResource LucideIconPathStyle}"
                                   Width="16" Height="16" Stroke="{StaticResource TextSecondaryBrush}" Margin="0,0,8,0" />
@@ -453,7 +453,7 @@
 
                     <!-- Live Preview Card (Obsidian dark gradient backdrop with hairline rim) -->
                     <Border CornerRadius="12" Height="108" Margin="0,0,0,16" ClipToBounds="True"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                 <GradientStop Color="#16161C" Offset="0.0" />
@@ -473,18 +473,18 @@
                                 </Style>
                             </Grid.Style>
 
-                            <controls:NotchChrome Fill="#0C0C0F" BorderBrush="Transparent"
+                            <controls:NotchChrome Fill="{DynamicResource ShadowLayerFillBrush}" BorderBrush="Transparent"
                                                   Shape="{Binding SelectedIslandShape}"
-                                                  Width="280" Height="36" CornerRadius="18" EarRadius="8"
+                                                  Width="280" Height="36" CornerRadius="18" EarRadius="6"
                                                   IsHitTestVisible="False">
                                 <controls:NotchChrome.Effect>
                                     <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.55" />
                                 </controls:NotchChrome.Effect>
                             </controls:NotchChrome>
 
-                            <controls:NotchChrome Fill="#0C0C0F" BorderBrush="#1FFFFFFF"
+                            <controls:NotchChrome Fill="{DynamicResource NotchBgBrush}" BorderBrush="{DynamicResource ShellRimBrush}"
                                                   Shape="{Binding SelectedIslandShape}"
-                                                  Width="280" Height="36" CornerRadius="18" EarRadius="8" />
+                                                  Width="280" Height="36" CornerRadius="18" EarRadius="6" />
 
                             <Grid Height="36" Margin="16,0">
                                 <Grid.ColumnDefinitions>
@@ -509,14 +509,25 @@
                                     <TextBlock Text="Wxrdie" Foreground="#99FFFFFF" FontSize="11" Margin="8,0,0,0"
                                                FontFamily="{StaticResource AppFontFamily}" />
                                 </StackPanel>
-                                <controls:SpectrumBars Grid.Column="4" Width="24" Height="14" VerticalAlignment="Center" />
+                                <controls:SpectrumBars Grid.Column="4" Width="24" Height="14" VerticalAlignment="Center">
+                                    <controls:SpectrumBars.Style>
+                                        <Style TargetType="controls:SpectrumBars">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding EnableMusicSpectrum}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </controls:SpectrumBars.Style>
+                                </controls:SpectrumBars>
                             </Grid>
                         </Grid>
                     </Border>
 
                     <!-- Group 1: Shape, Scale, Mode -->
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,12"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -532,7 +543,18 @@
                                                            Options="{Binding ShapeOptions}"
                                                            SelectedValue="{Binding SelectedIslandShape, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <StackPanel Margin="0,12">
+                                <TextBlock Text="Chất liệu đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                <TextBlock Text="Obsidian (đen phần cứng), Midnight Glass (trong mờ nhẹ), Adaptive Tint (pha màu ảnh bìa hoặc accent)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <controls:SegmentedControl HorizontalAlignment="Left"
+                                                           Width="360"
+                                                           Margin="0,10,0,0"
+                                                           Options="{Binding ThemeOptions}"
+                                                           SelectedValue="{Binding SelectedTheme, Mode=TwoWay}" />
+                            </StackPanel>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -548,7 +570,7 @@
                                                            Options="{Binding DisplayModeOptions}"
                                                            SelectedValue="{Binding SelectedDisplayMode, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -566,7 +588,7 @@
                                 <TextBlock Grid.Column="2" Text="{Binding AnimationSpeed, StringFormat={}{0:0.0}x}" Style="{StaticResource SubtitleTextStyle}"
                                            Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -588,8 +610,8 @@
                     </Border>
 
                     <!-- Group 2: Outer Behavior & Visual Toggles -->
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -603,7 +625,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -617,7 +639,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding GameModeManualEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -631,7 +653,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding HideOnExclusiveFullscreen, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -645,7 +667,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ShowCopyToastOnIsland, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -653,13 +675,13 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Sóng nhạc thích ứng màu ảnh bìa" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Trích màu chủ đạo từ thumbnail nhạc/video cho 4 thanh sóng." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Hiển thị sóng nhạc" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện 4 thanh sóng nhạc thích ứng màu ảnh bìa khi đang phát nhạc/video. Tắt để hiển thị gọn và tiết kiệm CPU." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             IsChecked="{Binding AdaptiveSpectrumColors, Mode=TwoWay}" />
+                                                             IsChecked="{Binding EnableMusicSpectrum, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -667,45 +689,197 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Đồng bộ lời bài hát (LRCLIB)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Chỉ gửi tên bài + nghệ sĩ + thời lượng (không tài khoản, có cache cục bộ)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Đồng bộ lời bài hát (lrc.red / LRCLIB)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hỗ trợ từng từ khi nguồn có word-timing, tự rơi về từng dòng mượt. Chỉ gửi tên bài + nghệ sĩ + thời lượng." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding LyricsSyncEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
+                            <!-- Show Lyrics on FullPill -->
+                            <Grid Margin="0,12">
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
+                                        <Setter Property="Opacity" Value="1.0" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LyricsSyncEnabled}" Value="False">
+                                                <Setter Property="Opacity" Value="0.5" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Hiện lời bài hát trên mặt đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Thay tên bài trên FullPill (36px) bằng lời chạy theo chữ khi đang phát nhạc" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsEnabled="{Binding LyricsSyncEnabled}"
+                                                             IsChecked="{Binding ShowLyricsOnPill, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <!-- Soft Syllable-Weighted Sweep for Line-Only LRC -->
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="168" />
-                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="Độ lệch đồng bộ lời" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Tăng (+) để lời hiện sớm hơn, giảm (-) nếu lời chạy nhanh hơn nhạc." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Quét mềm từng chữ cho lời theo dòng" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Ước lượng nhịp âm tiết để quét nhẹ khi nguồn chỉ có lời theo dòng (không nhấc chữ). Tắt để sáng nguyên dòng." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <Slider Grid.Column="1" Style="{StaticResource DarkSliderStyle}" Minimum="-3.0" Maximum="3.0"
-                                        TickFrequency="0.1" IsSnapToTickEnabled="True"
-                                        Value="{Binding LyricsOffsetSeconds, Mode=TwoWay}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="{Binding LyricsOffsetLabel}" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
-                                           Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableEstimatedWordSweep, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <!-- Output Device Offset (− 0.0s +) -->
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Độ lệch theo thiết bị đầu ra" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                        <Run Text="Thiết bị: " />
+                                        <Run Text="{Binding CurrentOutputDeviceName, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <Run Text=" · Tăng (+) lời sớm hơn, giảm (−) lời muộn hơn." />
+                                    </TextBlock>
+                                </StackPanel>
+                                <Border Grid.Column="1" Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="1" CornerRadius="10" Padding="2" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="−" Command="{Binding DecreaseDeviceLyricsOffsetCommand}"
+                                                Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                ToolTip="Giảm 0.1s (lời hiện muộn hơn)"
+                                                Style="{StaticResource SubtleActionPillStyle}" />
+                                        <Button Content="{Binding DeviceLyricsOffsetLabel}" Command="{Binding ResetDeviceLyricsOffsetCommand}"
+                                                MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
+                                                Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
+                                                Background="Transparent" BorderThickness="0"
+                                                Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" />
+                                        <Button Content="+" Command="{Binding IncreaseDeviceLyricsOffsetCommand}"
+                                                Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                ToolTip="Tăng 0.1s (lời hiện sớm hơn)"
+                                                Style="{StaticResource SubtleActionPillStyle}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <!-- Active App Offset (− 0.0s +) -->
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasActiveAppForLyrics}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Separator Background="{DynamicResource HairlineBrush}" />
+                                <Grid Margin="0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="Độ lệch theo ứng dụng đang phát" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                        <TextBlock Text="{Binding CurrentAppLyricsLabel}" Style="{StaticResource CaptionTextStyle}"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                            BorderThickness="1" CornerRadius="10" Padding="2" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="−" Command="{Binding DecreaseAppLyricsOffsetCommand}"
+                                                    Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                    ToolTip="Giảm 0.1s cho ứng dụng này (lời muộn hơn)"
+                                                    Style="{StaticResource SubtleActionPillStyle}" />
+                                            <Button Content="{Binding AppLyricsOffsetLabel}" Command="{Binding ResetAppLyricsOffsetCommand}"
+                                                    MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
+                                                    Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" />
+                                            <Button Content="+" Command="{Binding IncreaseAppLyricsOffsetCommand}"
+                                                    Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                    ToolTip="Tăng 0.1s cho ứng dụng này (lời sớm hơn)"
+                                                    Style="{StaticResource SubtleActionPillStyle}" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Current Track Offset (− 0.0s + and per-track disable) -->
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasActiveTrackForLyrics}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Separator Background="{DynamicResource HairlineBrush}" />
+                                <Grid Margin="0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="Độ lệch bài đang phát" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                        <TextBlock Text="{Binding CurrentTrackLyricsLabel}" Style="{StaticResource CaptionTextStyle}"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                                BorderThickness="1" CornerRadius="10" Padding="2" Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="−" Command="{Binding DecreaseTrackLyricsOffsetCommand}"
+                                                        Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                        ToolTip="Giảm 0.1s (lời hiện muộn hơn)"
+                                                        Style="{StaticResource SubtleActionPillStyle}" />
+                                                <Button Content="{Binding TrackLyricsOffsetLabel}" Command="{Binding ResetTrackLyricsOffsetCommand}"
+                                                        MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
+                                                        Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
+                                                        Background="Transparent" BorderThickness="0"
+                                                        Foreground="{StaticResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" />
+                                                <Button Content="+" Command="{Binding IncreaseTrackLyricsOffsetCommand}"
+                                                        Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                        ToolTip="Tăng 0.1s (lời hiện sớm hơn)"
+                                                        Style="{StaticResource SubtleActionPillStyle}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Button Content="{Binding ToggleTrackLyricsLabel}"
+                                                Command="{Binding ToggleCurrentTrackLyricsDisabledCommand}"
+                                                Padding="10,4" FontSize="11"
+                                                Style="{StaticResource SubtleActionPillStyle}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <TextBlock Text="Đồng hồ 24 giờ" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding Use24HourClock, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <TextBlock Text="Hiển thị giây trên đồng hồ" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ShowClockSeconds, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
@@ -735,14 +909,14 @@
                     <TextBlock Text="LocalSend v2 (LAN)" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
                     <TextBlock Text="Truyền tệp &amp; văn bản 2 chiều trực tiếp qua Wi-Fi nội bộ, không qua máy chủ đám mây." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <Border Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <TextBlock Text="{Binding ServerStatusText}" Style="{StaticResource SubtitleTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     </Border>
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -756,7 +930,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding LocalSendEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -766,7 +940,7 @@
                                 <TextBlock Text="Tên thiết bị (Alias)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding DeviceAlias}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -776,7 +950,7 @@
                                 <TextBlock Text="Cổng LAN (mặc định 53317)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding LocalSendPort}" Typography.NumeralAlignment="Tabular" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -788,7 +962,7 @@
                                 <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding LocalSendDownloadDir}" Margin="0,0,8,0" />
                                 <Button Grid.Column="2" Style="{StaticResource PillActionButtonStyle}" Content="Chọn..." Command="{Binding BrowseDownloadFolderCommand}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -796,12 +970,156 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Tự nhận từ thiết bị đã tin cậy" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Mặc định tắt để luôn hiện popup xác nhận Tải / Không." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Tự động nhận từ Thiết bị của tôi" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Chỉ áp dụng cho tầng Thiết bị của tôi khi chứng chỉ mTLS khớp. Thiết bị tin cậy và máy lạ luôn hỏi xác nhận." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             IsChecked="{Binding AutoAcceptTrustedFingerprints, Mode=TwoWay}" />
+                                                             IsChecked="{Binding AutoAcceptMyDevices, Mode=TwoWay}" />
                             </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Chỉ nhận từ thiết bị tin cậy" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Trên Wi-Fi riêng tư chỉ nhận máy thuộc Thiết bị của tôi hoặc Thiết bị tin cậy. Wi-Fi công cộng luôn tự động bật chế độ này." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding OnlyAcceptTrustedDevices, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Ẩn nội dung gửi tới từ điện thoại" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Che chữ và tên tệp gửi tới trên cả 3 tầng (giữ nút Show để xem nhanh khi cần)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding HideIncomingTransferPreview, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Thiết bị của tôi (mTLS only, Settings-only promotion) -->
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,12" Margin="0,0,0,16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Thiết bị của tôi (My Device)" Style="{StaticResource TitleTextStyle}" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="Tự nhận trên cả Private &amp; Public Wi-Fi, tự copy chữ vào Clipboard, giữ nút Open cho file nhận về. Bắt buộc LocalSend hỗ trợ mTLS (v1.18+)."
+                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,10" />
+
+                            <ItemsControl ItemsSource="{Binding MyDevices}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}" Content="Gỡ"
+                                                    Margin="8,0,0,0"
+                                                    Command="{Binding DataContext.RemoveTrustedDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Chưa có thiết bị cá nhân nào." Margin="0,2,0,8">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasMyDevices}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <Separator Background="{DynamicResource HairlineBrush}" Margin="0,6,0,8" />
+                            <TextBlock Text="Thêm từ thiết bị đã thấy / đã tin cậy" Style="{StaticResource SubtitleTextStyle}" FontSize="11" Margin="0,0,0,6" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox Grid.Column="0" ItemsSource="{Binding CandidateDevices}"
+                                          SelectedItem="{Binding SelectedCandidateForMyDevice, Mode=TwoWay}"
+                                          DisplayMemberPath="DisplayLabel" Margin="0,0,8,0"
+                                          IsEnabled="{Binding HasCandidateDevices}" />
+                                <Button Grid.Column="1" Style="{StaticResource PillActionButtonStyle}" Content="Xác nhận &amp; Thêm"
+                                        Command="{Binding ConfirmAddMyDeviceCommand}" IsEnabled="{Binding HasCandidateDevices}" />
+                            </Grid>
+                            <TextBlock Text="{Binding SelectedCandidateFingerprintFull, StringFormat=Fingerprint: {0}}"
+                                       FontSize="10" TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasCandidateDevices}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Thiết bị tin cậy (Trusted) -->
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,12" Margin="0,0,0,16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Thiết bị tin cậy (Trusted)" Style="{StaticResource TitleTextStyle}" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="Được phép gửi qua cả trên Wi-Fi công cộng nhưng luôn hỏi xác nhận trước khi nhận. File nhận về gắn Mark of the Web."
+                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                            <ItemsControl ItemsSource="{Binding TrustedDevices}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}" Content="Gỡ"
+                                                    Margin="8,0,0,0"
+                                                    Command="{Binding DataContext.RemoveTrustedDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Chưa có thiết bị tin cậy." Margin="0,2,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasTrustedDevices}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
                     </Border>
 
@@ -832,8 +1150,8 @@
                     <TextBlock Text="Clipboard &amp; Lưu trữ" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
                     <TextBlock Text="Mọi dữ liệu sao chép được lưu hoàn toàn cục bộ trên máy tính." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -847,7 +1165,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding ClipboardPersistToDisk, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -857,7 +1175,7 @@
                                 <TextBlock Text="Số mục tối đa" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding ClipboardMaxItems}" Typography.NumeralAlignment="Tabular" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -897,14 +1215,14 @@
                     <TextBlock Text="AI Agents &amp; Hooks" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
                     <TextBlock Text="Theo dõi trạng thái Working / Done của Antigravity, Codex và Claude Code qua hook chính thức (không chặn lệnh)." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <Border Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <TextBlock Text="{Binding HookStatusText}" Style="{StaticResource SubtitleTextStyle}"
                                    Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     </Border>
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -918,7 +1236,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding AntigravityHookEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -932,7 +1250,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding CodexHookEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -946,7 +1264,7 @@
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding CodexSessionWatcherEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -984,15 +1302,15 @@
                     <TextBlock Text="Telegram Bot (1 chiều)" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
                     <TextBlock Text="Kết nối internet tùy chọn duy nhất — gửi thông báo Working / Done về Telegram cá nhân." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <TextBlock Text="Bật thông báo Telegram Bot" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding TelegramEnabled, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <StackPanel Margin="0,12">
                                 <Grid>
@@ -1022,7 +1340,7 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </StackPanel>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -1032,7 +1350,7 @@
                                 <TextBlock Text="Chat ID cá nhân" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding TelegramChatId}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -1042,14 +1360,14 @@
                                 <TextBlock Text="Chống spam (giây)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding TelegramDebounceSeconds}" Typography.NumeralAlignment="Tabular" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <TextBlock Text="Báo khi phiên hoàn tất (Done)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding TelegramNotifyOnDone, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <TextBlock Text="Báo khi bắt đầu chạy (Working)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
@@ -1087,8 +1405,8 @@
                     <TextBlock Text="Tất cả ảnh chụp và video MP4 được xử lý và lưu 100% cục bộ trên máy."
                                Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" Margin="0,0,0,12">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Margin="0,0,0,12">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -1103,7 +1421,7 @@
                                     <Button Style="{StaticResource PillActionButtonStyle}" Content="Mở" Command="{Binding OpenCaptureDirCommand}" />
                                 </StackPanel>
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
@@ -1113,7 +1431,7 @@
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding HideIslandFromCapture, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
@@ -1123,7 +1441,7 @@
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding AutoSaveScreenshotPng, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <TextBlock Text="Tốc độ khung hình (FPS)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
@@ -1131,7 +1449,7 @@
                                                            Options="{Binding FpsOptions}"
                                                            SelectedValue="{Binding SelectedRecordingFps, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <TextBlock Text="Chất lượng video MP4" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
@@ -1142,8 +1460,8 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" Margin="0,0,0,12">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Margin="0,0,0,12">
                         <StackPanel>
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -1157,7 +1475,7 @@
                                 <TextBlock Grid.Column="2" Text="{Binding ScreenshotHotkeyStatus}" Foreground="{StaticResource DangerFgBrush}"
                                            FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
                                 <Grid.ColumnDefinitions>
@@ -1200,45 +1518,89 @@
                     <TextBlock Text="Hiển thị trạng thái âm lượng, độ sáng, quyền riêng tư micro và pin Bluetooth ngay trên đảo."
                                Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Thanh âm lượng (Volume Flyout)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Trượt hiện pill % trong 1.5 giây khi thay đổi âm lượng hệ thống." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Trượt hiện pill % trong 1.5 giây khi thay đổi âm lượng hệ thống." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding EnableVolumeFlyout, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Thanh độ sáng (Brightness Flyout)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Tự động bỏ qua êm trên màn hình rời không hỗ trợ WMI." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Tự động bỏ qua êm trên màn hình rời không hỗ trợ WMI." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding EnableBrightnessFlyout, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Chấm cảnh báo Micro (Mic Privacy)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Hiện chấm cam cạnh phải pill khi có app dùng mic. Bấm để tắt/bật nhanh mic." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Hiện chấm cam cạnh phải pill khi có app dùng mic. Bấm để tắt/bật nhanh mic." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding EnableMicPrivacyIndicator, Mode=TwoWay}" />
                             </Grid>
-                            <Separator Background="{StaticResource HairlineBrush}" />
+                            <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Pin thiết bị Bluetooth" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Hiện chip pin gọn trong tab Now và nhắc nhẹ khi pin xuống dưới 20%." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Chỉ báo Camera" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện chấm xanh lá khi có app dùng camera. Độc lập với chỉ báo micro và nhận diện cuộc họp." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
-                                <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableCameraPrivacyIndicator, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Che nội dung nhạy cảm mặc định" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Ẩn chi tiết copy toast và tên tệp gửi đi để tránh lộ khi chia sẻ màn hình (riêng nội dung nhận từ điện thoại chỉnh trong mục LocalSend)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             IsChecked="{Binding MaskSensitivePreviewsByDefault, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Pin thiết bị Bluetooth" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện chip pin gọn trong tab Now và nhắc nhẹ khi pin xuống dưới 20%." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              IsChecked="{Binding EnableBluetoothBattery, Mode=TwoWay}" />
                             </Grid>
                         </StackPanel>
@@ -1270,8 +1632,8 @@
                     </StackPanel>
 
                     <!-- Update Card -->
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <!-- Header row: logo + version status -->
                             <Grid>
@@ -1330,7 +1692,7 @@
                                         Command="{Binding CheckForUpdatesCommand}" />
                             </Grid>
 
-                            <Separator Background="{StaticResource HairlineBrush}" Margin="0,12" />
+                            <Separator Background="{DynamicResource HairlineBrush}" Margin="0,12" />
 
                             <!-- Auto-check toggle -->
                             <Grid>
@@ -1360,8 +1722,8 @@
                                     </Style>
                                 </StackPanel.Style>
 
-                                <Border Background="{StaticResource SettingsBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
-                                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" MaxHeight="140">
+                                <Border Background="{DynamicResource SettingsBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
+                                        BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" MaxHeight="140">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding UpdateReleaseNotes}">
                                             <ItemsControl.ItemTemplate>
@@ -1388,7 +1750,7 @@
                                 </Border>
 
                                 <!-- Per-machine UAC notice -->
-                                <Border Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12,8" Margin="0,0,0,12"
+                                <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="12,8" Margin="0,0,0,12"
                                         BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1">
                                     <Border.Style>
                                         <Style TargetType="Border">
@@ -1423,7 +1785,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress, Mode=OneWay}"
                                                  Height="8" VerticalAlignment="Center" Margin="0,0,12,0"
-                                                 Foreground="{StaticResource AccentPrimaryBrush}" Background="{StaticResource CardBgBrush}"
+                                                 Foreground="{StaticResource AccentPrimaryBrush}" Background="{DynamicResource CardBgBrush}"
                                                  BorderThickness="0" />
                                     <TextBlock Grid.Column="1" Text="{Binding UpdateDownloadPercentText}"
                                                Style="{StaticResource TitleTextStyle}" FontSize="11"
@@ -1495,8 +1857,8 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{StaticResource SettingsCardBrush}" CornerRadius="12" Padding="20"
-                            BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="20"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Cam kết cục bộ" Style="{StaticResource TitleTextStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="• Tệp, Clipboard, File Tray và Ghi chú chỉ nằm trên máy tính và mạng LAN (LocalSend v2)." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />

@@ -29,6 +29,8 @@ public enum SettingsSection
     About
 }
 
+public sealed record DeviceCandidateItem(string Fingerprint, string Alias, string DisplayLabel);
+
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly AppSettings _settings;
@@ -36,12 +38,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly LocalSendServer _localSendServer;
     private readonly LocalSendDiscoveryService _discoveryService;
     private readonly PeerRegistry _peerRegistry;
+    private readonly TrustedDeviceStore? _trustedDeviceStore;
     private readonly ClipboardHistoryStore? _clipboardStore;
     private readonly HookConfigManager? _hookConfigManager;
     private readonly CodexSessionWatcher? _codexWatcher;
     private readonly TelegramNotifier? _telegramNotifier;
     private readonly DpapiSecretStore? _secretStore;
     private readonly UpdateCoordinator? _updateCoordinator;
+    private readonly NowTabViewModel? _nowTabVm;
     private readonly DispatcherTimer _visualSaveTimer;
     private bool _isLoading = true;
     private bool _initialAntigravityHookEnabled;
@@ -53,6 +57,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         new SegmentOption("Pill", IslandShape.Pill),
         new SegmentOption("Notch", IslandShape.Notch)
+    };
+
+    public IReadOnlyList<SegmentOption> ThemeOptions { get; } = new[]
+    {
+        new SegmentOption("Obsidian", IslandTheme.Obsidian),
+        new SegmentOption("Midnight Glass", IslandTheme.MidnightGlass),
+        new SegmentOption("Adaptive Tint", IslandTheme.AdaptiveTint)
     };
 
     public IReadOnlyList<SegmentOption> DisplayModeOptions { get; } = new[]
@@ -79,13 +90,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     // Live Visual Settings
     [ObservableProperty] private object _selectedIslandShape = IslandShape.Notch;
+    [ObservableProperty] private object _selectedTheme = IslandTheme.Obsidian;
     [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
     [ObservableProperty] private bool _gameModeManualEnabled;
     [ObservableProperty] private bool _hideOnExclusiveFullscreen;
     [ObservableProperty] private bool _showCopyToastOnIsland;
     [ObservableProperty] private bool _lyricsSyncEnabled;
-    [ObservableProperty] private double _lyricsOffsetSeconds = 0.6;
-    [ObservableProperty] private bool _adaptiveSpectrumColors;
+    [ObservableProperty] private bool _showLyricsOnPill;
+    [ObservableProperty] private bool _enableEstimatedWordSweep = true;
+    [ObservableProperty] private bool _enableMusicSpectrum;
     [ObservableProperty] private bool _use24HourClock;
     [ObservableProperty] private bool _showClockSeconds;
     [ObservableProperty] private bool _showClockDateOnPill;
@@ -93,11 +106,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string? _selectedMonitorDeviceName;
 
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
-    public string LyricsOffsetLabel => Math.Abs(LyricsOffsetSeconds) < 0.05
-        ? "0.0s"
-        : LyricsOffsetSeconds > 0
-            ? $"+{LyricsOffsetSeconds:0.0}s"
-            : $"{LyricsOffsetSeconds:0.0}s";
+
+    // Lyrics per-device, per-app & per-track offsets (live bound to NowTabViewModel)
+    public string CurrentOutputDeviceName => _nowTabVm?.CurrentDeviceName ?? "Default audio output";
+    public string DeviceLyricsOffsetLabel => _nowTabVm?.CurrentDeviceOffsetLabel ?? "0.0s";
+    public bool HasActiveAppForLyrics => _nowTabVm?.HasActiveAppForLyrics ?? false;
+    public string CurrentAppLyricsLabel => _nowTabVm?.CurrentAppOffsetDisplayName ?? string.Empty;
+    public string AppLyricsOffsetLabel => _nowTabVm?.CurrentAppOffsetLabel ?? "0.0s";
+    public bool HasActiveTrackForLyrics => _nowTabVm?.HasActiveTrackForLyrics ?? false;
+    public string CurrentTrackLyricsLabel => _nowTabVm?.CurrentTrackDisplayLabel ?? string.Empty;
+    public string TrackLyricsOffsetLabel => _nowTabVm?.CurrentTrackOffsetLabel ?? "0.0s";
+    public bool IsCurrentTrackLyricsDisabled => _nowTabVm?.IsCurrentTrackLyricsDisabled ?? false;
+    public string ToggleTrackLyricsLabel => IsCurrentTrackLyricsDisabled ? "Bật lại" : "Tắt bài này";
 
     // LocalSend Settings
     [ObservableProperty] private string _deviceAlias = string.Empty;
@@ -105,6 +125,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _localSendEnabled;
     [ObservableProperty] private string _localSendDownloadDir = string.Empty;
     [ObservableProperty] private bool _autoAcceptTrustedFingerprints;
+    [ObservableProperty] private bool _onlyAcceptTrustedDevices;
+    [ObservableProperty] private bool _autoAcceptMyDevices = true;
+    [ObservableProperty] private bool _hideIncomingTransferPreview = true;
+    [ObservableProperty] private DeviceCandidateItem? _selectedCandidateForMyDevice;
+    [ObservableProperty] private string _selectedCandidateFingerprintFull = string.Empty;
+    [ObservableProperty] private bool _hasMyDevices;
+    [ObservableProperty] private bool _hasTrustedDevices;
+    [ObservableProperty] private bool _hasCandidateDevices;
     [ObservableProperty] private string _serverStatusText = string.Empty;
     [ObservableProperty] private bool _isPortWarning;
 
@@ -146,6 +174,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _enableVolumeFlyout;
     [ObservableProperty] private bool _enableBrightnessFlyout;
     [ObservableProperty] private bool _enableMicPrivacyIndicator;
+    [ObservableProperty] private bool _enableCameraPrivacyIndicator;
+    [ObservableProperty] private bool _maskSensitivePreviewsByDefault;
     [ObservableProperty] private bool _enableBluetoothBattery;
     [ObservableProperty] private bool _startWithWindows;
 
@@ -187,6 +217,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<MonitorBounds> Monitors { get; } = new();
     public ObservableCollection<LocalSendPeer> Peers { get; } = new();
+    public ObservableCollection<TrustedDeviceEntry> MyDevices { get; } = new();
+    public ObservableCollection<TrustedDeviceEntry> TrustedDevices { get; } = new();
+    public ObservableCollection<DeviceCandidateItem> CandidateDevices { get; } = new();
 
     public event Action? VisualSettingsChanged;
     public event Action? SettingsApplied;
@@ -204,19 +237,30 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         CodexSessionWatcher? codexWatcher = null,
         TelegramNotifier? telegramNotifier = null,
         DpapiSecretStore? secretStore = null,
-        UpdateCoordinator? updateCoordinator = null)
+        UpdateCoordinator? updateCoordinator = null,
+        TrustedDeviceStore? trustedDeviceStore = null,
+        NowTabViewModel? nowTabVm = null)
     {
         _settings = settings;
         _settingsStore = settingsStore;
         _localSendServer = localSendServer;
         _discoveryService = discoveryService;
         _peerRegistry = peerRegistry;
+        _trustedDeviceStore = trustedDeviceStore;
         _clipboardStore = clipboardStore;
         _hookConfigManager = hookConfigManager;
         _codexWatcher = codexWatcher;
         _telegramNotifier = telegramNotifier;
         _secretStore = secretStore;
         _updateCoordinator = updateCoordinator;
+        _nowTabVm = nowTabVm;
+
+        if (_nowTabVm is not null)
+            _nowTabVm.LyricsTimingSettingsChanged += OnLyricsTimingSettingsChanged;
+
+        _peerRegistry.PeersChanged += OnPeersChanged;
+        if (_trustedDeviceStore is not null)
+            _trustedDeviceStore.DevicesChanged += OnTrustedDevicesChanged;
 
         if (_updateCoordinator is not null)
         {
@@ -241,13 +285,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void LoadFromSettings()
     {
         SelectedIslandShape = _settings.IslandShape;
+        SelectedTheme = _settings.Theme;
         SelectedDisplayMode = _settings.DisplayMode;
         GameModeManualEnabled = _settings.GameModeManualEnabled;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
         ShowCopyToastOnIsland = _settings.ShowCopyToastOnIsland;
         LyricsSyncEnabled = _settings.LyricsSyncEnabled;
-        LyricsOffsetSeconds = Math.Clamp(_settings.LyricsOffsetSeconds, -3.0, 3.0);
-        AdaptiveSpectrumColors = _settings.AdaptiveSpectrumColors;
+        ShowLyricsOnPill = _settings.ShowLyricsOnPill;
+        EnableEstimatedWordSweep = _settings.EnableEstimatedWordSweep;
+        EnableMusicSpectrum = _settings.EnableMusicSpectrum;
         Use24HourClock = _settings.Use24HourClock;
         ShowClockSeconds = _settings.ShowClockSeconds;
         ShowClockDateOnPill = _settings.ShowClockDateOnPill;
@@ -259,6 +305,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         LocalSendEnabled = _settings.LocalSendEnabled;
         LocalSendDownloadDir = _settings.LocalSendDownloadDir;
         AutoAcceptTrustedFingerprints = _settings.AutoAcceptTrustedFingerprints;
+        OnlyAcceptTrustedDevices = _settings.OnlyAcceptTrustedDevices;
+        AutoAcceptMyDevices = _settings.AutoAcceptMyDevices;
+        HideIncomingTransferPreview = _settings.HideIncomingTransferPreview;
 
         ClipboardPersistToDisk = _settings.ClipboardPersistToDisk;
         ClipboardMaxItems = _settings.ClipboardMaxItems;
@@ -291,6 +340,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         EnableVolumeFlyout = _settings.EnableVolumeFlyout;
         EnableBrightnessFlyout = _settings.EnableBrightnessFlyout;
         EnableMicPrivacyIndicator = _settings.EnableMicPrivacyIndicator;
+        EnableCameraPrivacyIndicator = _settings.EnableCameraPrivacyIndicator;
+        MaskSensitivePreviewsByDefault = _settings.MaskSensitivePreviewsByDefault;
         EnableBluetoothBattery = _settings.EnableBluetoothBattery;
         StartWithWindows = WindowsStartupService.IsEnabled();
         _settings.StartWithWindows = StartWithWindows;
@@ -315,17 +366,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _claudeCodeHookModified = true;
     }
 
+    partial void OnSelectedThemeChanged(object value) => ApplyVisualLive();
     partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
     partial void OnGameModeManualEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnHideOnExclusiveFullscreenChanged(bool value) => ApplyVisualLive();
     partial void OnShowCopyToastOnIslandChanged(bool value) => ApplyVisualLive();
     partial void OnLyricsSyncEnabledChanged(bool value) => ApplyVisualLive();
-    partial void OnLyricsOffsetSecondsChanged(double value)
-    {
-        OnPropertyChanged(nameof(LyricsOffsetLabel));
-        ApplyVisualLive();
-    }
-    partial void OnAdaptiveSpectrumColorsChanged(bool value) => ApplyVisualLive();
+    partial void OnShowLyricsOnPillChanged(bool value) => ApplyVisualLive();
+    partial void OnEnableEstimatedWordSweepChanged(bool value) => ApplyVisualLive();
+    partial void OnEnableMusicSpectrumChanged(bool value) => ApplyVisualLive();
     partial void OnUse24HourClockChanged(bool value) => ApplyVisualLive();
     partial void OnShowClockSecondsChanged(bool value) => ApplyVisualLive();
     partial void OnShowClockDateOnPillChanged(bool value) => ApplyVisualLive();
@@ -345,6 +394,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnEnableVolumeFlyoutChanged(bool value) => ApplyStage3Live();
     partial void OnEnableBrightnessFlyoutChanged(bool value) => ApplyStage3Live();
     partial void OnEnableMicPrivacyIndicatorChanged(bool value) => ApplyStage3Live();
+    partial void OnEnableCameraPrivacyIndicatorChanged(bool value) => ApplyStage3Live();
+    partial void OnMaskSensitivePreviewsByDefaultChanged(bool value) => ApplyStage3Live();
     partial void OnEnableBluetoothBatteryChanged(bool value) => ApplyStage3Live();
 
     private void ApplyStage3Live()
@@ -357,6 +408,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.EnableVolumeFlyout = EnableVolumeFlyout;
         _settings.EnableBrightnessFlyout = EnableBrightnessFlyout;
         _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
+        _settings.EnableCameraPrivacyIndicator = EnableCameraPrivacyIndicator;
+        _settings.MaskSensitivePreviewsByDefault = MaskSensitivePreviewsByDefault;
         _settings.EnableBluetoothBattery = EnableBluetoothBattery;
         Stage3SettingsChanged?.Invoke();
         _visualSaveTimer.Stop();
@@ -397,6 +450,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         if (SelectedIslandShape is IslandShape shape)
             _settings.IslandShape = shape;
+        if (SelectedTheme is IslandTheme theme)
+            _settings.Theme = theme;
         if (SelectedDisplayMode is NotchDisplayMode mode)
             _settings.DisplayMode = mode;
 
@@ -404,8 +459,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.HideOnExclusiveFullscreen = HideOnExclusiveFullscreen;
         _settings.ShowCopyToastOnIsland = ShowCopyToastOnIsland;
         _settings.LyricsSyncEnabled = LyricsSyncEnabled;
-        _settings.LyricsOffsetSeconds = Math.Clamp(LyricsOffsetSeconds, -3.0, 3.0);
-        _settings.AdaptiveSpectrumColors = AdaptiveSpectrumColors;
+        _settings.ShowLyricsOnPill = ShowLyricsOnPill;
+        _settings.EnableEstimatedWordSweep = EnableEstimatedWordSweep;
+        _settings.EnableMusicSpectrum = EnableMusicSpectrum;
+        _settings.AdaptiveSpectrumColors = true;
         _settings.Use24HourClock = Use24HourClock;
         _settings.ShowClockSeconds = ShowClockSeconds;
         _settings.ShowClockDateOnPill = ShowClockDateOnPill;
@@ -444,6 +501,96 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Peers.Clear();
         foreach (var p in _peerRegistry.GetPeers())
             Peers.Add(p);
+
+        RefreshTrustedDeviceLists();
+    }
+
+    private void OnPeersChanged()
+    {
+        Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            Peers.Clear();
+            foreach (var p in _peerRegistry.GetPeers())
+                Peers.Add(p);
+            RefreshTrustedDeviceLists();
+        });
+    }
+
+    private void OnTrustedDevicesChanged()
+    {
+        Application.Current?.Dispatcher.BeginInvoke(RefreshTrustedDeviceLists);
+    }
+
+    private void RefreshTrustedDeviceLists()
+    {
+        MyDevices.Clear();
+        TrustedDevices.Clear();
+        var mySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (_trustedDeviceStore is not null)
+        {
+            foreach (var d in _trustedDeviceStore.GetByTier(DeviceTrustTier.MyDevice))
+            {
+                MyDevices.Add(d);
+                mySet.Add(FingerprintFormatter.Normalize(d.Fingerprint));
+            }
+            foreach (var d in _trustedDeviceStore.GetByTier(DeviceTrustTier.Trusted))
+                TrustedDevices.Add(d);
+        }
+
+        HasMyDevices = MyDevices.Count > 0;
+        HasTrustedDevices = TrustedDevices.Count > 0;
+
+        var prevFp = SelectedCandidateForMyDevice?.Fingerprint;
+        CandidateDevices.Clear();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in _peerRegistry.GetPeers())
+        {
+            var fp = FingerprintFormatter.Normalize(p.Fingerprint);
+            if (fp.Length == 0 || mySet.Contains(fp) || !seen.Add(fp))
+                continue;
+            CandidateDevices.Add(new DeviceCandidateItem(fp, p.Alias, $"{p.Alias} · {FingerprintFormatter.ShortDisplay(fp)}"));
+        }
+        foreach (var t in TrustedDevices)
+        {
+            var fp = FingerprintFormatter.Normalize(t.Fingerprint);
+            if (fp.Length == 0 || mySet.Contains(fp) || !seen.Add(fp))
+                continue;
+            CandidateDevices.Add(new DeviceCandidateItem(fp, t.Alias, $"{t.Alias} · {FingerprintFormatter.ShortDisplay(fp)}"));
+        }
+
+        HasCandidateDevices = CandidateDevices.Count > 0;
+        SelectedCandidateForMyDevice = prevFp is not null
+            ? CandidateDevices.FirstOrDefault(c => string.Equals(c.Fingerprint, prevFp, StringComparison.OrdinalIgnoreCase)) ?? CandidateDevices.FirstOrDefault()
+            : CandidateDevices.FirstOrDefault();
+    }
+
+    partial void OnSelectedCandidateForMyDeviceChanged(DeviceCandidateItem? value)
+    {
+        SelectedCandidateFingerprintFull = value is null
+            ? string.Empty
+            : value.Fingerprint;
+    }
+
+    [RelayCommand]
+    private void ConfirmAddMyDevice()
+    {
+        var candidate = SelectedCandidateForMyDevice;
+        if (candidate is null || _trustedDeviceStore is null)
+            return;
+        _trustedDeviceStore.SetTier(
+            candidate.Fingerprint,
+            candidate.Alias,
+            DeviceTrustTier.MyDevice);
+        ServerStatusText = $"Đã thêm \"{candidate.Alias}\" vào Thiết bị của tôi.";
+    }
+
+    [RelayCommand]
+    private void RemoveTrustedDevice(TrustedDeviceEntry? entry)
+    {
+        if (entry is null || _trustedDeviceStore is null)
+            return;
+        _trustedDeviceStore.SetTier(entry.Fingerprint, entry.Alias, DeviceTrustTier.Unknown);
     }
 
     public void RefreshServerStatus()
@@ -501,13 +648,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void CopyFirewallCommand()
     {
         int port = Math.Clamp(LocalSendPort, 1024, 65535);
+        var exePath = Environment.ProcessPath ?? System.IO.Path.Combine(AppContext.BaseDirectory, "FloatingIsland.exe");
         var cmd =
             $"netsh advfirewall firewall add rule name=\"FloatingIsland LocalSend TCP\" dir=in action=allow protocol=TCP localport={port} profile=private && " +
-            "netsh advfirewall firewall add rule name=\"FloatingIsland LocalSend UDP\" dir=in action=allow protocol=UDP localport=53317 profile=private";
+            "netsh advfirewall firewall add rule name=\"FloatingIsland LocalSend UDP\" dir=in action=allow protocol=UDP localport=53317 profile=private && " +
+            $"netsh advfirewall firewall add rule name=\"FloatingIsland QR Share\" dir=in action=allow program=\"{exePath}\" profile=private";
         try
         {
             Clipboard.SetText(cmd);
-            ServerStatusText = "Đã copy lệnh mở Firewall TCP & UDP (profile Private) vào Clipboard.";
+            ServerStatusText = "Đã copy lệnh mở Firewall (chỉ profile Private, gồm cổng QR) vào Clipboard.";
         }
         catch
         {
@@ -574,6 +723,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.LocalSendEnabled = LocalSendEnabled;
         _settings.LocalSendDownloadDir = LocalSendDownloadDir;
         _settings.AutoAcceptTrustedFingerprints = AutoAcceptTrustedFingerprints;
+        _settings.OnlyAcceptTrustedDevices = OnlyAcceptTrustedDevices;
+        _settings.AutoAcceptMyDevices = AutoAcceptMyDevices;
+        _settings.HideIncomingTransferPreview = HideIncomingTransferPreview;
 
         _settings.ClipboardPersistToDisk = ClipboardPersistToDisk;
         _settings.ClipboardMaxItems = Math.Clamp(ClipboardMaxItems, 10, 1000);
@@ -655,6 +807,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.EnableVolumeFlyout = EnableVolumeFlyout;
         _settings.EnableBrightnessFlyout = EnableBrightnessFlyout;
         _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
+        _settings.EnableCameraPrivacyIndicator = EnableCameraPrivacyIndicator;
+        _settings.MaskSensitivePreviewsByDefault = MaskSensitivePreviewsByDefault;
         _settings.EnableBluetoothBattery = EnableBluetoothBattery;
         _settings.StartWithWindows = StartWithWindows;
         _settings.AutoCheckUpdates = AutoCheckUpdates;
@@ -761,8 +915,57 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         return utc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
     }
 
+    [RelayCommand]
+    private void DecreaseDeviceLyricsOffset() => _nowTabVm?.AdjustDeviceOffset(-0.1);
+
+    [RelayCommand]
+    private void IncreaseDeviceLyricsOffset() => _nowTabVm?.AdjustDeviceOffset(0.1);
+
+    [RelayCommand]
+    private void ResetDeviceLyricsOffset() => _nowTabVm?.ResetDeviceOffset();
+
+    [RelayCommand]
+    private void DecreaseAppLyricsOffset() => _nowTabVm?.AdjustAppOffset(-0.1);
+
+    [RelayCommand]
+    private void IncreaseAppLyricsOffset() => _nowTabVm?.AdjustAppOffset(0.1);
+
+    [RelayCommand]
+    private void ResetAppLyricsOffset() => _nowTabVm?.ResetAppOffset();
+
+    [RelayCommand]
+    private void DecreaseTrackLyricsOffset() => _nowTabVm?.AdjustTrackOffset(-0.1);
+
+    [RelayCommand]
+    private void IncreaseTrackLyricsOffset() => _nowTabVm?.AdjustTrackOffset(0.1);
+
+    [RelayCommand]
+    private void ResetTrackLyricsOffset() => _nowTabVm?.ResetTrackOffset();
+
+    [RelayCommand]
+    private void ToggleCurrentTrackLyricsDisabled() => _nowTabVm?.ToggleCurrentTrackLyricsDisabled();
+
+    private void OnLyricsTimingSettingsChanged()
+    {
+        OnPropertyChanged(nameof(CurrentOutputDeviceName));
+        OnPropertyChanged(nameof(DeviceLyricsOffsetLabel));
+        OnPropertyChanged(nameof(HasActiveAppForLyrics));
+        OnPropertyChanged(nameof(CurrentAppLyricsLabel));
+        OnPropertyChanged(nameof(AppLyricsOffsetLabel));
+        OnPropertyChanged(nameof(HasActiveTrackForLyrics));
+        OnPropertyChanged(nameof(CurrentTrackLyricsLabel));
+        OnPropertyChanged(nameof(TrackLyricsOffsetLabel));
+        OnPropertyChanged(nameof(IsCurrentTrackLyricsDisabled));
+        OnPropertyChanged(nameof(ToggleTrackLyricsLabel));
+    }
+
     public void Dispose()
     {
+        _peerRegistry.PeersChanged -= OnPeersChanged;
+        if (_nowTabVm is not null)
+            _nowTabVm.LyricsTimingSettingsChanged -= OnLyricsTimingSettingsChanged;
+        if (_trustedDeviceStore is not null)
+            _trustedDeviceStore.DevicesChanged -= OnTrustedDevicesChanged;
         if (_updateCoordinator is not null)
             _updateCoordinator.StateChanged -= OnUpdateStateChanged;
         if (_visualSaveTimer.IsEnabled)

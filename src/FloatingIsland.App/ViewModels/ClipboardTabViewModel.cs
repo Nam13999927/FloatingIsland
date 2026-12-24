@@ -17,12 +17,14 @@ public sealed partial class ClipboardFilterPillViewModel : ObservableObject
     public string Label { get; }
     public bool IsCustomFolder { get; }
     [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private int _count;
 
-    public ClipboardFilterPillViewModel(string key, string label, bool isCustomFolder)
+    public ClipboardFilterPillViewModel(string key, string label, bool isCustomFolder, int count = 0)
     {
         Key = key;
         Label = label;
         IsCustomFolder = isCustomFolder;
+        _count = count;
     }
 }
 
@@ -39,6 +41,12 @@ public sealed partial class ClipboardItemViewModel : ObservableObject
     public bool HasFolder => !string.IsNullOrWhiteSpace(Entry.FolderName);
     public string SourceAppLabel => string.IsNullOrWhiteSpace(Entry.SourceAppName) ? "System" : Entry.SourceAppName;
     public string PreviewText { get; }
+    public string MaskedPreviewText => Entry.ContentType switch
+    {
+        ClipboardContentType.Image => "Image hidden",
+        ClipboardContentType.Files => Entry.FilePaths.Count == 1 ? "File hidden" : $"{Entry.FilePaths.Count} files hidden",
+        _ => "••••••••••••"
+    };
     public ImageSource? Thumbnail { get; }
 
     [ObservableProperty] private string _relativeTimeText = string.Empty;
@@ -55,11 +63,11 @@ public sealed partial class ClipboardItemViewModel : ObservableObject
     {
         var elapsed = DateTimeOffset.UtcNow - Entry.CreatedAt;
         if (elapsed.TotalSeconds < 45)
-            RelativeTimeText = "vừa xong";
+            RelativeTimeText = "now";
         else if (elapsed.TotalMinutes < 60)
-            RelativeTimeText = $"{Math.Max(1, (int)elapsed.TotalMinutes)}p trước";
+            RelativeTimeText = $"{Math.Max(1, (int)elapsed.TotalMinutes)}m";
         else if (elapsed.TotalHours < 24)
-            RelativeTimeText = $"{Math.Max(1, (int)elapsed.TotalHours)}g trước";
+            RelativeTimeText = $"{Math.Max(1, (int)elapsed.TotalHours)}h";
         else
             RelativeTimeText = Entry.CreatedAt.ToLocalTime().ToString("dd/MM");
     }
@@ -69,10 +77,10 @@ public sealed partial class ClipboardItemViewModel : ObservableObject
         return entry.ContentType switch
         {
             ClipboardContentType.Text => NormalizePreview(entry.TextContent),
-            ClipboardContentType.Image => "Hình ảnh (PNG)",
+            ClipboardContentType.Image => "Image (PNG)",
             ClipboardContentType.Files => entry.FilePaths.Count == 1
                 ? Path.GetFileName(entry.FilePaths[0])
-                : $"{entry.FilePaths.Count} tệp · {Path.GetFileName(entry.FilePaths[0])}",
+                : $"{entry.FilePaths.Count} files · {Path.GetFileName(entry.FilePaths[0])}",
             _ => string.Empty
         };
     }
@@ -96,6 +104,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
     [ObservableProperty] private string _activeFilterKey = ClipboardHistoryStore.FilterAll;
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private bool _isPaused;
+    [ObservableProperty] private bool _isPrivacyMasked;
     [ObservableProperty] private bool _isAddingFolder;
     [ObservableProperty] private string _newFolderName = string.Empty;
     [ObservableProperty] private string _statusBannerText = string.Empty;
@@ -163,25 +172,32 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
         }
 
         Filters.Clear();
-        Filters.Add(new ClipboardFilterPillViewModel(ClipboardHistoryStore.FilterAll, "Tất cả", false)
+        Filters.Add(new ClipboardFilterPillViewModel(ClipboardHistoryStore.FilterAll, "All", false, _store.Query(ClipboardHistoryStore.FilterAll, null).Count)
         {
             IsSelected = string.Equals(ActiveFilterKey, ClipboardHistoryStore.FilterAll, StringComparison.OrdinalIgnoreCase)
         });
-        Filters.Add(new ClipboardFilterPillViewModel(ClipboardHistoryStore.FilterPinned, "Đã ghim", false)
+        Filters.Add(new ClipboardFilterPillViewModel(ClipboardHistoryStore.FilterPinned, "Pinned", false, _store.Query(ClipboardHistoryStore.FilterPinned, null).Count)
         {
             IsSelected = string.Equals(ActiveFilterKey, ClipboardHistoryStore.FilterPinned, StringComparison.OrdinalIgnoreCase)
         });
         foreach (var f in folders)
         {
-            Filters.Add(new ClipboardFilterPillViewModel(f, f, true)
+            Filters.Add(new ClipboardFilterPillViewModel(f, f, true, _store.Query(f, null).Count)
             {
                 IsSelected = string.Equals(ActiveFilterKey, f, StringComparison.OrdinalIgnoreCase)
             });
         }
     }
 
+    private void UpdateFilterCounts()
+    {
+        foreach (var pill in Filters)
+            pill.Count = _store.Query(pill.Key, null).Count;
+    }
+
     public void RefreshItems()
     {
+        UpdateFilterCounts();
         var entries = _store.Query(ActiveFilterKey, SearchQuery);
         var activeIds = new HashSet<string>(entries.Select(e => e.Id), StringComparer.Ordinal);
         foreach (var stale in _thumbCache.Keys.Where(k => !activeIds.Contains(k)).ToList())
@@ -251,7 +267,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
             var existing = item.Entry.FilePaths.Where(p => File.Exists(p) || Directory.Exists(p)).ToList();
             if (existing.Count == 0)
             {
-                ShowBanner("Tệp không còn tồn tại trên đĩa.");
+                ShowBanner("File no longer exists.");
                 return;
             }
             ShowBanner(await _localSendTab.QuickSendFilesAsync(existing, targetPeer));
@@ -296,7 +312,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
     {
         if (_store.CreateFolder(NewFolderName))
         {
-            ShowBanner($"Đã tạo thư mục \"{NewFolderName.Trim()}\"");
+            ShowBanner($"Created \"{NewFolderName.Trim()}\"");
             NewFolderName = string.Empty;
             IsAddingFolder = false;
         }
@@ -306,7 +322,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
     private void DeleteFolder(string? folderName)
     {
         if (!string.IsNullOrWhiteSpace(folderName) && _store.DeleteFolder(folderName))
-            ShowBanner($"Đã xóa thư mục \"{folderName}\"");
+            ShowBanner($"Deleted \"{folderName}\"");
     }
 
     [RelayCommand]
@@ -314,14 +330,20 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
     {
         _store.IsPaused = !_store.IsPaused;
         IsPaused = _store.IsPaused;
-        ShowBanner(IsPaused ? "Đã tạm dừng ghi Clipboard" : "Đã tiếp tục ghi Clipboard");
+        ShowBanner(IsPaused ? "Paused" : "Resumed");
+    }
+
+    [RelayCommand]
+    private void TogglePrivacyMask()
+    {
+        IsPrivacyMasked = !IsPrivacyMasked;
     }
 
     [RelayCommand]
     private void ClearUnpinned()
     {
         _store.ClearUnpinned();
-        ShowBanner("Đã xóa các mục chưa ghim");
+        ShowBanner("Cleared unpinned");
     }
 
     [RelayCommand]
@@ -342,7 +364,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
         else if (item.IsFiles)
             ok = WpfClipboardMonitor.TrySetClipboardFiles(item.Entry.FilePaths, _store);
 
-        ShowBanner(ok ? "Đã copy lại vào Clipboard" : "Không thể copy vào Clipboard");
+        ShowBanner(ok ? "Copied" : "Copy failed");
     }
 
     [RelayCommand]
@@ -355,7 +377,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
     public void MoveItemToFolder(ClipboardItemViewModel item, string? folderName)
     {
         _store.SetFolder(item.Id, folderName);
-        ShowBanner(string.IsNullOrWhiteSpace(folderName) ? "Đã bỏ khỏi thư mục" : $"Đã chuyển vào \"{folderName}\"");
+        ShowBanner(string.IsNullOrWhiteSpace(folderName) ? "Removed from folder" : $"Moved to \"{folderName}\"");
     }
 
     [RelayCommand]

@@ -47,7 +47,7 @@
                 <Button Grid.Column="0" Command="{Binding CaptureRegionCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                            <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel>
                                     <DockPanel>
@@ -64,7 +64,7 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
@@ -77,7 +77,7 @@
                 <Button Grid.Column="2" Command="{Binding CaptureFullScreenCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                            <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel>
                                     <Path Data="{StaticResource IconMonitor}" Style="{StaticResource LucideIconPathStyle}"
@@ -88,7 +88,7 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
@@ -101,7 +101,7 @@
                 <Button Grid.Column="4" Command="{Binding CaptureWindowCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                            <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel>
                                     <Path Data="{StaticResource IconSquare}" Style="{StaticResource LucideIconPathStyle}"
@@ -112,7 +112,7 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
@@ -124,7 +124,7 @@
             </Grid>
 
             <!-- Last Screenshot Preview Card -->
-            <Border Grid.Row="2" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+            <Border Grid.Row="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                     BorderThickness="1" CornerRadius="12" Padding="12">
                 <Grid>
                     <!-- Empty state -->
@@ -164,7 +164,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Width="72" Height="48" CornerRadius="12" Background="{StaticResource NotchBgBrush}" ClipToBounds="True">
+                        <Border Grid.Column="0" Width="72" Height="48" CornerRadius="12" Background="{DynamicResource NotchBgBrush}" ClipToBounds="True">
                             <Image Source="{Binding LastScreenshot}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                         </Border>
 
@@ -181,8 +181,6 @@
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Copy"
                                     Padding="12,0" Margin="0,0,8,0" Command="{Binding CopyLastScreenshotCommand}" />
-                            <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Chú thích"
-                                    Padding="12,0" Margin="0,0,8,0" Command="{Binding AnnotateLastScreenshotCommand}" />
                             <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Lưu PNG"
                                     Padding="12,0" Margin="0,0,8,0" Command="{Binding SaveLastScreenshotCommand}" />
                             <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="LocalSend"
@@ -229,7 +227,7 @@
                     <Button Grid.Column="0" Command="{Binding SelectRecordFullScreenCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                                <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                         BorderThickness="1" CornerRadius="12" Padding="12">
                                     <StackPanel VerticalAlignment="Center">
                                         <Path Data="{StaticResource IconMonitor}" Style="{StaticResource LucideIconPathStyle}"
@@ -240,10 +238,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding IsRecordRegionMode}" Value="False">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentRedBrush}" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -254,7 +252,7 @@
                     <Button Grid.Column="2" Command="{Binding SelectRecordRegionCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                                <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                         BorderThickness="1" CornerRadius="12" Padding="12">
                                     <StackPanel VerticalAlignment="Center">
                                         <Path Data="{StaticResource IconCrop}" Style="{StaticResource LucideIconPathStyle}"
@@ -265,10 +263,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding IsRecordRegionMode}" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentRedBrush}" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -278,7 +276,7 @@
                 </Grid>
 
                 <!-- Audio toggles card -->
-                <Border Grid.Column="2" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                <Border Grid.Column="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                         BorderThickness="1" CornerRadius="12" Padding="12">
                     <StackPanel VerticalAlignment="Center">
                         <DockPanel Margin="0,0,0,12">
@@ -304,7 +302,7 @@
             </Grid>
 
             <!-- Footer Bar with FPS/Quality + Hotkey + Start/Pause/Stop -->
-            <Border Grid.Row="2" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+            <Border Grid.Row="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                     BorderThickness="1" CornerRadius="12" Padding="12">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">

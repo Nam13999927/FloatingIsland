@@ -116,28 +116,45 @@ public sealed class WindowStateDetector : IDisposable
         }
     }
 
+    internal static bool IsRectIntersectingMonitor(RectPx windowRect, RectPx monitorBounds, int minOverlapPx = 16)
+    {
+        int intersectW = Math.Max(0, Math.Min(windowRect.Right, monitorBounds.Right) - Math.Max(windowRect.Left, monitorBounds.Left));
+        int intersectH = Math.Max(0, Math.Min(windowRect.Bottom, monitorBounds.Bottom) - Math.Max(windowRect.Top, monitorBounds.Top));
+        return intersectW >= minOverlapPx && intersectH >= minOverlapPx;
+    }
+
+    private static bool TryGetWindowBounds(IntPtr hwnd, out RectPx rect)
+    {
+        if (NativeMethods.DwmGetWindowAttribute(hwnd, NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS, out NativeMethods.RECT extRect, Marshal.SizeOf<NativeMethods.RECT>()) == 0)
+        {
+            rect = new RectPx(extRect.Left, extRect.Top, extRect.Right, extRect.Bottom);
+            return true;
+        }
+        if (NativeMethods.GetWindowRect(hwnd, out var winRect))
+        {
+            rect = new RectPx(winRect.Left, winRect.Top, winRect.Right, winRect.Bottom);
+            return true;
+        }
+        rect = default;
+        return false;
+    }
+
+    internal static bool IsNotificationStateExclusiveFullscreen(int qunsState, bool foregroundIntersectsMonitor) =>
+        qunsState == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN && foregroundIntersectsMonitor;
+
     private bool DetectExclusiveFullscreen(MonitorBounds targetMonitor)
     {
         var fg = NativeMethods.GetForegroundWindow();
         var b = targetMonitor.Bounds;
 
-        if (NativeMethods.SHQueryUserNotificationState(out int state) == 0)
+        if (NativeMethods.SHQueryUserNotificationState(out int state) == 0 &&
+            state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN)
         {
-            if (state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN)
-                return true;
-
-            if (state == NativeMethods.QUNS_BUSY &&
-                fg != IntPtr.Zero &&
-                fg != _excludedHwnd &&
-                !IsIgnoredShellWindow(fg) &&
-                !IsOverlayOrToolWindow(fg) &&
-                NativeMethods.GetWindowRect(fg, out var busyRect))
-            {
-                int intersectW = Math.Max(0, Math.Min(busyRect.Right, b.Right) - Math.Max(busyRect.Left, b.Left));
-                int intersectH = Math.Max(0, Math.Min(busyRect.Bottom, b.Bottom) - Math.Max(busyRect.Top, b.Top));
-                if (intersectW > 0 && intersectH > 0)
-                    return true;
-            }
+            if (fg == _excludedHwnd || IsIgnoredShellWindow(fg) || IsOverlayOrToolWindow(fg))
+                return false;
+            if (fg != IntPtr.Zero && TryGetWindowBounds(fg, out var d3dRect))
+                return IsNotificationStateExclusiveFullscreen(state, IsRectIntersectingMonitor(d3dRect, b));
+            return false;
         }
 
         if (fg == IntPtr.Zero || fg == _excludedHwnd)

@@ -1,9 +1,9 @@
 <UserControl x:Class="FloatingIsland.App.Views.Tabs.ComingSoonTabView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Margin="0,12,0,0" Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="20">
+    <Border Margin="0,12,0,0" Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="20">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-            <Border Width="40" Height="40" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}" HorizontalAlignment="Center">
+            <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource CardHoverBgBrush}" HorizontalAlignment="Center">
                 <Path Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
                       Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />

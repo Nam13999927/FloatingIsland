@@ -10,8 +10,14 @@ public enum AgentKind
 public enum AgentSessionStatus
 {
     Working,
+    WaitingApproval,
     Done
 }
+
+public sealed record AgentStepEntry(
+    string Label,
+    bool IsCompleted,
+    DateTimeOffset TimestampUtc);
 
 public sealed record AgentHookEvent(
     AgentKind Agent,
@@ -21,7 +27,10 @@ public sealed record AgentHookEvent(
     string WorkspaceName,
     DateTimeOffset TimestampUtc,
     string? DisplayTitle = null,
-    string? TerminationReason = null);
+    string? TerminationReason = null,
+    string? ToolName = null,
+    string? NotificationType = null,
+    string? Message = null);
 
 public sealed class AgentSessionInfo
 {
@@ -36,6 +45,8 @@ public sealed class AgentSessionInfo
     public DateTimeOffset? CompletedAtUtc { get; set; }
     public TimeSpan Duration { get; set; }
     public string LastEventName { get; set; } = string.Empty;
+    public string? CurrentActionLabel { get; set; }
+    public List<AgentStepEntry> RecentSteps { get; set; } = new();
 }
 
 public static class AgentModels

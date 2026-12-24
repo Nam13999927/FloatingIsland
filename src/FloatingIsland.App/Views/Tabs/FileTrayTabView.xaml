@@ -6,7 +6,7 @@
              Drop="Root_Drop">
     <Grid Margin="0,12,0,0">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="136" />
+            <ColumnDefinition Width="144" />
             <ColumnDefinition Width="12" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
@@ -24,127 +24,218 @@
                 <TextBlock Grid.Row="0" Text="File Tray" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
                            Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" Margin="4,0,0,4" />
                 <TextBlock Grid.Row="1" Text="{Binding TraySummaryText}" Style="{StaticResource TitleTextStyle}"
-                           FontSize="15" Typography.NumeralAlignment="Tabular" Margin="4,0,0,12" />
+                           FontSize="13" Typography.NumeralAlignment="Tabular" Margin="4,0,0,12" />
 
                 <StackPanel Grid.Row="2">
-                    <Button Style="{StaticResource PillActionButtonStyle}"
-                            Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
-                            Foreground="#FFFFFFFF" Padding="12,4" Margin="0,0,0,8"
-                            Content="Gửi tất cả" Command="{Binding SendAllTrayCommand}" />
-                    <Button Style="{StaticResource SubtleActionPillStyle}" HorizontalAlignment="Center"
-                            Content="Xóa khay" Command="{Binding ClearTrayCommand}" />
+                    <Button Content="Send All" Command="{Binding SendAllTrayCommand}"
+                            IsEnabled="{Binding HasTrayItems}" Margin="0,0,0,8">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
+                                <Setter Property="Background" Value="{StaticResource AccentPrimaryBrush}" />
+                                <Setter Property="BorderBrush" Value="Transparent" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Padding" Value="12,4" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.38" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="Share QR" Command="{Binding ShareTrayViaQrCommand}"
+                            IsEnabled="{Binding HasTrayItems}" Margin="0,0,0,8">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PillActionButtonStyle}">
+                                <Setter Property="Padding" Value="12,4" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.38" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="Clear" Command="{Binding ClearTrayCommand}"
+                            IsEnabled="{Binding HasTrayItems}" HorizontalAlignment="Center">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.38" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </StackPanel>
 
-                <TextBlock Grid.Row="3" Text="Không nhân bản tệp gốc" Style="{StaticResource CaptionTextStyle}"
-                           Foreground="{StaticResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="4,0,0,0" />
+                <TextBlock Grid.Row="3" Text="No duplicates" Style="{StaticResource CaptionTextStyle}"
+                           Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="4,0,0,0" />
             </Grid>
         </Border>
 
-        <!-- Right Pane: Draggable File Tiles + Dashed Add Slot -->
+        <!-- Right Pane -->
         <Grid Grid.Column="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <Grid Grid.Row="0" Margin="0,0,0,8">
-                <TextBlock Text="Kéo tệp ra ngoài để thả vào app khác" Style="{StaticResource CaptionTextStyle}" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding ActiveTransferLabel}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
-                           Foreground="{StaticResource DoneFgBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                           MaxWidth="180" TextTrimming="CharacterEllipsis" />
+            <!-- Empty state: full-area dashed drop zone -->
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasTrayItems}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Rectangle RadiusX="12" RadiusY="12"
+                           Fill="{DynamicResource CardBgBrush}"
+                           Stroke="{StaticResource DashedBorderBrush}"
+                           StrokeThickness="1.5"
+                           StrokeDashArray="5 4" />
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
+                    <Path Data="{StaticResource IconInbox}" Style="{StaticResource LucideIconPathStyle}"
+                          Width="26" Height="26" Stroke="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Drop files here" Style="{StaticResource TitleTextStyle}"
+                               FontSize="14" FontWeight="SemiBold" Margin="0,10,0,4" HorizontalAlignment="Center" />
+                    <TextBlock Text="Hold temporarily to send or drag into any app"
+                               Style="{StaticResource CaptionTextStyle}" FontSize="11"
+                               TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260" HorizontalAlignment="Center" />
+                    <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="30" Padding="16,4"
+                            Margin="0,14,0,0" Content="Browse" Command="{Binding AddFilesViaDialogCommand}"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
             </Grid>
 
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <WrapPanel>
-                    <ItemsControl ItemsSource="{Binding TrayItems}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border x:Name="Tile" Width="136" Height="88" Margin="0,0,8,8"
-                                        Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12"
-                                        Cursor="Hand"
-                                        PreviewMouseLeftButtonDown="TrayTile_PreviewMouseLeftButtonDown"
-                                        MouseMove="TrayTile_MouseMove"
-                                        ToolTip="{Binding FullPath}">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                        </Grid.RowDefinitions>
+            <!-- Populated state: hint + draggable tiles + dashed add tile -->
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasTrayItems}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                                        <Grid Grid.Row="0">
-                                            <Border Width="32" Height="32" CornerRadius="12" Background="{StaticResource CardHoverBgBrush}">
-                                                <Path Data="{StaticResource IconFile}" Style="{StaticResource LucideIconPathStyle}"
-                                                      Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <!-- Compact 24x24 exception so remove hit area does not swallow drag-start on tile -->
-                                            <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                    Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Opacity="0" IsHitTestVisible="False"
-                                                    Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}" ToolTip="Gỡ khỏi khay">
-                                                <!-- 12px icon exception inside 24px tile remove button -->
-                                                <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
-                                            </Button>
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <TextBlock Text="Drag files out to any app" Style="{StaticResource CaptionTextStyle}" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding TrayStatusText}" FontSize="11"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                               MaxWidth="180" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                <Setter Property="Foreground" Value="{StaticResource DoneFgBrush}" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasStatusNotice}" Value="True" />
+                                            <Condition Binding="{Binding IsSending}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Foreground" Value="{StaticResource AccentAmberBrush}" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <WrapPanel>
+                        <ItemsControl ItemsSource="{Binding TrayItems}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="Tile" Width="132" Height="88" Margin="0,0,8,8"
+                                            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                            BorderThickness="1" CornerRadius="12" Padding="10" Cursor="Hand"
+                                            PreviewMouseLeftButtonDown="TrayTile_PreviewMouseLeftButtonDown"
+                                            MouseMove="TrayTile_MouseMove"
+                                            ToolTip="{Binding FullPath}">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+
+                                            <Grid Grid.Row="0">
+                                                <Border Width="32" Height="32" CornerRadius="10" Background="{DynamicResource CardHoverBgBrush}">
+                                                    <Path Data="{StaticResource IconFile}" Style="{StaticResource LucideIconPathStyle}"
+                                                          Width="16" Height="16" Stroke="{StaticResource AccentPrimaryBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                        Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Opacity="0" IsHitTestVisible="False"
+                                                        Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" ToolTip="Remove">
+                                                    <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
+                                                </Button>
+                                            </Grid>
+
+                                            <TextBlock Grid.Row="1" Text="{Binding DisplayName}" Style="{StaticResource CaptionTextStyle}"
+                                                       FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
+                                                       VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
                                         </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
+                                            <Setter TargetName="RemoveBtn" Property="Opacity" Value="1" />
+                                            <Setter TargetName="RemoveBtn" Property="IsHitTestVisible" Value="True" />
+                                        </Trigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
-                                        <TextBlock Grid.Row="1" Text="{Binding DisplayName}" Style="{StaticResource CaptionTextStyle}"
-                                                   FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium"
-                                                   VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                        <!-- Dashed Add tile -->
+                        <Button Width="132" Height="88" Margin="0,0,8,8"
+                                Command="{Binding AddFilesViaDialogCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Rectangle RadiusX="12" RadiusY="12"
+                                                   Fill="{DynamicResource CardBgBrush}"
+                                                   Stroke="{StaticResource DashedBorderBrush}"
+                                                   StrokeThickness="1.5"
+                                                   StrokeDashArray="4 3"
+                                                   x:Name="DashRect" />
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
+                                            <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}"
+                                                  Width="18" Height="18" Stroke="{StaticResource TextSecondaryBrush}"
+                                                  HorizontalAlignment="Center" />
+                                            <TextBlock Text="+ Add files" Style="{StaticResource BaseTextStyle}"
+                                                       FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"
+                                                       Margin="0,6,0,0" HorizontalAlignment="Center" />
+                                        </StackPanel>
                                     </Grid>
-                                </Border>
-                                <DataTemplate.Triggers>
-                                    <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Tile" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
-                                        <Setter TargetName="RemoveBtn" Property="Opacity" Value="1" />
-                                        <Setter TargetName="RemoveBtn" Property="IsHitTestVisible" Value="True" />
-                                    </Trigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Dashed Add / Drop Slot -->
-                    <Button x:Name="AddSlotButton" Width="136" Height="88" Margin="0,0,8,8"
-                            Command="{Binding AddFilesViaDialogCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Grid>
-                                    <Rectangle RadiusX="12" RadiusY="12"
-                                               Fill="{StaticResource CardBgBrush}"
-                                               Stroke="{StaticResource DashedBorderBrush}"
-                                               StrokeThickness="1.5"
-                                               StrokeDashArray="4 3"
-                                               x:Name="DashRect" />
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
-                                        <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="20" Height="20" Stroke="{StaticResource TextSecondaryBrush}"
-                                              HorizontalAlignment="Center" />
-                                        <TextBlock Text="Thêm tệp" Style="{StaticResource BaseTextStyle}"
-                                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"
-                                                   Margin="0,4,0,0" HorizontalAlignment="Center" />
-                                        <TextBlock Text="hoặc thả vào" Style="{StaticResource CaptionTextStyle}"
-                                                   Foreground="{StaticResource TextMutedBrush}" FontSize="11" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Grid>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="DashRect" Property="Stroke" Value="{StaticResource DashedHoverBrush}" />
-                                        <Setter TargetName="DashRect" Property="Fill" Value="{StaticResource CardHoverBgBrush}" />
-                                    </Trigger>
-                                    <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="DashRect" Property="Opacity" Value="0.78" />
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-                </WrapPanel>
-            </ScrollViewer>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="DashRect" Property="Stroke" Value="{StaticResource DashedHoverBrush}" />
+                                            <Setter TargetName="DashRect" Property="Fill" Value="{DynamicResource CardHoverBgBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="DashRect" Property="Opacity" Value="0.78" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </WrapPanel>
+                </ScrollViewer>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

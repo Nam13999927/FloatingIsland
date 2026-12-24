@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -36,6 +37,8 @@ public sealed class LocalSendServer : IAsyncDisposable
         public required Dictionary<string, string> Tokens { get; init; }
         public required long TotalBytes { get; init; }
         public required bool IsTextOnly { get; init; }
+        public DeviceTrustTier EffectiveTier { get; init; } = DeviceTrustTier.Unknown;
+        public bool IsAutoAccepted { get; init; }
         public long BytesReceived;
         public long LastProgressTickMs;
         public long LastActivityTickMs = Environment.TickCount64;
@@ -48,6 +51,9 @@ public sealed class LocalSendServer : IAsyncDisposable
     private readonly AppSettings _settings;
     private readonly LocalSendCertificateInfo _certInfo;
     private readonly PeerRegistry _peerRegistry;
+    private readonly TrustedDeviceStore? _trustedDeviceStore;
+    private readonly INetworkProfileService? _networkProfileService;
+    private readonly Func<bool>? _isTemporaryAllowNewActive;
     private readonly ConcurrentDictionary<string, IncomingSession> _sessions = new();
     private readonly object _fileMoveGate = new();
     private WebApplication? _app;
@@ -58,14 +64,24 @@ public sealed class LocalSendServer : IAsyncDisposable
     public int ActualPort { get; private set; }
 
     public event Func<IncomingTransferRequest, Task<bool>>? IncomingTransferRequested;
+    public event Action<LocalSendDeviceInfo, NetworkTrustLevel, bool>? IncomingTransferBlocked;
     public event Action<TransferProgress>? TransferProgressChanged;
     public event Action<LocalSendPeer>? PeerRegistered;
 
-    public LocalSendServer(AppSettings settings, LocalSendCertificateInfo certInfo, PeerRegistry peerRegistry)
+    public LocalSendServer(
+        AppSettings settings,
+        LocalSendCertificateInfo certInfo,
+        PeerRegistry peerRegistry,
+        TrustedDeviceStore? trustedDeviceStore = null,
+        INetworkProfileService? networkProfileService = null,
+        Func<bool>? isTemporaryAllowNewActive = null)
     {
         _settings = settings;
         _certInfo = certInfo;
         _peerRegistry = peerRegistry;
+        _trustedDeviceStore = trustedDeviceStore;
+        _networkProfileService = networkProfileService;
+        _isTemporaryAllowNewActive = isTemporaryAllowNewActive;
     }
 
     public LocalSendDeviceInfo BuildSelfInfo() => new(
@@ -92,7 +108,11 @@ public sealed class LocalSendServer : IAsyncDisposable
                 kestrel.Limits.MaxRequestBodySize = null;
                 kestrel.Listen(IPAddress.Any, port, listen =>
                 {
-                    listen.UseHttps(_certInfo.Certificate);
+                    listen.UseHttps(_certInfo.Certificate, https =>
+                    {
+                        https.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
+                        https.AllowAnyClientCertificate();
+                    });
                 });
             });
 
@@ -190,7 +210,7 @@ public sealed class LocalSendServer : IAsyncDisposable
         app.MapPost("/api/localsend/v2/prepare-upload", async (HttpContext ctx) =>
         {
             var req = await JsonSerializer.DeserializeAsync<PrepareUploadRequest>(ctx.Request.Body, JsonOptions, ctx.RequestAborted);
-            if (req is null || req.Files.Count == 0)
+            if (req is null || req.Info is null || req.Files is null || req.Files.Count == 0)
                 return Results.BadRequest();
 
             PruneExpiredSessions();
@@ -203,10 +223,37 @@ public sealed class LocalSendServer : IAsyncDisposable
                               fileList[0].Preview is not null;
             string? textPreview = isTextOnly ? fileList[0].Preview : null;
 
-            bool trusted = _settings.AutoAcceptTrustedFingerprints &&
-                           _settings.TrustedFingerprints.Contains(req.Info.Fingerprint, StringComparer.OrdinalIgnoreCase);
+            var clientCert = await ctx.Connection.GetClientCertificateAsync(ctx.RequestAborted);
+            bool hasClientCert = clientCert is not null;
+            bool isTlsVerified = hasClientCert &&
+                                 !string.IsNullOrWhiteSpace(req.Info.Fingerprint) &&
+                                 LocalSendClient.MatchesCertificateFingerprint(clientCert!, req.Info.Fingerprint);
+            bool isTlsMismatch = hasClientCert && !isTlsVerified;
 
-            bool accepted = trusted;
+            var storedTier = _trustedDeviceStore is not null
+                ? _trustedDeviceStore.GetTier(req.Info.Fingerprint)
+                : (_settings.TrustedFingerprints.Contains(req.Info.Fingerprint, StringComparer.OrdinalIgnoreCase)
+                    ? DeviceTrustTier.Trusted
+                    : DeviceTrustTier.Unknown);
+
+            var networkTrust = _networkProfileService?.Current.TrustLevel ?? NetworkTrustLevel.Private;
+            bool tempAllow = _isTemporaryAllowNewActive?.Invoke() ?? false;
+            var policy = LocalSendTrustPolicy.Evaluate(
+                networkTrust,
+                _settings.OnlyAcceptTrustedDevices,
+                _settings.AutoAcceptMyDevices,
+                storedTier,
+                isTlsVerified,
+                tempAllow);
+
+            if (policy.Decision == IncomingTrustDecision.BlockUnknown)
+            {
+                IncomingTransferBlocked?.Invoke(req.Info, networkTrust, isTlsMismatch);
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            bool isAutoAccepted = policy.Decision == IncomingTrustDecision.AutoAcceptMyDevice;
+            bool accepted = isAutoAccepted;
             if (!accepted)
             {
                 if (IncomingTransferRequested is null)
@@ -217,6 +264,7 @@ public sealed class LocalSendServer : IAsyncDisposable
                 {
                     using var promptCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
                     promptCts.CancelAfter(TimeSpan.FromSeconds(60));
+                    bool isAliasConflict = _trustedDeviceStore?.FindAliasConflict(req.Info.Alias, req.Info.Fingerprint) is not null;
                     var incomingReq = new IncomingTransferRequest(
                         sessionId,
                         req.Info,
@@ -224,7 +272,12 @@ public sealed class LocalSendServer : IAsyncDisposable
                         totalSize,
                         isTextOnly,
                         textPreview,
-                        promptCts.Token);
+                        promptCts.Token,
+                        policy.EffectiveTier,
+                        isTlsVerified,
+                        isTlsMismatch,
+                        networkTrust,
+                        isAliasConflict);
 
                     try
                     {
@@ -254,7 +307,10 @@ public sealed class LocalSendServer : IAsyncDisposable
                     fileList[0].Size,
                     100.0,
                     TransferStatus.Completed,
-                    ReceivedText: textPreview));
+                    ReceivedText: textPreview,
+                    SenderTier: policy.EffectiveTier,
+                    IsAutoAccepted: isAutoAccepted,
+                    SenderFingerprint: req.Info.Fingerprint));
                 return Results.NoContent();
             }
 
@@ -271,7 +327,9 @@ public sealed class LocalSendServer : IAsyncDisposable
                 Files = req.Files,
                 Tokens = tokens,
                 TotalBytes = totalSize,
-                IsTextOnly = isTextOnly
+                IsTextOnly = isTextOnly,
+                EffectiveTier = policy.EffectiveTier,
+                IsAutoAccepted = isAutoAccepted
             };
             _sessions[sessionId] = session;
 
@@ -285,7 +343,10 @@ public sealed class LocalSendServer : IAsyncDisposable
                 0,
                 totalSize,
                 0,
-                TransferStatus.Pending));
+                TransferStatus.Pending,
+                SenderTier: policy.EffectiveTier,
+                IsAutoAccepted: isAutoAccepted,
+                SenderFingerprint: req.Info.Fingerprint));
 
             return Results.Json(new PrepareUploadResponse(sessionId, tokens), JsonOptions);
         });
@@ -330,7 +391,10 @@ public sealed class LocalSendServer : IAsyncDisposable
                     Math.Max(ms.Length, session.TotalBytes),
                     100.0,
                     TransferStatus.Completed,
-                    ReceivedText: text));
+                    ReceivedText: text,
+                    SenderTier: session.EffectiveTier,
+                    IsAutoAccepted: session.IsAutoAccepted,
+                    SenderFingerprint: session.Sender.Fingerprint));
 
                 if (_sessions.TryRemove(sessionId, out var completedTextSession))
                     completedTextSession.Cts.Dispose();
@@ -385,10 +449,17 @@ public sealed class LocalSendServer : IAsyncDisposable
                     }
                 }
 
-                // Re-resolve uniqueness and move atomically under lock in case of parallel uploads
+                // Always write Mark-of-the-Web for LAN-received files (including MyDevice).
+                SafeFilePolicy.TryWriteMarkOfTheWeb(partPath);
+
+                // Quarantine auto-accepted MyDevice files into a dedicated subfolder.
                 lock (_fileMoveGate)
                 {
-                    finalPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.LocalSendDownloadDir, meta.FileName);
+                    var targetDir = session.IsAutoAccepted
+                        ? Path.Combine(_settings.LocalSendDownloadDir, "MyDevices")
+                        : _settings.LocalSendDownloadDir;
+                    Directory.CreateDirectory(targetDir);
+                    finalPath = UniqueFilePathResolver.ResolveSafeFilePath(targetDir, meta.FileName);
                     File.Move(partPath, finalPath, overwrite: false);
                 }
                 session.SavedPaths.Add(finalPath);
@@ -396,6 +467,8 @@ public sealed class LocalSendServer : IAsyncDisposable
 
                 if (session.CompletedFiles.Count >= session.Files.Count)
                 {
+                    var savedPaths = session.SavedPaths.ToArray();
+                    bool hasDangerous = SafeFilePolicy.ContainsDangerousFile(savedPaths);
                     TransferProgressChanged?.Invoke(new TransferProgress(
                         sessionId,
                         TransferDirection.Incoming,
@@ -406,7 +479,11 @@ public sealed class LocalSendServer : IAsyncDisposable
                         session.TotalBytes,
                         100.0,
                         TransferStatus.Completed,
-                        SavedFilePaths: session.SavedPaths.ToArray()));
+                        SavedFilePaths: savedPaths,
+                        SenderTier: session.EffectiveTier,
+                        IsAutoAccepted: session.IsAutoAccepted,
+                        SenderFingerprint: session.Sender.Fingerprint,
+                        HasDangerousFile: hasDangerous));
                     if (_sessions.TryRemove(sessionId, out var completedSession))
                         completedSession.Cts.Dispose();
                 }

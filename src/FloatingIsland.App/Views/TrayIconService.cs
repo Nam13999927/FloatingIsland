@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
+using FloatingIsland.App.Controls;
 using FloatingIsland.Platform.Windowing;
 
 namespace FloatingIsland.App.Views;
@@ -87,10 +89,19 @@ public sealed class TrayIconService : IDisposable
 
     public TrayIconService()
     {
-        _menu = new ContextMenu();
-        var toggleItem = new MenuItem { Header = "Hiện / Bung Notch" };
+        _menu = new ContextMenu { MinWidth = 220 };
+
+        var toggleItem = new MenuItem { Header = "Mở / Thu gọn Notch" };
+        MenuItemAssist.SetIconData(toggleItem, TryFindIcon("IconPanelTop"));
         toggleItem.Click += (_, _) => ToggleNotchRequested?.Invoke();
-        _gameModeItem = new MenuItem { Header = "Chế độ Game (Ẩn hoàn toàn)", IsCheckable = true };
+
+        _gameModeItem = new MenuItem
+        {
+            Header = "Chế độ Game",
+            ToolTip = "Ẩn hoàn toàn Notch khi chơi game hoặc trình chiếu",
+            IsCheckable = true
+        };
+        MenuItemAssist.SetIconData(_gameModeItem, TryFindIcon("IconEyeOff"));
         _gameModeItem.Checked += (_, _) =>
         {
             if (!_suppressGameModeEvent)
@@ -101,15 +112,23 @@ public sealed class TrayIconService : IDisposable
             if (!_suppressGameModeEvent)
                 GameModeToggled?.Invoke(false);
         };
-        var settingsItem = new MenuItem { Header = "Cài đặt" };
+
+        var settingsItem = new MenuItem { Header = "Cài đặt…" };
+        MenuItemAssist.SetIconData(settingsItem, TryFindIcon("IconSettings"));
         settingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke();
+
         _updateMenuItem = new MenuItem { Header = "Kiểm tra cập nhật" };
+        MenuItemAssist.SetIconData(_updateMenuItem, TryFindIcon("IconRefresh"));
         _updateMenuItem.Click += (_, _) => OpenAboutSettingsRequested?.Invoke();
+
         var exitItem = new MenuItem { Header = "Thoát FloatingIsland" };
+        MenuItemAssist.SetIconData(exitItem, TryFindIcon("IconLogOut"));
+        MenuItemAssist.SetIsDestructive(exitItem, true);
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         _menu.Items.Add(toggleItem);
         _menu.Items.Add(_gameModeItem);
+        _menu.Items.Add(new Separator());
         _menu.Items.Add(settingsItem);
         _menu.Items.Add(_updateMenuItem);
         _menu.Items.Add(new Separator());
@@ -252,10 +271,15 @@ public sealed class TrayIconService : IDisposable
 
     public void SetUpdateAvailable(string? version)
     {
-        _updateMenuItem.Header = string.IsNullOrWhiteSpace(version)
-            ? "Kiểm tra cập nhật"
-            : $"Có bản mới v{version}";
+        bool hasUpdate = !string.IsNullOrWhiteSpace(version);
+        _updateMenuItem.Header = hasUpdate
+            ? $"Có bản mới v{version}"
+            : "Kiểm tra cập nhật";
+        MenuItemAssist.SetHasBadgeDot(_updateMenuItem, hasUpdate);
     }
+
+    private static Geometry? TryFindIcon(string key) =>
+        Application.Current?.TryFindResource(key) as Geometry;
 
     public void SetGameModeChecked(bool enabled)
     {

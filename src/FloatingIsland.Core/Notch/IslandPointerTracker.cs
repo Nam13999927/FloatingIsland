@@ -29,7 +29,8 @@ public sealed record IslandPointerInput(
     LogicalRect CurrentShellRect,
     LogicalRect TargetShellRect,
     bool IsWindowMovingOrResizing,
-    bool IsKeepOpenLocked);
+    bool IsKeepOpenLocked,
+    LogicalRect? SatelliteHitRect = null);
 
 public sealed class IslandPointerTracker
 {
@@ -78,7 +79,8 @@ public sealed class IslandPointerTracker
             _pillHoverEnterUtc = null;
             double centerX = input.CanvasWidthDip / 2.0;
             var triggerStrip = new LogicalRect(centerX - 110.0, 0.0, 220.0, 4.0);
-            if (!triggerStrip.Contains(x, y))
+            bool inSatelliteStrip = input.SatelliteHitRect is { Width: > 0, Height: > 0 } sat && sat.Contains(x, y);
+            if (!triggerStrip.Contains(x, y) && !inSatelliteStrip)
             {
                 _autoHiddenEnterUtc = null;
                 _suppressHoverUntilExit = false;
@@ -99,7 +101,7 @@ public sealed class IslandPointerTracker
 
         _autoHiddenEnterUtc = null;
 
-        if (input.CurrentState is NotchVisualState.Expanded or NotchVisualState.DropToSend or NotchVisualState.IncomingApproval)
+        if (input.CurrentState is NotchVisualState.Expanded or NotchVisualState.DropToSend or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult)
         {
             _pillHoverEnterUtc = null;
             var union = input.CurrentShellRect.Union(input.TargetShellRect);
@@ -120,6 +122,12 @@ public sealed class IslandPointerTracker
 
         if (input.CurrentState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip)
         {
+            if (input.SatelliteHitRect is { } satRect && satRect.Contains(x, y))
+            {
+                _pillHoverEnterUtc = null;
+                return false;
+            }
+
             double left = input.CurrentShellRect.Left - 6.0;
             double right = input.CurrentShellRect.Right + 6.0;
             double bottom = input.CurrentShellRect.Bottom + 6.0;
@@ -171,9 +179,13 @@ public sealed class IslandPointerTracker
         double canvasDipY,
         LogicalRect shellRect,
         LogicalRect topDragStripRect,
-        bool isWindowMovingOrResizing)
+        bool isWindowMovingOrResizing,
+        LogicalRect? satelliteRect = null)
     {
         if (shellRect.Height > 1.0 && shellRect.Contains(canvasDipX, canvasDipY))
+            return true;
+
+        if (satelliteRect is { Height: > 1.0, Width: > 1.0 } sat && sat.Contains(canvasDipX, canvasDipY))
             return true;
 
         if (!isWindowMovingOrResizing && topDragStripRect.Contains(canvasDipX, canvasDipY))

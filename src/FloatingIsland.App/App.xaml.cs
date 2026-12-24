@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -8,6 +9,7 @@ using FloatingIsland.Core.Agents;
 using FloatingIsland.Core.Capture;
 using FloatingIsland.Core.Clipboard;
 using FloatingIsland.Core.Config;
+using FloatingIsland.Core.Focus;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Media;
 using FloatingIsland.Core.Notes;
@@ -19,6 +21,7 @@ using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.SystemFlyouts;
 using FloatingIsland.Platform.Updates;
 using FloatingIsland.Platform.Windowing;
+using Microsoft.Win32;
 
 namespace FloatingIsland.App;
 
@@ -32,6 +35,10 @@ public partial class App : Application
     private AppSettings? _settings;
     private DpapiSecretStore? _secretStore;
     private LocalSendCertificateInfo? _certInfo;
+    private WindowsNetworkProfileService? _networkProfileService;
+    private TrustedDeviceStore? _trustedDeviceStore;
+    private QrShareService? _qrShareService;
+    private QrShareViewModel? _qrShareVm;
     private LocalSendServer? _localSendServer;
     private LocalSendDiscoveryService? _discoveryService;
     private LocalSendClient? _localSendClient;
@@ -46,6 +53,8 @@ public partial class App : Application
     private MediaSessionService? _mediaService;
     private WasapiSpectrumService? _spectrumService;
     private SyncedLyricsService? _lyricsService;
+    private LyricsOffsetStore? _lyricsOffsetStore;
+    private AudioOutputDeviceMonitor? _audioOutputDeviceMonitor;
     private NowTabViewModel? _nowTabVm;
     private ScreenCaptureService? _screenshotService;
     private ScreenRecorderLibService? _recorderService;
@@ -53,6 +62,8 @@ public partial class App : Application
     private VolumeMonitorService? _volumeMonitor;
     private BrightnessMonitorService? _brightnessMonitor;
     private MicPrivacyService? _micPrivacyService;
+    private CameraPrivacyService? _cameraPrivacyService;
+    private FocusTimerService? _focusTimerService;
     private BluetoothBatteryService? _bluetoothBatteryService;
     private GlobalHotkeyService? _globalHotkeyService;
     private WindowStateDetector? _windowStateDetector;
@@ -61,9 +72,11 @@ public partial class App : Application
     private SettingsViewModel? _settingsVm;
     private TrayIconService? _trayIconService;
     private UpdateCoordinator? _updateCoordinator;
+    private IslandThemeService? _themeService;
     private DispatcherTimer? _updateToastFlushTimer;
     private readonly object _crashLogGate = new();
     private readonly Queue<DateTimeOffset> _recentUiExceptions = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _blockedToastThrottle = new(StringComparer.OrdinalIgnoreCase);
     private bool _startupCompleted;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -83,6 +96,8 @@ public partial class App : Application
 
         _settingsStore = new SettingsStore();
         _settings = _settingsStore.Load();
+        _themeService = new IslandThemeService();
+        _themeService.Apply(_settings.Theme);
         _secretStore = new DpapiSecretStore();
 
         var certPath = Path.Combine(SettingsStore.GetDefaultAppDataDir(), "localsend-cert.dpapi");
@@ -90,7 +105,22 @@ public partial class App : Application
         var peerRegistry = new PeerRegistry(_certInfo.Sha256Fingerprint);
         var fileTrayStore = new FileTrayStore();
 
-        _localSendServer = new LocalSendServer(_settings, _certInfo, peerRegistry);
+        _networkProfileService = new WindowsNetworkProfileService();
+        _trustedDeviceStore = new TrustedDeviceStore(_settings, () =>
+        {
+            try { _settingsStore.Save(_settings); } catch { }
+        });
+        _qrShareService = new QrShareService();
+        _qrShareVm = new QrShareViewModel(_qrShareService, _networkProfileService);
+
+        LocalSendTabViewModel? localSendVmRef = null;
+        _localSendServer = new LocalSendServer(
+            _settings,
+            _certInfo,
+            peerRegistry,
+            _trustedDeviceStore,
+            _networkProfileService,
+            () => localSendVmRef?.IsTemporaryAllowNewActiveNow() == true);
         _discoveryService = new LocalSendDiscoveryService(peerRegistry, _localSendServer.BuildSelfInfo, _certInfo.Certificate);
         _localSendClient = new LocalSendClient(_localSendServer.BuildSelfInfo, _certInfo.Certificate);
 
@@ -124,6 +154,8 @@ public partial class App : Application
         _mediaService = new MediaSessionService();
         _spectrumService = new WasapiSpectrumService();
         _lyricsService = new SyncedLyricsService(_settings);
+        _lyricsOffsetStore = new LyricsOffsetStore();
+        _audioOutputDeviceMonitor = new AudioOutputDeviceMonitor();
         _windowStateDetector = new WindowStateDetector();
 
         // Stage 3 services
@@ -133,22 +165,93 @@ public partial class App : Application
         _volumeMonitor = new VolumeMonitorService();
         _brightnessMonitor = new BrightnessMonitorService();
         _micPrivacyService = new MicPrivacyService();
+        _cameraPrivacyService = new CameraPrivacyService();
+        _focusTimerService = new FocusTimerService();
         _bluetoothBatteryService = new BluetoothBatteryService();
         _globalHotkeyService = new GlobalHotkeyService();
 
-        _nowTabVm = new NowTabViewModel(_settings, _mediaService, _spectrumService, _agentSessionStore, _lyricsService);
+        _nowTabVm = new NowTabViewModel(
+            _settings,
+            _mediaService,
+            _spectrumService,
+            _agentSessionStore,
+            _lyricsService,
+            _focusTimerService,
+            _lyricsOffsetStore,
+            _audioOutputDeviceMonitor);
         var nowVm = _nowTabVm;
-        var localSendVm = new LocalSendTabViewModel(peerRegistry, _discoveryService, _localSendClient, fileTrayStore);
+        void ApplyCurrentTheme()
+        {
+            if (_settings is null || _themeService is null)
+                return;
+            System.Windows.Media.Color? tint = nowVm.IsPlaying && nowVm.AdaptiveSpectrumColors.Count > 0
+                ? nowVm.AdaptiveSpectrumColors[0]
+                : null;
+            _themeService.Apply(_settings.Theme, tint);
+        }
+        nowVm.PropertyChanged += (_, ev) =>
+        {
+            if (_settings.Theme == IslandTheme.AdaptiveTint &&
+                ev.PropertyName is nameof(NowTabViewModel.IsPlaying) or nameof(NowTabViewModel.AdaptiveSpectrumColors))
+            {
+                ApplyCurrentTheme();
+            }
+        };
+        var localSendVm = new LocalSendTabViewModel(peerRegistry, _discoveryService, _localSendClient, fileTrayStore, _settings, _trustedDeviceStore, _networkProfileService);
+        localSendVmRef = localSendVm;
+        localSendVm.SetServerPort(_settings.LocalSendPort);
         var clipboardVm = new ClipboardTabViewModel(_clipboardStore, localSendVm);
         _notesTabVm = new NotesTabViewModel(_notesStore, localSendVm, _clipboardStore);
-        var popupVm = new IncomingPopupViewModel();
+        var popupVm = new IncomingPopupViewModel(_settings);
         _captureTabVm = new CaptureTabViewModel(_settings, _screenshotService, _recorderService, localSendVm, _clipboardStore, Dispatcher);
-        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm, popupVm, _captureTabVm);
+        var notchVm = new NotchViewModel(_settings, nowVm, localSendVm, clipboardVm, _notesTabVm, popupVm, _captureTabVm, _focusTimerService, _qrShareVm);
+
+        _qrShareVm.BeforeCopySensitiveText += text =>
+        {
+            _clipboardStore.SuppressNextHash(ClipboardContentHasher.HashText(text));
+        };
+        popupVm.TrustSenderRequested += (fp, alias) =>
+        {
+            _trustedDeviceStore.SetTier(fp, alias, DeviceTrustTier.Trusted);
+        };
+        localSendVm.ShareTextQrRequested += text =>
+        {
+            notchVm.IsPinnedOpen = false;
+            notchVm.IsPointerInsideNotch = false;
+            _ = _qrShareVm.StartTextOrUrlAsync(text);
+        };
+        localSendVm.ShareFilesQrRequested += paths =>
+        {
+            notchVm.IsPinnedOpen = false;
+            notchVm.IsPointerInsideNotch = false;
+            _ = _qrShareVm.StartFilesAsync(paths);
+        };
+
+        nowVm.FocusDefaultMinutesChanged += mins =>
+        {
+            _settings.FocusDefaultMinutes = mins;
+            try { _settingsStore.Save(_settings); } catch { }
+        };
+        nowVm.FocusCompletedToastRequested += (title, subtitle) =>
+        {
+            notchVm.ShowTransientToast(title, subtitle, "Check", TimeSpan.FromMilliseconds(4000));
+        };
 
         nowVm.AgentSessionCompleted += session =>
         {
             var label = string.IsNullOrWhiteSpace(session.DisplayTitle) ? session.WorkspaceName : session.DisplayTitle!;
-            notchVm.ShowTransientToast("AI đã xong", label, "Check", TimeSpan.FromMilliseconds(2500), isInterruptive: true);
+            notchVm.ShowTransientToast("Agent done", label, "Check", TimeSpan.FromMilliseconds(2500), isInterruptive: true);
+        };
+        nowVm.AgentSessionApprovalRequested += session =>
+        {
+            var label = string.IsNullOrWhiteSpace(session.DisplayTitle) ? session.WorkspaceName : session.DisplayTitle!;
+            notchVm.ShowTransientToast(
+                "Approval needed",
+                label,
+                "Alert",
+                TimeSpan.FromMilliseconds(3500),
+                isInterruptive: true,
+                clickAction: () => notchVm.OpenAgentPane());
         };
         localSendVm.TransferCompletedToast += (title, subtitle) =>
         {
@@ -237,7 +340,19 @@ public partial class App : Application
             {
                 _micPrivacyService.SetPollingActive(false);
                 _micPrivacyService.Stop();
-                notchVm.UpdateMicPrivacy(false, false, string.Empty);
+                notchVm.UpdateMicPrivacy(false, false, Array.Empty<string>(), string.Empty);
+            }
+
+            if (_settings.EnableCameraPrivacyIndicator)
+            {
+                _cameraPrivacyService.SetPollingActive(!notchVm.IsGameModeActive);
+                _cameraPrivacyService.Start();
+            }
+            else
+            {
+                _cameraPrivacyService.SetPollingActive(false);
+                _cameraPrivacyService.Stop();
+                notchVm.UpdateCameraPrivacy(false, Array.Empty<string>());
             }
 
             if (_settings.EnableBluetoothBattery)
@@ -256,6 +371,7 @@ public partial class App : Application
             if (_settings.EnableVolumeFlyout)
                 Dispatcher.BeginInvoke(() => notchVm.ShowSystemFlyout(muted ? "VolumeMute" : "Volume", pct, muted));
         };
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         _brightnessMonitor.BrightnessChanged += pct =>
         {
             if (_settings.EnableBrightnessFlyout)
@@ -264,7 +380,12 @@ public partial class App : Application
         _micPrivacyService.StateChanged += () =>
         {
             Dispatcher.BeginInvoke(() =>
-                notchVm.UpdateMicPrivacy(_micPrivacyService.IsMicInUse, _micPrivacyService.IsMuted, _micPrivacyService.ActiveAppsSummary));
+                notchVm.UpdateMicPrivacy(_micPrivacyService.IsMicInUse, _micPrivacyService.IsMuted, _micPrivacyService.ActiveApps, _micPrivacyService.ActiveAppsSummary));
+        };
+        _cameraPrivacyService.StateChanged += () =>
+        {
+            Dispatcher.BeginInvoke(() =>
+                notchVm.UpdateCameraPrivacy(_cameraPrivacyService.IsCameraInUse, _cameraPrivacyService.ActiveCameraApps));
         };
         notchVm.ToggleMicMuteRequested += () => _micPrivacyService.ToggleDefaultMicMute();
 
@@ -334,7 +455,9 @@ public partial class App : Application
                 _codexWatcher,
                 _telegramNotifier,
                 _secretStore,
-                _updateCoordinator);
+                _updateCoordinator,
+                _trustedDeviceStore,
+                nowVm);
 
             if (targetSection.HasValue)
                 settingsVm.ActiveSection = targetSection.Value;
@@ -342,10 +465,12 @@ public partial class App : Application
             settingsVm.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
             settingsVm.VisualSettingsChanged += () =>
             {
+                ApplyCurrentTheme();
                 _trayIconService?.SetGameModeChecked(_settings.GameModeManualEnabled);
                 _notchWindow.RefreshSettings();
                 _windowStateDetector.UpdateTargetMonitor(_settings.SelectedMonitorDeviceName);
                 _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !notchVm.IsGameModeActive);
+                _cameraPrivacyService.SetPollingActive(_settings.EnableCameraPrivacyIndicator && !notchVm.IsGameModeActive);
             };
             settingsVm.Stage3SettingsChanged += () =>
             {
@@ -360,6 +485,8 @@ public partial class App : Application
                 RegisterStage3Hotkeys();
                 ApplyStage3FlyoutStates();
                 nowVm.UpdateLocalSendStatus(_localSendServer.Status, _settings.LocalSendPort, peerRegistry.GetPeers().Count);
+                localSendVm.SetServerPort(_settings.LocalSendPort);
+                localSendVm.RefreshNetworkStatus();
                 localSendVm.UpdateServerBanner(_localSendServer.Status, _localSendServer.StatusMessage);
             };
             settingsVm.ExitApplicationRequested += () => Shutdown();
@@ -406,7 +533,7 @@ public partial class App : Application
                 isExclusiveFullscreen: notchVm.IsExclusiveFullscreen,
                 isPanelExpanded: notchVm.VisualState == Core.Notch.NotchVisualState.Expanded,
                 isRecording: notchVm.CaptureTab?.IsRecordingActive == true,
-                hasIncomingApproval: notchVm.IncomingApproval.IsVisible,
+                hasIncomingApproval: notchVm.IncomingApproval.IsVisible || notchVm.QrShare?.IsVisible == true,
                 isDragOverDropZone: notchVm.IsDragOverDropZone,
                 hasActiveToast: notchVm.HasActiveToast);
         };
@@ -427,9 +554,66 @@ public partial class App : Application
             }).Task.Unwrap();
         };
 
+        _localSendServer.IncomingTransferBlocked += (sender, network, isTlsMismatch) =>
+        {
+            var key = $"{sender.Fingerprint}|{sender.Alias}";
+            var now = DateTimeOffset.UtcNow;
+            if (_blockedToastThrottle.TryGetValue(key, out var last) && (now - last) < TimeSpan.FromSeconds(10))
+                return;
+            _blockedToastThrottle[key] = now;
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (notchVm.IsGameModeActive)
+                    return;
+                var sub = isTlsMismatch
+                    ? "Unverified TLS mismatch"
+                    : network == NetworkTrustLevel.Public
+                        ? "Public Wi-Fi · unknown"
+                        : "Trusted devices only";
+                notchVm.ShowTransientToast($"Blocked · {sender.Alias}", sub, "Alert", TimeSpan.FromSeconds(3));
+            });
+        };
+
         _localSendServer.TransferProgressChanged += progress =>
         {
-            Dispatcher.BeginInvoke(() => popupVm.OnTransferProgress(progress));
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (progress.Direction == TransferDirection.Incoming &&
+                    progress.IsAutoAccepted &&
+                    progress.SenderTier == DeviceTrustTier.MyDevice &&
+                    progress.Status == TransferStatus.Completed)
+                {
+                    if (!string.IsNullOrEmpty(progress.ReceivedText))
+                    {
+                        _clipboardStore.SuppressNextHash(ClipboardContentHasher.HashText(progress.ReceivedText));
+                        bool copied = IncomingPopupViewModel.TrySetClipboardText(progress.ReceivedText);
+                        _clipboardStore.AddText(progress.ReceivedText, $"LocalSend · {progress.PeerAlias}", bypassPause: true, bypassSuppression: true);
+                        var sub = _settings.HideIncomingTransferPreview ? $"{progress.PeerAlias} · My Device" : progress.ReceivedText;
+                        notchVm.ShowTransientToast(copied ? "Copied" : "Text received", sub, "Check", TimeSpan.FromMilliseconds(2500));
+                    }
+                    else if (progress.SavedFilePaths is { Count: > 0 })
+                    {
+                        if (popupVm.IsAwaitingDecision || popupVm.IsTransferring)
+                        {
+                            var fileSub = _settings.HideIncomingTransferPreview
+                                ? $"{progress.PeerAlias} · My Device"
+                                : progress.SavedFilePaths.Count == 1
+                                    ? Path.GetFileName(progress.SavedFilePaths[0])
+                                    : $"{progress.SavedFilePaths.Count} files";
+                            notchVm.ShowTransientToast("File saved", fileSub, "Check", TimeSpan.FromSeconds(3));
+                        }
+                        else
+                        {
+                            popupVm.ShowAutoAcceptedCompleted(progress.PeerAlias, progress.SavedFilePaths, DeviceTrustTier.MyDevice, progress.HasDangerousFile);
+                            _notchWindow.OnIncomingTransferStarted();
+                        }
+                    }
+                    return;
+                }
+
+                popupVm.OnTransferProgress(progress);
+            });
         };
 
         peerRegistry.PeersChanged += () =>
@@ -443,6 +627,7 @@ public partial class App : Application
             _notchWindow.ApplyWindowStateReading(reading);
             bool gameMode = _settings.GameModeManualEnabled || (reading.IsExclusiveFullscreen && _settings.HideOnExclusiveFullscreen);
             _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !gameMode);
+            _cameraPrivacyService.SetPollingActive(_settings.EnableCameraPrivacyIndicator && !gameMode);
         };
 
         _trayIconService = new TrayIconService();
@@ -455,6 +640,7 @@ public partial class App : Application
             _settingsVm?.SyncGameModeFromExternal(enabled);
             _notchWindow.RefreshSettings();
             _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !notchVm.IsGameModeActive);
+            _cameraPrivacyService.SetPollingActive(_settings.EnableCameraPrivacyIndicator && !notchVm.IsGameModeActive);
         };
         _trayIconService.OpenSettingsRequested += OpenSettings;
         _trayIconService.OpenAboutSettingsRequested += () => OpenSettingsAt(SettingsSection.About);
@@ -523,6 +709,7 @@ public partial class App : Application
 
         try
         {
+            _audioOutputDeviceMonitor?.Start();
             await _mediaService.StartAsync();
         }
         catch
@@ -602,8 +789,15 @@ public partial class App : Application
         }
     }
 
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+            _volumeMonitor?.HandleSystemResume();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         DispatcherUnhandledException -= OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
@@ -624,6 +818,7 @@ public partial class App : Application
         _volumeMonitor?.Dispose();
         _brightnessMonitor?.Dispose();
         _micPrivacyService?.Dispose();
+        _cameraPrivacyService?.Dispose();
         _bluetoothBatteryService?.Dispose();
         _captureTabVm?.Dispose();
         _recorderService?.Dispose();
@@ -631,15 +826,20 @@ public partial class App : Application
         _codexWatcher?.Dispose();
         _telegramNotifier?.Dispose();
         _nowTabVm?.Dispose();
+        _audioOutputDeviceMonitor?.Dispose();
         _lyricsService?.Dispose();
         _spectrumService?.Dispose();
         _mediaService?.Dispose();
+        _qrShareVm?.Dispose();
+        _networkProfileService?.Dispose();
         _localSendClient?.Dispose();
 
         try
         {
             Task.Run(async () =>
             {
+                if (_qrShareService is not null)
+                    await _qrShareService.DisposeAsync();
                 if (_hookServer is not null)
                     await _hookServer.DisposeAsync();
                 if (_discoveryService is not null)

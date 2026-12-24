@@ -1,3 +1,5 @@
+using FloatingIsland.Core.LocalSend;
+
 namespace FloatingIsland.Core.Config;
 
 public enum NotchDisplayMode
@@ -13,15 +15,26 @@ public enum IslandShape
     Pill
 }
 
+public enum IslandTheme
+{
+    Obsidian,
+    MidnightGlass,
+    AdaptiveTint
+}
+
 public sealed class AppSettings
 {
     public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.AutoSlim;
     public IslandShape IslandShape { get; set; } = IslandShape.Notch;
+    public IslandTheme Theme { get; set; } = IslandTheme.Obsidian;
     public double IslandScale { get; set; } = 1.0;
     public bool ShowCopyToastOnIsland { get; set; } = true;
     public bool LyricsSyncEnabled { get; set; } = true;
-    public double LyricsOffsetSeconds { get; set; } = 0.6;
+    public bool ShowLyricsOnPill { get; set; } = false;
+    public double LyricsOffsetSeconds { get; set; } = 0.0;
+    public bool EnableEstimatedWordSweep { get; set; } = true;
     public bool AdaptiveSpectrumColors { get; set; } = true;
+    public bool EnableMusicSpectrum { get; set; } = true;
     public bool HideOnExclusiveFullscreen { get; set; } = true;
     public bool GameModeManualEnabled { get; set; } = false;
     public bool Use24HourClock { get; set; } = true;
@@ -41,6 +54,10 @@ public sealed class AppSettings
 
     public bool AutoAcceptTrustedFingerprints { get; set; } = false;
     public List<string> TrustedFingerprints { get; set; } = new();
+    public bool OnlyAcceptTrustedDevices { get; set; } = false;
+    public bool AutoAcceptMyDevices { get; set; } = true;
+    public bool HideIncomingTransferPreview { get; set; } = true;
+    public List<TrustedDeviceEntry> TrustedDevices { get; set; } = new();
 
     // Stage 2: Clipboard
     public bool ClipboardPersistToDisk { get; set; } = false;
@@ -81,8 +98,13 @@ public sealed class AppSettings
     public bool EnableVolumeFlyout { get; set; } = true;
     public bool EnableBrightnessFlyout { get; set; } = true;
     public bool EnableMicPrivacyIndicator { get; set; } = true;
+    public bool EnableCameraPrivacyIndicator { get; set; } = true;
     public bool EnableBluetoothBattery { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
+
+    // Wave 2: Privacy & Focus
+    public bool MaskSensitivePreviewsByDefault { get; set; } = true;
+    public int FocusDefaultMinutes { get; set; } = 25;
 
     // Self-Update
     public bool AutoCheckUpdates { get; set; } = true;

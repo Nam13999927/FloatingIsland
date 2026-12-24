@@ -167,6 +167,16 @@ public sealed class NamedPipeHookServer : IAsyncDisposable
                 GetStringIgnoreCase(root, "terminationReason") ??
                 GetStringIgnoreCase(root, "stop_reason");
 
+            var toolName =
+                GetStringIgnoreCase(root, "toolName") ??
+                GetStringIgnoreCase(root, "tool_name");
+
+            var notificationType =
+                GetStringIgnoreCase(root, "notificationType") ??
+                GetStringIgnoreCase(root, "notification_type");
+
+            var message = GetStringIgnoreCase(root, "message");
+
             var timestamp = DateTimeOffset.UtcNow;
             var tsRaw = GetStringIgnoreCase(root, "timestampUtc");
             if (!string.IsNullOrWhiteSpace(tsRaw) && DateTimeOffset.TryParse(tsRaw, out var parsedTs))
@@ -180,7 +190,10 @@ public sealed class NamedPipeHookServer : IAsyncDisposable
                 WorkspaceName: workspaceName,
                 TimestampUtc: timestamp,
                 DisplayTitle: displayTitle,
-                TerminationReason: terminationReason);
+                TerminationReason: terminationReason,
+                ToolName: toolName,
+                NotificationType: notificationType,
+                Message: message);
         }
         catch
         {

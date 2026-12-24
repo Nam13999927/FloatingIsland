@@ -101,43 +101,22 @@ public partial class ClipboardTabView : UserControl
         _didDrag = false;
     }
 
-    private async void SendLocalSendButton_Click(object sender, RoutedEventArgs e)
+    private async void ContextSendLocalSend_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is not ClipboardTabViewModel vm ||
-            sender is not Button btn ||
-            btn.Tag is not ClipboardItemViewModel item)
+            sender is not MenuItem { Tag: ClipboardItemViewModel item })
         {
             return;
         }
 
-        e.Handled = true;
         if (vm.Peers.Count == 1)
         {
             await vm.SendItemToPeerAsync(item, vm.Peers[0]);
-            return;
         }
-
-        if (vm.Peers.Count == 0)
+        else if (vm.Peers.Count == 0)
         {
-            vm.ShowBanner("Chưa thấy thiết bị LocalSend trên LAN.");
-            return;
+            vm.ShowBanner("No LocalSend devices");
         }
-
-        var menu = new ContextMenu();
-        menu.Opened += (_, _) => PopupMenuStateChanged?.Invoke(true);
-        menu.Closed += (_, _) => PopupMenuStateChanged?.Invoke(false);
-        foreach (var peer in vm.Peers)
-        {
-            var mi = new MenuItem { Header = $"Gửi tới {peer.Alias} ({peer.IpAddress})", Tag = peer };
-            mi.Click += async (_, _) =>
-            {
-                if (mi.Tag is LocalSendPeer selected)
-                    await vm.SendItemToPeerAsync(item, selected);
-            };
-            menu.Items.Add(mi);
-        }
-        menu.PlacementTarget = btn;
-        menu.IsOpen = true;
     }
 
     private void DeleteFolderMenuItem_Click(object sender, RoutedEventArgs e)
@@ -170,10 +149,13 @@ public partial class ClipboardTabView : UserControl
             return;
         }
 
+        if (cm.Items.OfType<MenuItem>().FirstOrDefault(m => m.Name == "PinMenuItem") is { } pinMi)
+            pinMi.Header = item.IsPinned ? "Unpin" : "Pin";
+
         if (cm.Items.OfType<MenuItem>().FirstOrDefault(m => m.Name == "MoveFolderMenu") is { } moveMenu)
         {
             moveMenu.Items.Clear();
-            var noneMi = new MenuItem { Header = "(Không thuộc thư mục)" };
+            var noneMi = new MenuItem { Header = "(No folder)" };
             noneMi.Click += (_, _) => vm.MoveItemToFolder(item, null);
             moveMenu.Items.Add(noneMi);
 
@@ -183,6 +165,21 @@ public partial class ClipboardTabView : UserControl
                 var mi = new MenuItem { Header = f };
                 mi.Click += (_, _) => vm.MoveItemToFolder(item, f);
                 moveMenu.Items.Add(mi);
+            }
+        }
+
+        if (cm.Items.OfType<MenuItem>().FirstOrDefault(m => m.Name == "SendLocalSendMenu") is { } sendMenu)
+        {
+            sendMenu.Items.Clear();
+            if (vm.Peers.Count > 1)
+            {
+                foreach (var peer in vm.Peers)
+                {
+                    var selected = peer;
+                    var mi = new MenuItem { Header = $"Send to {selected.Alias} ({selected.IpAddress})", Tag = selected };
+                    mi.Click += async (_, _) => await vm.SendItemToPeerAsync(item, selected);
+                    sendMenu.Items.Add(mi);
+                }
             }
         }
     }

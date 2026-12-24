@@ -1,9 +1,10 @@
 <UserControl x:Class="FloatingIsland.App.Views.Tabs.NotesTabView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:FloatingIsland.App.Controls">
     <Grid Margin="0,12,0,0">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="136" />
+            <ColumnDefinition Width="152" />
             <ColumnDefinition Width="12" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
@@ -18,12 +19,10 @@
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0" Margin="4,0,0,8">
-                    <TextBlock Text="Ghi chú" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
+                    <TextBlock Text="Notes" Style="{StaticResource SubtitleTextStyle}" FontSize="12"
                                Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <!-- Compact 24x24 header action exception (Spec 4.6) -->
                     <Button HorizontalAlignment="Right" Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24"
-                            Command="{Binding CreateNoteCommand}" ToolTip="Tạo ghi chú mới">
-                        <!-- 12px icon exception inside 24px header button -->
+                            Command="{Binding CreateNoteCommand}" ToolTip="New note">
                         <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
                     </Button>
                 </Grid>
@@ -41,15 +40,15 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="ItemBd" Background="Transparent" CornerRadius="12" Padding="8">
+                                        <Border x:Name="ItemBd" Background="Transparent" CornerRadius="8" Padding="8,7">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource CardHoverBgBrush}" />
+                                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource CardSelectedBgBrush}" />
+                                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -69,10 +68,12 @@
                                                Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding Content}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
-                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxHeight="16" Margin="0,4,0,0" />
+                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxHeight="16" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding TimestampText}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
+                                               Foreground="{StaticResource TextMutedBrush}" Typography.NumeralAlignment="Tabular"
+                                               Margin="0,2,0,0" />
                                 </StackPanel>
-                                <!-- 12px icon exception for pinned indicator in compact sidebar item -->
-                                <Path Grid.Column="1" Data="{StaticResource IconPin}" Width="12" Height="12" VerticalAlignment="Top" Margin="4,0,0,0">
+                                <Path Grid.Column="1" Data="{StaticResource IconPin}" Width="11" Height="11" VerticalAlignment="Top" Margin="4,2,0,0">
                                     <Path.Style>
                                         <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
                                             <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
@@ -90,14 +91,16 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <TextBlock Grid.Row="2" Text="{Binding Notes.Count, StringFormat={}{0} ghi chú}"
+                <TextBlock Grid.Row="2" Text="{Binding NotesCountText}"
                            Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextMutedBrush}"
                            FontSize="11" Typography.NumeralAlignment="Tabular" Margin="4,8,0,0" />
             </Grid>
         </Border>
 
         <!-- Right Pane: Borderless Editor -->
-        <Border Grid.Column="2" Background="{StaticResource CardBgBrush}" CornerRadius="12" Padding="12">
+        <Border Grid.Column="2" Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                CornerRadius="12" Padding="12">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Visible" />
@@ -115,50 +118,64 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBox Grid.Row="0" Text="{Binding EditorTitle, UpdateSourceTrigger=PropertyChanged}"
-                         Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"
-                         BorderThickness="0,0,0,1" BorderBrush="{StaticResource HairlineBrush}"
-                         FontSize="15" FontWeight="SemiBold" Padding="0,0,0,8" Margin="0,0,0,8"
-                         CaretBrush="{StaticResource TextPrimaryBrush}"
-                         ToolTip="Tiêu đề ghi chú" />
+                <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource HairlineBrush}"
+                        Padding="0,0,0,8" Margin="0,0,0,8">
+                    <TextBox Text="{Binding EditorTitle, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource WatermarkTextBoxStyle}"
+                             FontSize="16" FontWeight="SemiBold"
+                             controls:TextBoxAssist.Placeholder="Title…" />
+                </Border>
 
                 <TextBox Grid.Row="1" Text="{Binding EditorContent, UpdateSourceTrigger=PropertyChanged}"
-                         Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"
-                         BorderThickness="0" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" CaretBrush="{StaticResource TextPrimaryBrush}"
-                         ToolTip="Nhập nội dung ghi chú nhanh (tự động lưu cục bộ)" />
+                         Style="{StaticResource WatermarkTextBoxStyle}"
+                         FontSize="12" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalContentAlignment="Top"
+                         VerticalScrollBarVisibility="Auto"
+                         controls:TextBoxAssist.Placeholder="Write a note…" />
 
                 <Grid Grid.Row="2" Margin="0,8,0,0">
                     <TextBlock Text="{Binding SaveStatusText}" Style="{StaticResource CaptionTextStyle}"
-                               FontSize="11" VerticalAlignment="Center" />
+                               FontSize="11" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
 
-                    <!-- Compact 24x24 editor footer micro-controls (Spec 4.6 exception) -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24"
-                                Command="{Binding CopyNoteCommand}" ToolTip="Copy nội dung">
-                            <!-- 12px icon exception inside 24px footer button -->
-                            <Path Data="{StaticResource IconCopy}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource NavIconButtonStyle}" Width="26" Height="26"
+                                Command="{Binding CopyNoteCommand}" ToolTip="Copy">
+                            <Path Data="{StaticResource IconCopy}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
                         </Button>
-                        <Button Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Margin="4,0,0,0"
-                                Click="SendNoteButton_Click" ToolTip="Gửi qua LocalSend">
-                            <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
-                                  Stroke="{StaticResource AccentPrimaryBrush}" />
+                        <Button Style="{StaticResource NavIconButtonStyle}" Width="26" Height="26" Margin="2,0,0,0"
+                                Command="{Binding TogglePinNoteCommand}" ToolTip="Pin">
+                            <Path Data="{StaticResource IconPin}" Width="13" Height="13">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedNoteIsPinned}" Value="True">
+                                                <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
                         </Button>
-                        <Button Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Margin="4,0,0,0"
-                                Command="{Binding TogglePinNoteCommand}" ToolTip="Ghim / Bỏ ghim">
-                            <Path Data="{StaticResource IconPin}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12"
-                                  Stroke="{StaticResource AccentAmberBrush}" />
+                        <Button Style="{StaticResource NavIconButtonStyle}" Width="26" Height="26" Margin="2,0,6,0"
+                                Command="{Binding DeleteNoteCommand}" ToolTip="Delete">
+                            <Path Data="{StaticResource IconTrash}" Style="{StaticResource LucideIconPathStyle}" Width="13" Height="13" />
                         </Button>
-                        <Button Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Margin="4,0,0,0"
-                                Command="{Binding DeleteNoteCommand}" ToolTip="Xóa ghi chú">
-                            <Path Data="{StaticResource IconTrash}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
+                        <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="26" Padding="10,2"
+                                Background="{StaticResource AccentPrimaryBrush}" BorderBrush="Transparent"
+                                Foreground="#FFFFFFFF" Click="SendNoteButton_Click" ToolTip="Send via LocalSend">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconSend}" Style="{StaticResource LucideIconPathStyle}"
+                                      Width="12" Height="12" Stroke="#FFFFFFFF" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Send" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFFFF" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Button>
                     </StackPanel>
                 </Grid>
             </Grid>
         </Border>
 
-        <!-- Empty State: Dashed + Ghi chú mới Card -->
+        <!-- Empty State: Dashed New note Card -->
         <Button Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Top" Width="140" Height="96"
                 Command="{Binding CreateNoteCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}">
             <Button.Style>
@@ -175,14 +192,14 @@
                 <ControlTemplate TargetType="Button">
                     <Grid>
                         <Rectangle x:Name="DashRect" RadiusX="12" RadiusY="12"
-                                   Fill="{StaticResource CardBgBrush}"
+                                   Fill="{DynamicResource CardBgBrush}"
                                    Stroke="{StaticResource DashedBorderBrush}"
                                    StrokeThickness="1.5"
                                    StrokeDashArray="4 3" />
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                             <Path Data="{StaticResource IconPlus}" Style="{StaticResource LucideIconPathStyle}"
                                   Width="20" Height="20" Stroke="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="Ghi chú mới" Style="{StaticResource BaseTextStyle}"
+                            <TextBlock Text="New note" Style="{StaticResource BaseTextStyle}"
                                        FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"
                                        Margin="0,8,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
@@ -190,7 +207,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="DashRect" Property="Stroke" Value="{StaticResource DashedHoverBrush}" />
-                            <Setter TargetName="DashRect" Property="Fill" Value="{StaticResource CardHoverBgBrush}" />
+                            <Setter TargetName="DashRect" Property="Fill" Value="{DynamicResource CardHoverBgBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="DashRect" Property="Opacity" Value="0.78" />

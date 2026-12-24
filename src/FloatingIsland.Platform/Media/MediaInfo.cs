@@ -10,7 +10,11 @@ public sealed record MediaTrackInfo(
     TimeSpan Position,
     TimeSpan Duration,
     string AlbumTitle = "",
-    DateTimeOffset TimelineLastUpdatedUtc = default)
+    DateTimeOffset TimelineLastUpdatedUtc = default,
+    double PlaybackRate = 1.0,
+    bool CanSeek = false,
+    DateTimeOffset CapturedUtc = default,
+    long CapturedMonotonicMs = 0)
 {
     public static MediaTrackInfo Empty { get; } = new(
         string.Empty,

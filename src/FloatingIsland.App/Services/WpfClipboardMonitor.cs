@@ -7,6 +7,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using FloatingIsland.Core.Clipboard;
+using FloatingIsland.Core.Config;
+using FloatingIsland.Core.Notch;
 using FloatingIsland.Platform.Windowing;
 
 namespace FloatingIsland.App.Services;
@@ -17,6 +19,7 @@ public sealed class WpfClipboardMonitor : IDisposable
 {
     private readonly ClipboardHistoryStore _store;
     private readonly Dispatcher _dispatcher;
+    private readonly AppSettings? _settings;
     private readonly DispatcherTimer _debounceTimer;
     private HwndSource? _hwndSource;
     private IntPtr _hwnd;
@@ -25,10 +28,11 @@ public sealed class WpfClipboardMonitor : IDisposable
 
     public event Action<ClipboardToastPayload>? ItemCaptured;
 
-    public WpfClipboardMonitor(ClipboardHistoryStore store, Dispatcher dispatcher)
+    public WpfClipboardMonitor(ClipboardHistoryStore store, Dispatcher dispatcher, AppSettings? settings = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _settings = settings;
         _debounceTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(60)
@@ -89,6 +93,9 @@ public sealed class WpfClipboardMonitor : IDisposable
 
     private void CaptureClipboardWithRetry(string sourceApp)
     {
+        if (ClipboardWin32Helper.IsCurrentClipboardExcluded())
+            return;
+
         for (int attempt = 0; attempt < 3; attempt++)
         {
             try
@@ -107,10 +114,11 @@ public sealed class WpfClipboardMonitor : IDisposable
                         var added = _store.AddFiles(paths, sourceApp);
                         if (added is not null)
                         {
-                            string subtitle = paths.Count == 1
-                                ? Path.GetFileName(paths[0])
-                                : $"{paths.Count} tệp";
-                            ItemCaptured?.Invoke(new ClipboardToastPayload("Đã copy", subtitle));
+                            var toast = PrivacyMaskFormatter.FormatClipboardFilesToast(
+                                paths.Count,
+                                Path.GetFileName(paths[0]),
+                                _settings?.MaskSensitivePreviewsByDefault ?? true);
+                            ItemCaptured?.Invoke(new ClipboardToastPayload(toast.Title, toast.Subtitle));
                         }
                     }
                     return;
@@ -127,9 +135,11 @@ public sealed class WpfClipboardMonitor : IDisposable
                             var added = _store.AddImage(png, thumb, sourceApp);
                             if (added is not null)
                             {
-                                ItemCaptured?.Invoke(new ClipboardToastPayload(
-                                    "Đã copy",
-                                    $"Ảnh · {image.PixelWidth} × {image.PixelHeight}"));
+                                var toast = PrivacyMaskFormatter.FormatClipboardImageToast(
+                                    image.PixelWidth,
+                                    image.PixelHeight,
+                                    _settings?.MaskSensitivePreviewsByDefault ?? true);
+                                ItemCaptured?.Invoke(new ClipboardToastPayload(toast.Title, toast.Subtitle));
                             }
                         }
                     }
@@ -144,9 +154,10 @@ public sealed class WpfClipboardMonitor : IDisposable
                         var added = _store.AddText(text, sourceApp);
                         if (added is not null)
                         {
-                            ItemCaptured?.Invoke(new ClipboardToastPayload(
-                                "Đã copy",
-                                $"Văn bản · {text.Length} ký tự"));
+                            var toast = PrivacyMaskFormatter.FormatClipboardTextToast(
+                                text.Length,
+                                _settings?.MaskSensitivePreviewsByDefault ?? true);
+                            ItemCaptured?.Invoke(new ClipboardToastPayload(toast.Title, toast.Subtitle));
                         }
                     }
                     return;

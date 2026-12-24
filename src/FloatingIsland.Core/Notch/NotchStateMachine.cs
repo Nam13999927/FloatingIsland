@@ -50,6 +50,13 @@ public sealed class NotchStateMachine
             return CurrentState;
         }
 
+        if (snapshot.HasActiveQrShare)
+        {
+            _lastExpandedActivityAt = DateTimeOffset.MinValue;
+            CurrentState = NotchVisualState.QrShare;
+            return CurrentState;
+        }
+
         if (snapshot.HasCaptureResult)
         {
             _lastExpandedActivityAt = DateTimeOffset.MinValue;

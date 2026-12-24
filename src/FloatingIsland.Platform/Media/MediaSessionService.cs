@@ -76,6 +76,25 @@ public sealed class MediaSessionService : IDisposable
         }
     }
 
+    public async Task<bool> TrySeekAsync(TimeSpan position)
+    {
+        var session = _currentSession;
+        if (session is null)
+            return false;
+
+        try
+        {
+            long ticks = Math.Max(0L, position.Ticks);
+            return await session.TryChangePlaybackPositionAsync(ticks);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public Task RefreshTimelineOnlyAsync() => RefreshAsync(refreshMetadata: false);
+
     public void FocusSourceApp()
     {
         if (!string.IsNullOrWhiteSpace(CurrentTrack.SourceAppId))
@@ -147,11 +166,7 @@ public sealed class MediaSessionService : IDisposable
                 return;
             }
 
-            var playback = session.GetPlaybackInfo();
-            var timeline = session.GetTimelineProperties();
-            bool isPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-
-            bool needMetadata = refreshMetadata || !_hasCachedMetadata || (isPlaying && string.IsNullOrWhiteSpace(_cachedTitle));
+            bool needMetadata = refreshMetadata || !_hasCachedMetadata || string.IsNullOrWhiteSpace(_cachedTitle);
             if (needMetadata)
             {
                 var props = await session.TryGetMediaPropertiesAsync();
@@ -187,14 +202,27 @@ public sealed class MediaSessionService : IDisposable
             if (_disposed || Volatile.Read(ref _sessionGeneration) != sessionGen || !ReferenceEquals(session, _currentSession))
                 return;
 
+            // Capture playback, timeline, and clock timestamps synchronously AFTER async metadata/art reads.
+            var playback = session.GetPlaybackInfo();
+            var timeline = session.GetTimelineProperties();
             var nowUtc = DateTimeOffset.UtcNow;
+            long nowMonoMs = Environment.TickCount64;
+
+            bool isPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            double playbackRate = playback?.PlaybackRate ?? 1.0;
+            if (!double.IsFinite(playbackRate) || playbackRate < 0.25 || playbackRate > 4.0)
+                playbackRate = 1.0;
+            bool canSeek = playback?.Controls?.IsPlaybackPositionEnabled ?? false;
+
             var rawUpdated = timeline?.LastUpdatedTime ?? default;
             var position = timeline?.Position ?? TimeSpan.Zero;
             var duration = timeline?.EndTime ?? TimeSpan.Zero;
-            var timelineUpdatedUtc = (rawUpdated == default || rawUpdated.Year < 2000)
-                ? nowUtc
+            // Preserve default (0 ticks) when a player omits LastUpdatedTime so calibration polls
+            // never fabricate advancing stamps and trigger false buffering freezes.
+            DateTimeOffset timelineUpdatedUtc = (rawUpdated == default || rawUpdated.Year < 2000)
+                ? default
                 : rawUpdated.ToUniversalTime();
-            if (timelineUpdatedUtc > nowUtc + TimeSpan.FromSeconds(1))
+            if (timelineUpdatedUtc != default && timelineUpdatedUtc > nowUtc + TimeSpan.FromSeconds(1))
                 timelineUpdatedUtc = nowUtc;
 
             var info = new MediaTrackInfo(
@@ -207,7 +235,11 @@ public sealed class MediaSessionService : IDisposable
                 position,
                 duration,
                 _cachedAlbum,
-                timelineUpdatedUtc);
+                timelineUpdatedUtc,
+                playbackRate,
+                canSeek,
+                nowUtc,
+                nowMonoMs);
 
             Publish(info);
         }

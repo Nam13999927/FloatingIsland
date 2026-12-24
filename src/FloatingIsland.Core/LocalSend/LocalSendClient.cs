@@ -68,15 +68,11 @@ public sealed class LocalSendClient : IDisposable
     public static bool MatchesCertificateFingerprint(X509Certificate2 cert, string? expectedFingerprint)
     {
         if (string.IsNullOrWhiteSpace(expectedFingerprint))
-            return true;
+            return false;
 
-        var normalized = expectedFingerprint
-            .Replace(":", string.Empty, StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Trim()
-            .ToLowerInvariant();
+        var normalized = FingerprintFormatter.Normalize(expectedFingerprint);
         if (normalized.Length == 0)
-            return true;
+            return false;
 
         // 1. DER SHA-256 (standard X.509 raw bytes)
         if (MatchesSha256(cert.RawData, normalized))

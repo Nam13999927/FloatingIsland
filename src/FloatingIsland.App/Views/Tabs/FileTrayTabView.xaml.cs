@@ -58,7 +58,7 @@ public partial class FileTrayTabView : UserControl
 
         foreach (var peer in _subscribedVm.Peers)
         {
-            var mi = new MenuItem { Header = $"Gửi tới {peer.Alias} ({peer.IpAddress})", Tag = peer };
+            var mi = new MenuItem { Header = $"Send to {peer.Alias} ({peer.IpAddress})", Tag = peer };
             mi.Click += (_, _) =>
             {
                 if (mi.Tag is LocalSendPeer selected)

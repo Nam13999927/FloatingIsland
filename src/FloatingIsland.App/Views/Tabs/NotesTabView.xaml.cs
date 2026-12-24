@@ -27,7 +27,7 @@ public partial class NotesTabView : UserControl
 
         if (vm.Peers.Count == 0)
         {
-            vm.SaveStatusText = "Chưa thấy thiết bị LAN";
+            vm.SaveStatusText = "No LocalSend devices";
             return;
         }
 
@@ -36,7 +36,7 @@ public partial class NotesTabView : UserControl
         menu.Closed += (_, _) => PopupMenuStateChanged?.Invoke(false);
         foreach (var peer in vm.Peers)
         {
-            var mi = new MenuItem { Header = $"Gửi tới {peer.Alias} ({peer.IpAddress})", Tag = peer };
+            var mi = new MenuItem { Header = $"Send to {peer.Alias} ({peer.IpAddress})", Tag = peer };
             mi.Click += async (_, _) =>
             {
                 if (mi.Tag is LocalSendPeer selected)

@@ -4,17 +4,26 @@ using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
+using FloatingIsland.Core.Notch;
 
 namespace FloatingIsland.App.ViewModels;
 
 public sealed partial class IncomingPopupViewModel : ObservableObject
 {
+    private readonly AppSettings? _settings;
     private TaskCompletionSource<bool>? _decisionTcs;
     private string? _activeSessionId;
     private CancellationTokenRegistration _cancelReg;
     private readonly DispatcherTimer _completedAutoCloseTimer;
     private bool _isPointerHovering;
+    private string _rawTextPreview = string.Empty;
+    private int _incomingFileCount;
+    private string? _incomingSingleFileName;
+    private IReadOnlyList<string> _incomingFileNames = Array.Empty<string>();
+    private string _incomingFormattedSize = string.Empty;
+    private string _senderFingerprint = string.Empty;
 
     [ObservableProperty] private bool _isVisible;
     [ObservableProperty] private bool _isTextOnly;
@@ -22,12 +31,35 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     [ObservableProperty] private string _summaryTitle = string.Empty;
     [ObservableProperty] private string _summarySubtitle = string.Empty;
     [ObservableProperty] private string _textPreview = string.Empty;
+    [ObservableProperty] private bool _showPreviewBox;
+    [ObservableProperty] private bool _isPreviewRevealed;
+    [ObservableProperty] private bool _isPreviewMasked;
+    [ObservableProperty] private bool _canRevealPreview;
+    [ObservableProperty] private string _revealToggleLabel = "Show";
     [ObservableProperty] private bool _isAwaitingDecision;
     [ObservableProperty] private bool _isTransferring;
     [ObservableProperty] private bool _isCompleted;
     [ObservableProperty] private bool _isTextCopied;
     [ObservableProperty] private double _progressPercent;
     [ObservableProperty] private string? _firstSavedFilePath;
+
+    // Wave 3: Trust & safety metadata
+    [ObservableProperty] private DeviceTrustTier _effectiveTier = DeviceTrustTier.Unknown;
+    [ObservableProperty] private bool _isTlsVerified;
+    [ObservableProperty] private bool _isTlsMismatch;
+    [ObservableProperty] private bool _isAliasFingerprintConflict;
+    [ObservableProperty] private bool _showSecurityWarningBanner;
+    [ObservableProperty] private string _securityWarningText = string.Empty;
+    [ObservableProperty] private bool _isPublicWifi;
+    [ObservableProperty] private string _trustBadgeText = "Unknown";
+    [ObservableProperty] private string _shortFingerprint = string.Empty;
+    [ObservableProperty] private bool _showUnverifiedTlsBadge;
+    [ObservableProperty] private bool _showPublicWifiBadge;
+    [ObservableProperty] private bool _canTrustOnAccept;
+    [ObservableProperty] private bool _trustOnAccept;
+    [ObservableProperty] private bool _isCompletedFileDangerous;
+    [ObservableProperty] private bool _isMyDeviceBadge;
+    [ObservableProperty] private bool _isTrustedBadge;
 
     public bool IsPointerHovering
     {
@@ -52,9 +84,12 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     public event Action<string, string>? TextCopiedToastRequested;
     public event Action<string>? BeforeTextCopiedToClipboard;
     public event Action<string, string>? TextCopiedToClipboard;
+    public event Action<string, string>? TrustSenderRequested;
+    public event Action? PromptExpiredWhileVisible;
 
-    public IncomingPopupViewModel()
+    public IncomingPopupViewModel(AppSettings? settings = null)
     {
+        _settings = settings;
         _completedAutoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
         _completedAutoCloseTimer.Tick += (_, _) =>
         {
@@ -81,7 +116,36 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         var sessionId = request.SessionId;
 
         SenderAlias = request.Sender.Alias;
+        _senderFingerprint = request.Sender.Fingerprint ?? string.Empty;
+        EffectiveTier = request.EffectiveTier;
+        IsTlsVerified = request.IsTlsVerified;
+        IsTlsMismatch = request.IsTlsMismatch;
+        IsAliasFingerprintConflict = request.IsAliasFingerprintConflict;
+        ShowSecurityWarningBanner = request.IsTlsMismatch || request.IsAliasFingerprintConflict;
+        SecurityWarningText = request.IsTlsMismatch
+            ? "Certificate mismatch — sender identity cannot be verified."
+            : (request.IsAliasFingerprintConflict
+                ? "Same device name as a saved device, but different fingerprint."
+                : string.Empty);
+        IsPublicWifi = request.NetworkTrust == NetworkTrustLevel.Public;
+        IsMyDeviceBadge = request.EffectiveTier == DeviceTrustTier.MyDevice;
+        IsTrustedBadge = request.EffectiveTier == DeviceTrustTier.Trusted;
+        TrustBadgeText = request.EffectiveTier switch
+        {
+            DeviceTrustTier.MyDevice => "My Device",
+            DeviceTrustTier.Trusted => "Trusted",
+            _ => "Unknown"
+        };
+        ShortFingerprint = FingerprintFormatter.ShortDisplay(_senderFingerprint);
+        ShowUnverifiedTlsBadge = !request.IsTlsVerified;
+        ShowPublicWifiBadge = IsPublicWifi;
+        TrustOnAccept = false;
+        CanTrustOnAccept = request.EffectiveTier == DeviceTrustTier.Unknown && request.IsTlsVerified && !request.IsTlsMismatch;
+        IsCompletedFileDangerous = false;
+
         IsTextOnly = request.IsTextOnly;
+        IsPreviewRevealed = false;
+        CanRevealPreview = _settings?.HideIncomingTransferPreview ?? true;
         IsAwaitingDecision = true;
         IsTransferring = false;
         IsCompleted = false;
@@ -91,18 +155,24 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
 
         if (request.IsTextOnly)
         {
-            SummaryTitle = $"{request.Sender.Alias} gửi văn bản";
-            SummarySubtitle = "LocalSend v2 (LAN)";
-            TextPreview = request.TextPreview ?? string.Empty;
+            _rawTextPreview = request.TextPreview ?? string.Empty;
+            _incomingFileCount = 0;
+            _incomingSingleFileName = null;
+            _incomingFileNames = Array.Empty<string>();
+            _incomingFormattedSize = string.Empty;
         }
         else
         {
-            SummaryTitle = request.Files.Count == 1
-                ? Path.GetFileName(request.Files[0].FileName)
-                : $"{request.Files.Count} tệp từ {request.Sender.Alias}";
-            SummarySubtitle = $"{request.Sender.Alias} · {FormatBytes(request.TotalSize)}";
-            TextPreview = string.Empty;
+            _rawTextPreview = string.Empty;
+            _incomingFileCount = request.Files.Count;
+            _incomingFileNames = request.Files
+                .Select(f => Path.GetFileName(f.FileName))
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+            _incomingSingleFileName = _incomingFileNames.Count > 0 ? _incomingFileNames[0] : null;
+            _incomingFormattedSize = FormatBytes(request.TotalSize);
         }
+        ApplyFormattedIncomingSummary();
 
         IsVisible = true;
         StateChanged?.Invoke();
@@ -113,11 +183,83 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
             Application.Current?.Dispatcher.BeginInvoke(() =>
             {
                 if (_activeSessionId == sessionId && IsAwaitingDecision)
+                {
+                    PromptExpiredWhileVisible?.Invoke();
                     Dismiss();
+                }
             });
         });
 
         return _decisionTcs.Task;
+    }
+
+    private void ApplyFormattedIncomingSummary()
+    {
+        bool shouldMask = (_settings?.HideIncomingTransferPreview ?? true) && !IsPreviewRevealed;
+        IsPreviewMasked = shouldMask;
+        RevealToggleLabel = IsPreviewRevealed ? "Hide" : "Show";
+
+        var formatted = IsTextOnly
+            ? PrivacyMaskFormatter.FormatIncomingTextSummary(SenderAlias, _rawTextPreview, shouldMask)
+            : PrivacyMaskFormatter.FormatIncomingFilesSummary(SenderAlias, _incomingFileCount, _incomingSingleFileName, _incomingFormattedSize, shouldMask, _incomingFileNames);
+
+        SummaryTitle = formatted.Title;
+        SummarySubtitle = formatted.Subtitle;
+        TextPreview = formatted.PreviewText;
+        ShowPreviewBox = IsAwaitingDecision && (IsTextOnly || (!shouldMask && !string.IsNullOrWhiteSpace(TextPreview)));
+    }
+
+    public void ShowAutoAcceptedCompleted(string senderAlias, IReadOnlyList<string> savedPaths, DeviceTrustTier tier, bool hasDangerousFile = false)
+    {
+        _completedAutoCloseTimer.Stop();
+        _decisionTcs?.TrySetResult(false);
+        _decisionTcs = null;
+        _cancelReg.Dispose();
+        _activeSessionId = null;
+
+        SenderAlias = senderAlias;
+        EffectiveTier = tier;
+        IsMyDeviceBadge = tier == DeviceTrustTier.MyDevice;
+        IsTrustedBadge = tier == DeviceTrustTier.Trusted;
+        TrustBadgeText = tier == DeviceTrustTier.MyDevice ? "My Device" : "Trusted";
+        ShortFingerprint = string.Empty;
+        ShowUnverifiedTlsBadge = false;
+        ShowPublicWifiBadge = false;
+        CanTrustOnAccept = false;
+        TrustOnAccept = false;
+        IsTextOnly = false;
+        IsAwaitingDecision = false;
+        ShowPreviewBox = false;
+        IsTransferring = false;
+        IsCompleted = true;
+        ProgressPercent = 100;
+        FirstSavedFilePath = savedPaths.FirstOrDefault();
+        IsCompletedFileDangerous = tier != DeviceTrustTier.MyDevice && hasDangerousFile;
+
+        bool hidePreview = _settings?.HideIncomingTransferPreview ?? true;
+        var names = savedPaths.Select(Path.GetFileName).Where(n => !string.IsNullOrWhiteSpace(n)).Cast<string>().ToList();
+        var formatted = PrivacyMaskFormatter.FormatIncomingFilesSummary(
+            senderAlias,
+            names.Count,
+            names.FirstOrDefault(),
+            string.Empty,
+            hidePreview,
+            names);
+        SummaryTitle = hidePreview ? "File saved" : formatted.Title;
+        SummarySubtitle = tier == DeviceTrustTier.MyDevice ? $"{senderAlias} · My Device" : $"{senderAlias} · LAN";
+        TextPreview = string.Empty;
+
+        IsVisible = true;
+        StateChanged?.Invoke();
+        StartCompletedAutoCloseTimer();
+    }
+
+    [RelayCommand]
+    private void ToggleRevealPreview()
+    {
+        IsPreviewRevealed = !IsPreviewRevealed;
+        ApplyFormattedIncomingSummary();
+        StateChanged?.Invoke();
     }
 
     public void OnTransferProgress(TransferProgress progress)
@@ -128,6 +270,7 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         if (progress.Status == TransferStatus.Transferring)
         {
             IsAwaitingDecision = false;
+            ShowPreviewBox = false;
             IsTransferring = true;
             ProgressPercent = progress.Percentage;
             StateChanged?.Invoke();
@@ -135,12 +278,13 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         else if (progress.Status == TransferStatus.Completed)
         {
             IsAwaitingDecision = false;
+            ShowPreviewBox = false;
             IsTransferring = false;
             ProgressPercent = 100;
 
             if (IsTextOnly)
             {
-                var textToCopy = progress.ReceivedText ?? TextPreview;
+                var textToCopy = progress.ReceivedText ?? _rawTextPreview;
                 bool copied = false;
                 if (!string.IsNullOrEmpty(textToCopy))
                 {
@@ -154,13 +298,15 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
                 if (copied)
                 {
                     IsTextCopied = true;
-                    TextCopiedToastRequested?.Invoke("Đã copy", SenderAlias);
+                    TextCopiedToastRequested?.Invoke("Copied", SenderAlias);
                 }
                 Dismiss();
             }
             else
             {
                 FirstSavedFilePath = progress.SavedFilePaths?.FirstOrDefault();
+                IsCompletedFileDangerous = EffectiveTier != DeviceTrustTier.MyDevice &&
+                                           progress.HasDangerousFile;
                 IsCompleted = true;
                 StateChanged?.Invoke();
                 StartCompletedAutoCloseTimer();
@@ -175,7 +321,12 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
     [RelayCommand]
     private void Accept()
     {
+        if (CanTrustOnAccept && TrustOnAccept && !string.IsNullOrWhiteSpace(_senderFingerprint))
+        {
+            TrustSenderRequested?.Invoke(_senderFingerprint, SenderAlias);
+        }
         IsAwaitingDecision = false;
+        ShowPreviewBox = false;
         IsTransferring = true;
         StateChanged?.Invoke();
         _decisionTcs?.TrySetResult(true);
@@ -216,13 +367,14 @@ public sealed partial class IncomingPopupViewModel : ObservableObject
         _decisionTcs?.TrySetResult(false);
         IsVisible = false;
         IsAwaitingDecision = false;
+        ShowPreviewBox = false;
         IsTransferring = false;
         IsCompleted = false;
         RequestClosePopup?.Invoke();
         StateChanged?.Invoke();
     }
 
-    private static bool TrySetClipboardText(string text)
+    public static bool TrySetClipboardText(string text)
     {
         for (int attempt = 0; attempt < 3; attempt++)
         {

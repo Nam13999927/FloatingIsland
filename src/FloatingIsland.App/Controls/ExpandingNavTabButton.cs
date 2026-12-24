@@ -20,15 +20,13 @@ public sealed class ExpandingNavTabButton : Button
         nameof(IsActive), typeof(bool), typeof(ExpandingNavTabButton),
         new PropertyMetadata(false, OnVisualStatePropertyChanged));
 
-    public static readonly DependencyProperty SuppressActiveLabelProperty = DependencyProperty.Register(
-        nameof(SuppressActiveLabel), typeof(bool), typeof(ExpandingNavTabButton),
-        new PropertyMetadata(false, OnVisualStatePropertyChanged));
-
     public static readonly DependencyProperty ShowBadgeDotProperty = DependencyProperty.Register(
         nameof(ShowBadgeDot), typeof(bool), typeof(ExpandingNavTabButton),
         new PropertyMetadata(false));
 
-    public event Action<ExpandingNavTabButton>? HoverStateChanged;
+    public static readonly DependencyProperty BadgeDotBrushProperty = DependencyProperty.Register(
+        nameof(BadgeDotBrush), typeof(Brush), typeof(ExpandingNavTabButton),
+        new PropertyMetadata(null));
 
     private Border? _labelHost;
     private TextBlock? _labelText;
@@ -55,16 +53,16 @@ public sealed class ExpandingNavTabButton : Button
         set => SetValue(IsActiveProperty, value);
     }
 
-    public bool SuppressActiveLabel
-    {
-        get => (bool)GetValue(SuppressActiveLabelProperty);
-        set => SetValue(SuppressActiveLabelProperty, value);
-    }
-
     public bool ShowBadgeDot
     {
         get => (bool)GetValue(ShowBadgeDotProperty);
         set => SetValue(ShowBadgeDotProperty, value);
+    }
+
+    public Brush? BadgeDotBrush
+    {
+        get => (Brush?)GetValue(BadgeDotBrushProperty);
+        set => SetValue(BadgeDotBrushProperty, value);
     }
 
     static ExpandingNavTabButton()
@@ -78,6 +76,8 @@ public sealed class ExpandingNavTabButton : Button
     {
         Loaded += (_, _) =>
         {
+            if (BadgeDotBrush is null && TryFindResource("DoneFgBrush") is Brush defaultDot)
+                BadgeDotBrush = defaultDot;
             UpdateRevealState(snap: true);
             _hasSnappedInitial = true;
         };
@@ -86,6 +86,8 @@ public sealed class ExpandingNavTabButton : Button
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        if (BadgeDotBrush is null && TryFindResource("DoneFgBrush") is Brush defaultDot)
+            BadgeDotBrush = defaultDot;
         _pillBorder = GetTemplateChild("PART_Pill") as Border;
         _iconPath = GetTemplateChild("PART_Icon") as System.Windows.Shapes.Path;
         _labelHost = GetTemplateChild("PART_LabelHost") as Border;
@@ -98,15 +100,13 @@ public sealed class ExpandingNavTabButton : Button
     protected override void OnMouseEnter(MouseEventArgs e)
     {
         base.OnMouseEnter(e);
-        UpdateRevealState(snap: false);
-        HoverStateChanged?.Invoke(this);
+        UpdateHoverChrome();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
-        UpdateRevealState(snap: false);
-        HoverStateChanged?.Invoke(this);
+        UpdateHoverChrome();
     }
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -122,34 +122,42 @@ public sealed class ExpandingNavTabButton : Button
             btn.UpdateRevealState(snap: !btn._hasSnappedInitial);
     }
 
-    private void UpdateRevealState(bool snap)
+    private void UpdateHoverChrome()
     {
-        bool showIcon = IconData is not null;
         if (_iconPath is not null)
         {
-            _iconPath.Visibility = showIcon ? Visibility.Visible : Visibility.Collapsed;
             if (TryFindResource(IsActive || IsMouseOver ? "TextPrimaryBrush" : "TextSecondaryBrush") is Brush iconBrush)
                 _iconPath.Stroke = iconBrush;
         }
 
         if (_pillBorder is not null)
         {
-            if (IsActive && TryFindResource("NavActiveBgBrush") is Brush activeBg)
-                _pillBorder.Background = activeBg;
-            else if (IsMouseOver && TryFindResource("NavHoverBgBrush") is Brush hoverBg)
-                _pillBorder.Background = hoverBg;
+            if (IsActive)
+                _pillBorder.SetResourceReference(Border.BackgroundProperty, "NavActiveBgBrush");
+            else if (IsMouseOver)
+                _pillBorder.SetResourceReference(Border.BackgroundProperty, "NavHoverBgBrush");
             else
                 _pillBorder.Background = Brushes.Transparent;
 
             _pillBorder.Opacity = IsPressed ? 0.82 : 1.0;
         }
+    }
+
+    private void UpdateRevealState(bool snap)
+    {
+        bool showIcon = IconData is not null;
+        if (_iconPath is not null)
+            _iconPath.Visibility = showIcon ? Visibility.Visible : Visibility.Collapsed;
+
+        UpdateHoverChrome();
 
         if (_labelHost is null || _labelText is null)
             return;
 
         _labelText.Margin = showIcon ? new Thickness(8, 0, 4, 0) : new Thickness(4, 0, 4, 0);
 
-        bool showLabel = (IsMouseOver || (IsActive && !SuppressActiveLabel)) && !string.IsNullOrEmpty(Label);
+        // Zero-shift Apple Tab Bar (Hướng A): only active tab shows label; hover never changes width.
+        bool showLabel = IsActive && !string.IsNullOrEmpty(Label);
         double targetWidth = 0.0;
         if (showLabel)
         {
@@ -160,7 +168,7 @@ public sealed class ExpandingNavTabButton : Button
         double targetOpacity = showLabel ? 1.0 : 0.0;
         double targetSlideX = showLabel ? 0.0 : -4.0;
 
-        if (snap)
+        if (snap || !SystemParameters.ClientAreaAnimation)
         {
             _labelHost.BeginAnimation(WidthProperty, null);
             _labelHost.BeginAnimation(OpacityProperty, null);
@@ -175,23 +183,14 @@ public sealed class ExpandingNavTabButton : Button
         }
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var widthAnim = new DoubleAnimation(targetWidth, TimeSpan.FromMilliseconds(180))
-        {
-            EasingFunction = ease
-        };
-        var opacityAnim = new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(150))
-        {
-            EasingFunction = ease
-        };
+        var widthAnim = new DoubleAnimation(targetWidth, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
+        var opacityAnim = new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
 
         _labelHost.BeginAnimation(WidthProperty, widthAnim, HandoffBehavior.SnapshotAndReplace);
         _labelHost.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
         if (_labelSlide is not null)
         {
-            var slideAnim = new DoubleAnimation(targetSlideX, TimeSpan.FromMilliseconds(180))
-            {
-                EasingFunction = ease
-            };
+            var slideAnim = new DoubleAnimation(targetSlideX, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
             _labelSlide.BeginAnimation(TranslateTransform.XProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
         }
     }

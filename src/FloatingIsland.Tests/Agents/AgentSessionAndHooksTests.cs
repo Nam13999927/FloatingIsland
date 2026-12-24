@@ -455,6 +455,8 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Equal(2, hooks["Stop"]!.AsArray().Count); // existing + FloatingIsland
         Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event UserPromptSubmit", hooks["UserPromptSubmit"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
         Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event SessionEnd", hooks["SessionEnd"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event PermissionRequest", hooks["PermissionRequest"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event Notification", hooks["Notification"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
         Assert.Equal(".*", hooks["PreToolUse"]![0]!["matcher"]!.GetValue<string>());
         Assert.Equal(".*", hooks["PostToolUse"]![0]!["matcher"]!.GetValue<string>());
         Assert.Null(hooks["Stop"]![1]!["matcher"]);
@@ -617,6 +619,204 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Equal($"cc-big-{toolResponseBytes}", received.SessionId);
         Assert.Equal("PostToolUse", received.EventName);
         Assert.Equal("LargeRepo", received.WorkspaceName);
+    }
+
+    [Fact]
+    public void MapEventToStatus_ApprovalEvents()
+    {
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("permission_request"));
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("PermissionRequest"));
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("approval_required"));
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("waiting_approval"));
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("elicitation"));
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("notification", "permission_prompt"));
+        Assert.Equal(AgentSessionStatus.WaitingApproval, AgentSessionStore.MapEventToStatus("Notification", "approval_needed"));
+        Assert.Equal(AgentSessionStatus.Working, AgentSessionStore.MapEventToStatus("notification", "idle_notice"));
+    }
+
+    [Fact]
+    public void ParseHookEvent_ExtractsToolAndNotificationFields()
+    {
+        const string json = """{"agent":"claude","session_id":"cc-2","hook_event_name":"Notification","cwd":"G:\\App","tool_name":"Bash","notification_type":"permission_prompt","message":"Allow command"}""";
+        var ev = NamedPipeHookServer.ParseHookEvent(json);
+
+        Assert.NotNull(ev);
+        Assert.Equal("Bash", ev!.ToolName);
+        Assert.Equal("permission_prompt", ev.NotificationType);
+        Assert.Equal("Allow command", ev.Message);
+    }
+
+    [Fact]
+    public void IngestEvent_TracksStepsAndCapsAt5()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-2);
+
+        for (int i = 1; i <= 6; i++)
+        {
+            store.IngestEvent(new AgentHookEvent(
+                AgentKind.ClaudeCode, "s-step", "PreToolUse", @"G:\App", "App", t0.AddSeconds(i * 2), ToolName: $"Tool{i}"));
+            if (i <= 5)
+            {
+                store.IngestEvent(new AgentHookEvent(
+                    AgentKind.ClaudeCode, "s-step", "PostToolUse", @"G:\App", "App", t0.AddSeconds(i * 2 + 1), ToolName: $"Tool{i}"));
+            }
+        }
+
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal(5, session.RecentSteps.Count);
+        Assert.Equal("Running Tool6", session.RecentSteps[^1].Label);
+        Assert.False(session.RecentSteps[^1].IsCompleted);
+        Assert.True(session.RecentSteps[^2].IsCompleted);
+        Assert.Equal("Running Tool6", session.CurrentActionLabel);
+    }
+
+    [Fact]
+    public void DismissSession_SuppressesWorking_UnhidesOnApprovalOrNewTurn()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-dis", "PreToolUse", @"G:\App", "App", t0, ToolName: "Read"));
+        store.DismissSession(AgentKind.ClaudeCode, "s-dis");
+        Assert.Empty(store.GetSessions());
+        Assert.Equal(0, store.WorkingCount);
+
+        // Next Working event stays suppressed
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-dis", "PreToolUse", @"G:\App", "App", t0.AddSeconds(5), ToolName: "Write"));
+        Assert.Empty(store.GetSessions());
+
+        // WaitingApproval automatically un-hides
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-dis", "PermissionRequest", @"G:\App", "App", t0.AddSeconds(10), Message: "Approve Write"));
+        var unhidden = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.WaitingApproval, unhidden.Status);
+
+        // Dismiss again -> Done -> new Working turn un-hides
+        store.DismissSession(AgentKind.ClaudeCode, "s-dis");
+        Assert.Empty(store.GetSessions());
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-dis", "Stop", @"G:\App", "App", t0.AddSeconds(15)));
+        Assert.Empty(store.GetSessions());
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-dis", "UserPromptSubmit", @"G:\App", "App", t0.AddSeconds(20)));
+        Assert.Single(store.GetSessions());
+    }
+
+    [Fact]
+    public void ExpireStaleWorkingSessions_AlsoExpiresWaitingApproval()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-20);
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-wait", "PermissionRequest", @"G:\App", "App", t0));
+        int expired = store.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), DateTimeOffset.UtcNow);
+
+        Assert.Equal(1, expired);
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.Done, session.Status);
+    }
+
+    [Fact]
+    public void GetSessions_PrioritizesWaitingApprovalOverWorkingAndDone()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-3);
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "s-done", "Stop", @"G:\A", "A", t0.AddSeconds(30)));
+        store.IngestEvent(new AgentHookEvent(AgentKind.Codex, "s-work", "PreToolUse", @"G:\B", "B", t0.AddSeconds(20)));
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-wait", "PermissionRequest", @"G:\C", "C", t0.AddSeconds(10)));
+
+        Assert.True(store.HasWaitingApprovalSession);
+        Assert.Equal(1, store.WaitingApprovalCount);
+        Assert.Equal(2, store.WorkingCount);
+
+        var ordered = store.GetSessions();
+        Assert.Equal("s-wait", ordered[0].SessionId);
+        Assert.Equal("s-work", ordered[1].SessionId);
+        Assert.Equal("s-done", ordered[2].SessionId);
+    }
+
+    [Fact]
+    public void DismissSession_RepeatWaitingApproval_RaisesTransitionEvent()
+    {
+        var store = new AgentSessionStore();
+        var transitions = new List<(AgentSessionStatus? Prev, AgentSessionStatus Next)>();
+        store.SessionStatusTransitioned += (_, prev) => transitions.Add((prev, store.GetSessions()[0].Status));
+
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-1);
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-repeat", "PermissionRequest", @"G:\App", "App", t0));
+        store.DismissSession(AgentKind.ClaudeCode, "s-repeat");
+        Assert.Empty(store.GetSessions());
+
+        transitions.Clear();
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-repeat", "PermissionRequest", @"G:\App", "App", t0.AddSeconds(10), Message: "Approve again"));
+
+        Assert.Single(store.GetSessions());
+        Assert.Single(transitions);
+        Assert.Equal(AgentSessionStatus.WaitingApproval, transitions[0].Next);
+    }
+
+    [Fact]
+    public void ExpireStaleWorkingSessions_DoesNotRaiseTransitionForDismissedSession()
+    {
+        var store = new AgentSessionStore();
+        int transitionCount = 0;
+        store.SessionStatusTransitioned += (_, _) => transitionCount++;
+
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-20);
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-hid", "PreToolUse", @"G:\App", "App", t0));
+        store.DismissSession(AgentKind.ClaudeCode, "s-hid");
+
+        transitionCount = 0;
+        int expired = store.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), DateTimeOffset.UtcNow);
+
+        Assert.Equal(0, expired);
+        Assert.Equal(0, transitionCount);
+        Assert.Empty(store.GetSessions());
+
+        // Starting a new Working turn after silent stale expiration un-hides cleanly
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-hid", "UserPromptSubmit", @"G:\App", "App", DateTimeOffset.UtcNow));
+        Assert.Single(store.GetSessions());
+    }
+
+    [Fact]
+    public void IngestEvent_PreToolUseThenPermissionRequestThenPostToolUse_CompletesBothStepsAndClearsCurrentAction()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow;
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-ap", "PreToolUse", @"G:\App", "App", t0, ToolName: "Bash"));
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-ap", "PermissionRequest", @"G:\App", "App", t0.AddSeconds(1), ToolName: "Bash"));
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-ap", "PostToolUse", @"G:\App", "App", t0.AddSeconds(3), ToolName: "Bash"));
+
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.Working, session.Status);
+        Assert.Null(session.CurrentActionLabel);
+        Assert.Contains(session.RecentSteps, s => s.Label == "Running Bash" && s.IsCompleted);
+        Assert.Contains(session.RecentSteps, s => s.Label == "Review Bash" && s.IsCompleted);
+    }
+
+    [Fact]
+    public void MapEventToStatus_NotificationIdlePrompt_MapsToDone()
+    {
+        Assert.Equal(AgentSessionStatus.Done, AgentSessionStore.MapEventToStatus("Notification", "idle_prompt"));
+    }
+
+    [Fact]
+    public void IngestEvent_DoneSessionReceivingGenericNotification_StaysDoneAndDoesNotUnhide()
+    {
+        var store = new AgentSessionStore();
+        int transitionCount = 0;
+        store.SessionStatusTransitioned += (_, _) => transitionCount++;
+
+        var t0 = DateTimeOffset.UtcNow;
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-done", "Stop", @"G:\App", "App", t0));
+        store.DismissSession(AgentKind.ClaudeCode, "s-done");
+        transitionCount = 0;
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-done", "Notification", @"G:\App", "App", t0.AddSeconds(30), NotificationType: "auth_success"));
+        store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-done", "Notification", @"G:\App", "App", t0.AddSeconds(60)));
+
+        Assert.Equal(0, transitionCount);
+        Assert.Empty(store.GetSessions());
     }
 
     private static string? FindHookExecutable()

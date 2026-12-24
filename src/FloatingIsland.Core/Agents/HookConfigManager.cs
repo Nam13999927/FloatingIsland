@@ -220,6 +220,8 @@ public sealed class HookConfigManager
         return HasEventWithCurrentExe("UserPromptSubmit") &&
                HasEventWithCurrentExe("PreToolUse") &&
                HasEventWithCurrentExe("PostToolUse") &&
+               HasEventWithCurrentExe("PermissionRequest") &&
+               HasEventWithCurrentExe("Notification") &&
                HasEventWithCurrentExe("Stop") &&
                HasEventWithCurrentExe("SessionEnd");
     }
@@ -238,6 +240,8 @@ public sealed class HookConfigManager
             (Name: "UserPromptSubmit", WithMatcher: false),
             (Name: "PreToolUse", WithMatcher: true),
             (Name: "PostToolUse", WithMatcher: true),
+            (Name: "PermissionRequest", WithMatcher: false),
+            (Name: "Notification", WithMatcher: false),
             (Name: "Stop", WithMatcher: false),
             (Name: "SessionEnd", WithMatcher: false)
         };

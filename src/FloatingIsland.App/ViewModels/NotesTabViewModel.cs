@@ -1,14 +1,31 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FloatingIsland.App.Services;
 using FloatingIsland.Core.Clipboard;
+using FloatingIsland.Core.Formatting;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Notes;
 
 namespace FloatingIsland.App.ViewModels;
+
+public sealed class NoteSidebarItemViewModel
+{
+    public NoteItem Note { get; }
+    public string Id => Note.Id;
+    public string Title => Note.Title;
+    public string Content => Note.Content;
+    public bool IsPinned => Note.IsPinned;
+    public DateTimeOffset UpdatedAt => Note.UpdatedAt;
+    public string TimestampText { get; }
+
+    public NoteSidebarItemViewModel(NoteItem note, DateTimeOffset nowLocal)
+    {
+        Note = note;
+        TimestampText = IslandDisplayFormatters.FormatNoteSidebarTimestamp(note.UpdatedAt.ToLocalTime(), nowLocal);
+    }
+}
 
 public sealed partial class NotesTabViewModel : ObservableObject
 {
@@ -20,13 +37,15 @@ public sealed partial class NotesTabViewModel : ObservableObject
     private bool _isRefreshingList;
     private bool _hasPendingEdit;
 
-    [ObservableProperty] private NoteItem? _selectedNote;
+    [ObservableProperty] private NoteSidebarItemViewModel? _selectedNote;
     [ObservableProperty] private string _editorTitle = string.Empty;
     [ObservableProperty] private string _editorContent = string.Empty;
-    [ObservableProperty] private string _saveStatusText = "Đã lưu";
+    [ObservableProperty] private string _saveStatusText = string.Empty;
     [ObservableProperty] private bool _hasSelectedNote;
+    [ObservableProperty] private bool _selectedNoteIsPinned;
+    [ObservableProperty] private string _notesCountText = "0 notes";
 
-    public ObservableCollection<NoteItem> Notes { get; } = new();
+    public ObservableCollection<NoteSidebarItemViewModel> Notes { get; } = new();
     public ObservableCollection<LocalSendPeer> Peers => _localSendTab.Peers;
 
     public NotesTabViewModel(
@@ -44,7 +63,7 @@ public sealed partial class NotesTabViewModel : ObservableObject
         RefreshNotes(selectFirstIfNone: true);
     }
 
-    partial void OnSelectedNoteChanged(NoteItem? oldValue, NoteItem? newValue)
+    partial void OnSelectedNoteChanged(NoteSidebarItemViewModel? oldValue, NoteSidebarItemViewModel? newValue)
     {
         if (_isRefreshingList)
             return;
@@ -56,9 +75,12 @@ public sealed partial class NotesTabViewModel : ObservableObject
         try
         {
             HasSelectedNote = newValue is not null;
+            SelectedNoteIsPinned = newValue?.IsPinned == true;
             EditorTitle = newValue?.Title ?? string.Empty;
             EditorContent = newValue?.Content ?? string.Empty;
-            SaveStatusText = newValue is not null ? "Đã lưu" : string.Empty;
+            SaveStatusText = newValue is not null
+                ? IslandDisplayFormatters.FormatNoteSavedStatus(newValue.UpdatedAt.ToLocalTime())
+                : string.Empty;
         }
         finally
         {
@@ -75,7 +97,7 @@ public sealed partial class NotesTabViewModel : ObservableObject
             return;
 
         _hasPendingEdit = true;
-        SaveStatusText = "Đang lưu...";
+        SaveStatusText = "Saving…";
         _autoSaveTimer.Stop();
         _autoSaveTimer.Start();
     }
@@ -93,7 +115,7 @@ public sealed partial class NotesTabViewModel : ObservableObject
     {
         _hasPendingEdit = false;
         _notesStore.UpdateNote(noteId, title, content);
-        SaveStatusText = "Đã lưu";
+        SaveStatusText = IslandDisplayFormatters.FormatNoteSavedStatus(DateTimeOffset.Now);
         RefreshNotesKeepSelection(noteId);
     }
 
@@ -108,12 +130,14 @@ public sealed partial class NotesTabViewModel : ObservableObject
             return;
         }
 
+        var nowLocal = DateTimeOffset.Now;
         _isRefreshingList = true;
         try
         {
             Notes.Clear();
             foreach (var n in ordered)
-                Notes.Add(n);
+                Notes.Add(new NoteSidebarItemViewModel(n, nowLocal));
+            UpdateNotesCountText();
         }
         finally
         {
@@ -127,12 +151,14 @@ public sealed partial class NotesTabViewModel : ObservableObject
     private void RefreshNotesKeepSelection(string noteId)
     {
         var ordered = _notesStore.GetNotes();
+        var nowLocal = DateTimeOffset.Now;
         _isRefreshingList = true;
         try
         {
             Notes.Clear();
             foreach (var n in ordered)
-                Notes.Add(n);
+                Notes.Add(new NoteSidebarItemViewModel(n, nowLocal));
+            UpdateNotesCountText();
 
             var match = Notes.FirstOrDefault(n => n.Id == noteId);
             if (match is not null)
@@ -142,6 +168,7 @@ public sealed partial class NotesTabViewModel : ObservableObject
                 {
                     SelectedNote = match;
                     HasSelectedNote = true;
+                    SelectedNoteIsPinned = match.IsPinned;
                 }
                 finally
                 {
@@ -155,11 +182,14 @@ public sealed partial class NotesTabViewModel : ObservableObject
         }
     }
 
+    private void UpdateNotesCountText() =>
+        NotesCountText = Notes.Count == 1 ? "1 note" : $"{Notes.Count} notes";
+
     [RelayCommand]
     private void CreateNote()
     {
         FlushPendingSave();
-        var note = _notesStore.CreateNote("Ghi chú mới", string.Empty);
+        var note = _notesStore.CreateNote("New note", string.Empty);
         RefreshNotes(selectFirstIfNone: false);
         SelectedNote = Notes.FirstOrDefault(n => n.Id == note.Id);
     }
@@ -202,7 +232,7 @@ public sealed partial class NotesTabViewModel : ObservableObject
             return;
 
         bool ok = WpfClipboardMonitor.TrySetClipboardText(text, _clipboardStore);
-        SaveStatusText = ok ? "Đã copy" : "Lỗi copy";
+        SaveStatusText = ok ? "Copied" : "Copy failed";
     }
 
     public async Task SendNoteToPeerAsync(LocalSendPeer? peer)
@@ -214,7 +244,7 @@ public sealed partial class NotesTabViewModel : ObservableObject
         var text = string.IsNullOrWhiteSpace(EditorContent) ? EditorTitle : EditorContent;
         if (string.IsNullOrWhiteSpace(text))
         {
-            SaveStatusText = "Ghi chú trống";
+            SaveStatusText = "Empty note";
             return;
         }
 

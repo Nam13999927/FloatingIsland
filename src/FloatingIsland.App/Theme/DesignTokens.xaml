@@ -26,10 +26,10 @@
     <Color x:Key="DashedBorderColor">#2AFFFFFF</Color>
     <Color x:Key="DashedHoverColor">#4F7CFF</Color>
 
-    <!-- Text Opacity Scale: 100% / 60% / 40% white -->
+    <!-- Text Opacity Scale: 100% / 60% / 52% white (WCAG AA >= 4.5:1 for 11px muted text) -->
     <Color x:Key="TextPrimaryColor">#FFFFFFFF</Color>
     <Color x:Key="TextSecondaryColor">#99FFFFFF</Color>
-    <Color x:Key="TextMutedColor">#66FFFFFF</Color>
+    <Color x:Key="TextMutedColor">#85FFFFFF</Color>
 
     <!-- Semantic Accents (one accent per state) -->
     <Color x:Key="AccentPrimaryColor">#4F7CFF</Color>
@@ -64,6 +64,7 @@
     <SolidColorBrush x:Key="SettingsCardBrush" Color="{StaticResource SettingsCardColor}" />
 
     <SolidColorBrush x:Key="HairlineBrush" Color="{StaticResource HairlineColor}" />
+    <SolidColorBrush x:Key="ShadowLayerFillBrush" Color="{StaticResource NotchBgColor}" />
     <SolidColorBrush x:Key="DashedBorderBrush" Color="{StaticResource DashedBorderColor}" />
     <SolidColorBrush x:Key="DashedHoverBrush" Color="{StaticResource DashedHoverColor}" />
 

@@ -6,12 +6,14 @@ namespace FloatingIsland.App.Animation;
 
 public sealed class SpringAnimator : IDisposable
 {
-    private readonly Dictionary<string, (SpringScalar Spring, Action<double> Setter)> _channels = new();
+    private readonly Dictionary<string, (SpringScalar Spring, Action<double> Setter, bool IsOpacity)> _channels = new();
     private bool _isSubscribed;
     private long _lastTimestamp;
     private double _speedMultiplier = 1.0;
 
     public event Action? FrameStepped;
+
+    public bool ReducedMotion { get; set; }
 
     public double SpeedMultiplier
     {
@@ -19,10 +21,17 @@ public sealed class SpringAnimator : IDisposable
         set => _speedMultiplier = Math.Clamp(value, 0.5, 2.0);
     }
 
-    public void Register(string key, double initialValue, Action<double> setter, double stiffness = 320.0, double damping = 28.0)
+    public void Register(
+        string key,
+        double initialValue,
+        Action<double> setter,
+        double stiffness = 320.0,
+        double damping = 28.0,
+        double settleEpsilon = SpringScalar.DefaultSettleEpsilon,
+        bool isOpacityChannel = false)
     {
-        var spring = new SpringScalar(initialValue, stiffness, damping);
-        _channels[key] = (spring, setter);
+        var spring = new SpringScalar(initialValue, stiffness, damping, settleEpsilon);
+        _channels[key] = (spring, setter, isOpacityChannel);
         setter(initialValue);
     }
 
@@ -30,6 +39,14 @@ public sealed class SpringAnimator : IDisposable
     {
         if (!_channels.TryGetValue(key, out var entry))
             return;
+
+        if (ReducedMotion && !entry.IsOpacity)
+        {
+            entry.Spring.SnapTo(target);
+            entry.Setter(target);
+            FrameStepped?.Invoke();
+            return;
+        }
 
         entry.Spring.Target = target;
         EnsureSubscribed();
@@ -74,7 +91,7 @@ public sealed class SpringAnimator : IDisposable
         dt *= _speedMultiplier;
 
         bool anyActive = false;
-        foreach (var (_, (spring, setter)) in _channels)
+        foreach (var (_, (spring, setter, _)) in _channels)
         {
             if (!spring.IsSettled)
             {

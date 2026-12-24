@@ -29,7 +29,7 @@
         <Border x:Name="SizeBadge"
                 Visibility="Collapsed"
                 Background="#E60C0C0F"
-                BorderBrush="{StaticResource ShellRimBrush}"
+                BorderBrush="{DynamicResource ShellRimBrush}"
                 BorderThickness="1"
                 CornerRadius="12"
                 Padding="12,4"
