@@ -25,6 +25,16 @@
         Drop="Window_Drop">
 
     <Grid x:Name="RootGrid" Background="Transparent">
+        <!-- GPU zero-copy Liquid Glass backdrop layer (active ONLY under LiquidGlass theme) -->
+        <Image x:Name="LiquidGlassCanvas"
+               Width="720"
+               Height="490"
+               HorizontalAlignment="Stretch"
+               VerticalAlignment="Stretch"
+               Stretch="Fill"
+               IsHitTestVisible="False"
+               Visibility="Collapsed" />
+
         <!-- Invisible 220x3 top-center OLE drop target so drags still trigger while AutoHidden -->
         <Border x:Name="TopDragCatchStrip"
                 Width="220"

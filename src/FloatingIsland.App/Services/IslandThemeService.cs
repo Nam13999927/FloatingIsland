@@ -22,6 +22,10 @@ public sealed class IslandThemeService : IDisposable
     private Windows.UI.ViewManagement.UISettings? _uiSettings;
     private volatile bool _disposed;
 
+    public bool IsHighContrastActive { get; private set; }
+    public bool IsReduceTransparencyActive { get; private set; }
+    public event Action? EnvironmentStateChanged;
+
     public IslandThemeService()
     {
         SystemParameters.StaticPropertyChanged += OnSystemParametersPropertyChanged;
@@ -93,6 +97,9 @@ public sealed class IslandThemeService : IDisposable
 
         bool isHighContrast = SystemParameters.HighContrast;
         bool reduceTransparency = !IsTransparencyEnabled();
+        bool envChanged = IsHighContrastActive != isHighContrast || IsReduceTransparencyActive != reduceTransparency;
+        IsHighContrastActive = isHighContrast;
+        IsReduceTransparencyActive = reduceTransparency;
         var theme = _requestedTheme;
 
         IslandThemePalette palette;
@@ -178,6 +185,9 @@ public sealed class IslandThemeService : IDisposable
         SetBrush(res, "ToggleTrackCheckedBrush", palette.ToggleTrackChecked);
         SetBrush(res, "ToggleTrackUncheckedBrush", palette.ToggleTrackUnchecked);
         SetBrush(res, "ToggleThumbBrush", palette.ToggleThumb);
+
+        if (envChanged || force)
+            EnvironmentStateChanged?.Invoke();
     }
 
     private bool IsTransparencyEnabled()

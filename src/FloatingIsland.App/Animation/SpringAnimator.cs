@@ -24,6 +24,8 @@ public sealed class SpringAnimator : IDisposable
 
     public bool ReducedMotion { get; set; }
 
+    public bool IsRunning => _isSubscribed;
+
     public double SpeedMultiplier
     {
         get => _speedMultiplier;
