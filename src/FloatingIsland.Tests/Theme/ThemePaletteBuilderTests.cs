@@ -174,14 +174,22 @@ public sealed class ThemePaletteBuilderTests
         Assert.True(active.NotchBg.A > 0);
         Assert.True(active.ShellRim.A > 0);
         Assert.Equal(new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF), active.TextPrimary);
-        Assert.Equal(new ArgbColor(0xCC, 0xFF, 0xFF, 0xFF), active.TextSecondary);
-        Assert.Equal(new ArgbColor(0xAD, 0xFF, 0xFF, 0xFF), active.TextMuted);
+        Assert.Equal(new ArgbColor(0xE0, 0xFF, 0xFF, 0xFF), active.TextSecondary);
+        Assert.Equal(new ArgbColor(0xC7, 0xFF, 0xFF, 0xFF), active.TextMuted);
         Assert.Equal(0xFF, active.SettingsBg.A);
         Assert.Equal(0xFF, active.SettingsSidebar.A);
         Assert.Equal(0xFF, active.SettingsCard.A);
         Assert.Equal(0xFF, active.ToolTipBg.A);
         Assert.True(active.CardBg.A < 0xFF);
         Assert.True(active.NavTrackBg.A < 0xFF);
+
+        // Verify WCAG AA on internal dark-tinted Liquid Glass cards/nav over simulated white backdrop (Crystal scrim 0.58)
+        var scrimOnWhite = new ArgbColor(0xFF, 0x6B, 0x6B, 0x6B); // 1 - 0.58 = 0.42 -> 107
+        var cardOnWhite = CompositeOver(active.CardBg, scrimOnWhite);
+        var navActiveOnWhite = CompositeOver(active.NavActiveBg, scrimOnWhite);
+        Assert.True(ContrastRatio(CompositeOver(active.TextPrimary, cardOnWhite), cardOnWhite) >= 4.5);
+        Assert.True(ContrastRatio(CompositeOver(active.TextSecondary, cardOnWhite), cardOnWhite) >= 4.5);
+        Assert.True(ContrastRatio(CompositeOver(active.SelectionFg, navActiveOnWhite), navActiveOnWhite) >= 4.5);
 
         var fallback = ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: true);
         Assert.Equal(0xFF, fallback.NotchBg.A);

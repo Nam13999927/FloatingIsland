@@ -29,11 +29,12 @@ public sealed class LiquidGlassRenderer : IDisposable
     private ID3D11SamplerState? _linearClampSampler;
     private ID3D11Buffer? _blurCbuffer;
     private ID3D11Buffer? _glassCbuffer;
+    private ID3D11Query? _frameReadyQuery;
+    private bool _frameQueryPending;
 
     private IBackdropCaptureSource? _capture;
     private D3D9ExSharedSurfaceBridge? _d3d9Bridge;
 
-    // Reusable render targets
     private ID3D11Texture2D? _outputTex;
     private ID3D11RenderTargetView? _outputRtv;
     private int _canvasW;
@@ -59,18 +60,24 @@ public sealed class LiquidGlassRenderer : IDisposable
 
     private double _smoothedLuminance = 0.20;
     private double _targetLuminance = 0.20;
+    private bool _hasSampledLuminanceOnce;
+    private bool _lumaReadbackPending;
     private int _frameCounter;
     private bool _hasRenderedOnce;
     private RectPx _previousDirtyCanvasRectPx = RectPx.Empty;
     private string? _monitorDeviceName;
     private RectPx _monitorBoundsPx;
+    private volatile string? _pendingDegradedReason;
     private bool _disposed;
 
     public bool IsActive { get; private set; }
     public CaptureBackendKind ActiveBackend => _capture?.BackendKind ?? CaptureBackendKind.None;
     public string? FallbackReason { get; private set; }
     public IntPtr SharedD3D9Surface => _d3d9Bridge?.Surface9Pointer ?? IntPtr.Zero;
-    public bool IsLuminanceSettled => Math.Abs(_smoothedLuminance - _targetLuminance) < 0.006;
+    public bool IsLuminanceSettled =>
+        _hasSampledLuminanceOnce &&
+        !_lumaReadbackPending &&
+        Math.Abs(_smoothedLuminance - _targetLuminance) < 0.006;
 
     public event Action<string>? Degraded;
 
@@ -81,6 +88,9 @@ public sealed class LiquidGlassRenderer : IDisposable
         _monitorDeviceName = monitorDeviceName;
         _monitorBoundsPx = monitorBoundsPx;
         _circuitBreaker.Reset();
+        _pendingDegradedReason = null;
+        _hasSampledLuminanceOnce = false;
+        _lumaReadbackPending = false;
         FallbackReason = null;
 
         try
@@ -92,13 +102,10 @@ public sealed class LiquidGlassRenderer : IDisposable
                 FeatureLevel.Level_10_1
             };
 
-            var createRes = D3D11.D3D11CreateDevice(
-                adapter: null,
-                DriverType.Hardware,
-                DeviceCreationFlags.BgraSupport,
-                featureLevels,
-                out _device,
-                out _context);
+            using var matchedAdapter = DxgiDuplicationBackdropSource.FindAdapterForMonitor(monitorDeviceName, out long adapterLuid);
+            var createRes = matchedAdapter is not null
+                ? D3D11.D3D11CreateDevice(matchedAdapter, DriverType.Unknown, DeviceCreationFlags.BgraSupport, featureLevels, out _device, out _context)
+                : D3D11.D3D11CreateDevice(adapter: null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, featureLevels, out _device, out _context);
 
             if (createRes.Failure || _device is null || _context is null)
             {
@@ -113,7 +120,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             }
 
             _d3d9Bridge = new D3D9ExSharedSurfaceBridge();
-            if (!_d3d9Bridge.Initialize())
+            if (!_d3d9Bridge.Initialize(adapterLuid))
             {
                 Fail("Không khởi tạo được cầu nối D3D9Ex cho WPF.");
                 return false;
@@ -183,6 +190,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             _canvasW = canvasWidthPx;
             _canvasH = canvasHeightPx;
             _hasRenderedOnce = false;
+            _frameQueryPending = false;
             _previousDirtyCanvasRectPx = RectPx.Empty;
             return true;
         }
@@ -192,11 +200,36 @@ public sealed class LiquidGlassRenderer : IDisposable
         }
     }
 
+    public bool IsLastFrameComplete()
+    {
+        if (!_frameQueryPending || _context is null || _frameReadyQuery is null)
+            return true;
+
+        bool ready = _context.GetData<int>(_frameReadyQuery, AsyncGetDataFlags.DoNotFlush, out int done);
+        if (ready && done != 0)
+        {
+            _frameQueryPending = false;
+            return true;
+        }
+        return false;
+    }
+
     public bool RenderFrame(in LiquidGlassFrameInput input, double dtSeconds, bool forceRedraw, out RectPx dirtyCanvasRectPx)
     {
         dirtyCanvasRectPx = RectPx.Empty;
         if (!IsActive || _device is null || _context is null || _capture is null || _outputRtv is null)
             return false;
+
+        // Consume any off-thread degradation strictly on the UI thread
+        var pendingReason = Interlocked.Exchange(ref _pendingDegradedReason, null);
+        if (pendingReason is not null)
+        {
+            if (_circuitBreaker.RecordFailure(DateTimeOffset.UtcNow))
+            {
+                Fail(pendingReason);
+                return false;
+            }
+        }
 
         int cw = Math.Max(16, input.CanvasWidthPx);
         int ch = Math.Max(16, input.CanvasHeightPx);
@@ -209,7 +242,6 @@ public sealed class LiquidGlassRenderer : IDisposable
             }
         }
 
-        // Build screen-space rects for main & satellite to crop tightly in VRAM
         var mainScreenPx = new RectPx(
             input.CanvasOriginScreenX + (int)Math.Floor(input.MainLeftPx),
             input.CanvasOriginScreenY + (int)Math.Floor(input.MainTopPx),
@@ -241,17 +273,15 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         if (acquire.AccessLost || !acquire.Success)
         {
-            if (!TryRebuildCapture())
-            {
-                HandleRuntimeFailure("Mất kết nối chụp nền GPU.");
-                return false;
-            }
+            TryRebuildCapture();
             return false;
         }
 
-        _circuitBreaker.RecordSuccess();
         if (acquire.Texture is null)
             return false;
+
+        // Poll any pending luminance readback before considering idle skip
+        TryReadPendingLuminance();
 
         // Zero GPU shader passes when desktop behind ROI is static and nothing is animating/settling
         if (_hasRenderedOnce && !forceRedraw && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
@@ -271,11 +301,9 @@ public sealed class LiquidGlassRenderer : IDisposable
                 _blurQuarterRtv is null || _blurQuarterSrv is null)
                 return false;
 
-            // Step 0: VRAM-only sub-rect copy from monitor texture
             var srcBox = new Box(roiLocalPx.Left, roiLocalPx.Top, 0, roiLocalPx.Left + roiW, roiLocalPx.Top + roiH, 1);
             _context.CopySubresourceRegion(_roiSharpTex, 0, 0, 0, 0, acquire.Texture, 0, srcBox);
 
-            // Prepare fullscreen pipeline
             _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
             _context.IASetInputLayout(null);
             _context.VSSetShader(_fullscreenVs);
@@ -289,27 +317,25 @@ public sealed class LiquidGlassRenderer : IDisposable
             int qW = Math.Max(2, roiW / 4);
             int qH = Math.Max(2, roiH / 4);
 
-            // Downsample ROI -> halfA
             RunBlurPass(_roiSharpSrv, _blurHalfARtv, halfW, halfH, roiW, roiH, offset: blurOffset * 0.85f, mode: 0f, saturation: 0f);
             ID3D11ShaderResourceView finalBlurSrv;
             if (input.BlurAmount > 0.22f)
             {
-                // Downsample halfA -> quarter -> upsample halfB with saturation boost
                 RunBlurPass(_blurHalfASrv, _blurQuarterRtv, qW, qH, halfW, halfH, offset: blurOffset, mode: 0f, saturation: 0f);
                 RunBlurPass(_blurQuarterSrv, _blurHalfBRtv, halfW, halfH, qW, qH, offset: blurOffset * 1.15f, mode: 1f, saturation: satBoost);
                 finalBlurSrv = _blurHalfBSrv;
             }
             else
             {
-                // Light blur path (keeps rim + interior crisp on low blur slider)
                 RunBlurPass(_blurHalfASrv, _blurHalfBRtv, halfW, halfH, halfW, halfH, offset: blurOffset * 0.65f, mode: 1f, saturation: satBoost);
                 finalBlurSrv = _blurHalfBSrv;
             }
 
-            // Pass 2: Adaptive luminance reduction (non-blocking 1x1 staging readback every 4 frames)
-            if (_lumaRtv is not null && _lumaStagingTex is not null)
+            // Pass 2: Adaptive luminance reduction (always sample frame 0, then every 4th frame unless pending)
+            if (_lumaRtv is not null && _lumaStagingTex is not null && !_lumaReadbackPending)
             {
-                if ((_frameCounter++ & 3) == 0)
+                bool shouldSample = !_hasSampledLuminanceOnce || ((_frameCounter++ & 3) == 0);
+                if (shouldSample)
                 {
                     _context.OMSetRenderTargets(_lumaRtv);
                     _context.RSSetViewport(0, 0, 1, 1);
@@ -318,21 +344,8 @@ public sealed class LiquidGlassRenderer : IDisposable
                     _context.Draw(3, 0);
                     _context.PSSetShaderResources(0, new ID3D11ShaderResourceView[] { null! });
                     _context.CopyResource(_lumaStagingTex, _lumaRtv.Resource);
-
-                    var mapRes = _context.Map(_lumaStagingTex, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.DoNotWait, out var mapped);
-                    if (mapRes.Success && mapped.DataPointer != IntPtr.Zero)
-                    {
-                        try
-                        {
-                            // B8G8R8A8_UNorm scalar average replicated in R, G, B
-                            byte lumaByte = Marshal.ReadByte(mapped.DataPointer, 2);
-                            _targetLuminance = lumaByte / 255.0;
-                        }
-                        finally
-                        {
-                            _context.Unmap(_lumaStagingTex, 0);
-                        }
-                    }
+                    _lumaReadbackPending = true;
+                    TryReadPendingLuminance();
                 }
             }
 
@@ -396,33 +409,35 @@ public sealed class LiquidGlassRenderer : IDisposable
             _context.PSSetShaderResources(0, new[] { _roiSharpSrv, finalBlurSrv });
             _context.Draw(3, 0);
             _context.PSSetShaderResources(0, new ID3D11ShaderResourceView[] { null!, null! });
+
+            if (_frameReadyQuery is not null)
+            {
+                _context.End(_frameReadyQuery);
+                _frameQueryPending = true;
+            }
             _context.Flush();
 
-            int curLeft = Math.Clamp((int)Math.Floor(roiOriginCanvasX), 0, cw);
-            int curTop = Math.Clamp((int)Math.Floor(roiOriginCanvasY), 0, ch);
-            int curRight = Math.Clamp((int)Math.Ceiling(roiOriginCanvasX + roiW), 0, cw);
-            int curBottom = Math.Clamp((int)Math.Ceiling(roiOriginCanvasY + roiH), 0, ch);
-            var currentDirty = new RectPx(curLeft, curTop, Math.Max(0, curRight - curLeft), Math.Max(0, curBottom - curTop));
-
-            if (!_previousDirtyCanvasRectPx.IsEmpty && !currentDirty.IsEmpty)
-            {
-                int uLeft = Math.Min(currentDirty.Left, _previousDirtyCanvasRectPx.Left);
-                int uTop = Math.Min(currentDirty.Top, _previousDirtyCanvasRectPx.Top);
-                int uRight = Math.Max(currentDirty.Right, _previousDirtyCanvasRectPx.Right);
-                int uBottom = Math.Max(currentDirty.Bottom, _previousDirtyCanvasRectPx.Bottom);
-                dirtyCanvasRectPx = new RectPx(uLeft, uTop, uRight - uLeft, uBottom - uTop);
-            }
-            else if (!currentDirty.IsEmpty)
-            {
-                dirtyCanvasRectPx = currentDirty;
-            }
-            else
-            {
-                dirtyCanvasRectPx = new RectPx(0, 0, cw, ch);
-            }
-
-            _previousDirtyCanvasRectPx = currentDirty;
+            var rawCurrentDirty = new RectPx(
+                (int)Math.Floor(roiOriginCanvasX),
+                (int)Math.Floor(roiOriginCanvasY),
+                Math.Max(1, roiW),
+                Math.Max(1, roiH));
+            dirtyCanvasRectPx = LiquidGlassMath.ComputeDirtyCanvasRectPx(
+                rawCurrentDirty,
+                _previousDirtyCanvasRectPx,
+                cw,
+                ch,
+                input.DpiScale);
+            _previousDirtyCanvasRectPx = LiquidGlassMath.ComputeDirtyCanvasRectPx(
+                rawCurrentDirty,
+                RectPx.Empty,
+                cw,
+                ch,
+                input.DpiScale);
             _hasRenderedOnce = true;
+
+            if (acquire.HasNewFrame)
+                _circuitBreaker.RecordSuccess();
 
             return true;
         }
@@ -430,6 +445,34 @@ public sealed class LiquidGlassRenderer : IDisposable
         {
             HandleRuntimeFailure($"Lỗi GPU render: 0x{ex.ResultCode.Code:X8}");
             return false;
+        }
+    }
+
+    private void TryReadPendingLuminance()
+    {
+        if (!_lumaReadbackPending || _context is null || _lumaStagingTex is null)
+            return;
+
+        var mapRes = _context.Map(_lumaStagingTex, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.DoNotWait, out var mapped);
+        if (mapRes.Success && mapped.DataPointer != IntPtr.Zero)
+        {
+            try
+            {
+                byte lumaByte = Marshal.ReadByte(mapped.DataPointer, 2);
+                double sample = lumaByte / 255.0;
+                _targetLuminance = sample;
+                if (!_hasSampledLuminanceOnce)
+                {
+                    // Snap immediately on first real sample so static white windows don't ramp slowly from 0.20
+                    _smoothedLuminance = sample;
+                    _hasSampledLuminanceOnce = true;
+                }
+                _lumaReadbackPending = false;
+            }
+            finally
+            {
+                _context.Unmap(_lumaStagingTex, 0);
+            }
         }
     }
 
@@ -514,6 +557,12 @@ public sealed class LiquidGlassRenderer : IDisposable
             Usage = ResourceUsage.Dynamic,
             BindFlags = BindFlags.ConstantBuffer,
             CPUAccessFlags = CpuAccessFlags.Write
+        });
+
+        _frameReadyQuery = _device.CreateQuery(new QueryDescription
+        {
+            QueryType = QueryType.Event,
+            MiscFlags = QueryFlags.None
         });
 
         _lumaTex = _device.CreateTexture2D(new Texture2DDescription
@@ -617,7 +666,10 @@ public sealed class LiquidGlassRenderer : IDisposable
             return false;
 
         if (_circuitBreaker.RecordFailure(DateTimeOffset.UtcNow))
+        {
+            Fail("Mất kết nối chụp nền GPU liên tục; đã chuyển sang nền kính tĩnh.");
             return false;
+        }
 
         ReplaceCapture(null);
         var rebuilt = BackdropCaptureFactory.Create(_device, _monitorDeviceName, _monitorBoundsPx, out string? reason);
@@ -644,14 +696,16 @@ public sealed class LiquidGlassRenderer : IDisposable
             _capture.CaptureDegraded += OnCaptureDegraded;
     }
 
-    private void OnCaptureDegraded(string reason) => HandleRuntimeFailure(reason);
+    // Safe to call from any thread (e.g. WGC pool thread); actual teardown happens on UI thread in RenderFrame
+    private void OnCaptureDegraded(string reason)
+    {
+        _pendingDegradedReason = reason;
+    }
 
     private void HandleRuntimeFailure(string reason)
     {
         if (_circuitBreaker.RecordFailure(DateTimeOffset.UtcNow))
-        {
             Fail(reason);
-        }
     }
 
     private void Fail(string reason)
@@ -700,8 +754,10 @@ public sealed class LiquidGlassRenderer : IDisposable
         _canvasW = 0;
         _canvasH = 0;
         _hasRenderedOnce = false;
+        _frameQueryPending = false;
         _previousDirtyCanvasRectPx = RectPx.Empty;
 
+        _frameReadyQuery?.Dispose(); _frameReadyQuery = null;
         _lumaStagingTex?.Dispose(); _lumaStagingTex = null;
         _lumaRtv?.Dispose(); _lumaRtv = null;
         _lumaTex?.Dispose(); _lumaTex = null;

@@ -45,17 +45,32 @@ public sealed class LiquidGlassMathTests
     public void ComputeAdaptiveScrim_PureWhite_MeetsWcagAAForWhiteText()
     {
         Assert.Equal(0.06, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 0.0), 4);
-        Assert.Equal(0.55, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 1.0), 4);
+        Assert.Equal(0.58, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 1.0), 4);
         Assert.Equal(0.26, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 0.0), 4);
-        Assert.Equal(0.62, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 1.0), 4);
+        Assert.Equal(0.65, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 1.0), 4);
 
         // Clamps out-of-range luminance inputs
         Assert.Equal(0.06, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, -2.0), 4);
-        Assert.Equal(0.62, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 5.0), 4);
+        Assert.Equal(0.65, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 5.0), 4);
 
-        // WCAG AA 4.5:1 for #FFFFFF text over black scrim composited on #FFFFFF
-        Assert.True(ContrastWhiteTextOverBlackScrimOnWhite(0.55) >= 4.5);
-        Assert.True(ContrastWhiteTextOverBlackScrimOnWhite(0.62) >= 4.5);
+        // WCAG AA 4.5:1 for #FFFFFF text AND #E0FFFFFF secondary text over black scrim composited on #FFFFFF
+        Assert.True(ContrastOverBlackScrimOnWhite(0.58, 1.0) >= 4.5);
+        Assert.True(ContrastOverBlackScrimOnWhite(0.58, 0xE0 / 255.0) >= 4.5);
+        Assert.True(ContrastOverBlackScrimOnWhite(0.65, 1.0) >= 4.5);
+        Assert.True(ContrastOverBlackScrimOnWhite(0.65, 0xC7 / 255.0) >= 4.5);
+    }
+
+    [Fact]
+    public void ComputeDirtyCanvasRectPx_ExpandsForShadowAndUnionsPreviousRect()
+    {
+        var cur = new RectPx(200, 10, 100, 40);
+        var prev = new RectPx(150, 10, 220, 60);
+        var dirty = LiquidGlassMath.ComputeDirtyCanvasRectPx(cur, prev, 720, 490, dpiScale: 1.0);
+
+        Assert.Equal(150, dirty.Left);
+        Assert.Equal(0, dirty.Top);
+        Assert.True(dirty.Right >= cur.Right + LiquidGlassMath.DefaultShadowMarginDip - 24);
+        Assert.True(dirty.Bottom >= prev.Bottom);
     }
 
     [Fact]
@@ -131,10 +146,12 @@ public sealed class LiquidGlassMathTests
         Assert.True(scheduler.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(51), false, false, true, true));
     }
 
-    private static double ContrastWhiteTextOverBlackScrimOnWhite(double scrim)
+    private static double ContrastOverBlackScrimOnWhite(double scrim, double fgAlpha)
     {
-        double c = Math.Clamp(1.0 - scrim, 0.0, 1.0);
-        double lin = c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
-        return (1.0 + 0.05) / (lin + 0.05);
+        double bgChannel = Math.Clamp(1.0 - scrim, 0.0, 1.0);
+        double fgChannel = Math.Clamp(fgAlpha * 1.0 + (1.0 - fgAlpha) * bgChannel, 0.0, 1.0);
+        double bgLin = bgChannel <= 0.03928 ? bgChannel / 12.92 : Math.Pow((bgChannel + 0.055) / 1.055, 2.4);
+        double fgLin = fgChannel <= 0.03928 ? fgChannel / 12.92 : Math.Pow((fgChannel + 0.055) / 1.055, 2.4);
+        return (Math.Max(fgLin, bgLin) + 0.05) / (Math.Min(fgLin, bgLin) + 0.05);
     }
 }

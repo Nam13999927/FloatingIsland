@@ -26,13 +26,84 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
     public CaptureBackendKind BackendKind => CaptureBackendKind.DxgiDuplication;
     public RectPx MonitorBoundsPx { get; }
 
-    public event Action<string>? CaptureDegraded;
+    // Failures are surfaced via BackdropAcquireResult flags on the UI thread to prevent double-counting.
+    public event Action<string>? CaptureDegraded { add { } remove { } }
 
     private DxgiDuplicationBackdropSource(ID3D11Device device, IDXGIOutputDuplication duplication, RectPx monitorBoundsPx)
     {
         _device = device;
         _duplication = duplication;
         MonitorBoundsPx = monitorBoundsPx;
+    }
+
+    /// <summary>
+    /// Finds the DXGI adapter owning the requested monitor so D3D11, DXGI Duplication,
+    /// and D3D9Ex can all be initialized on the exact same GPU LUID.
+    /// </summary>
+    public static IDXGIAdapter1? FindAdapterForMonitor(string? monitorDeviceName, out long adapterLuid)
+    {
+        adapterLuid = 0;
+        try
+        {
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            IDXGIAdapter1? fallbackAdapter = null;
+            long fallbackLuid = 0;
+
+            for (uint a = 0; factory.EnumAdapters1(a, out var adapter).Success; a++)
+            {
+                if (adapter is null)
+                    continue;
+
+                bool keepAdapter = false;
+                for (uint o = 0; adapter.EnumOutputs(o, out var output).Success; o++)
+                {
+                    if (output is null)
+                        continue;
+
+                    using (output)
+                    {
+                        var desc = output.Description;
+                        if (!string.IsNullOrWhiteSpace(monitorDeviceName) &&
+                            string.Equals(desc.DeviceName, monitorDeviceName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            fallbackAdapter?.Dispose();
+                            adapterLuid = adapter.Description1.Luid;
+                            return adapter;
+                        }
+
+                        var coords = desc.DesktopCoordinates;
+                        if (string.IsNullOrWhiteSpace(monitorDeviceName) && coords.Left == 0 && coords.Top == 0)
+                        {
+                            fallbackAdapter?.Dispose();
+                            adapterLuid = adapter.Description1.Luid;
+                            return adapter;
+                        }
+
+                        if (fallbackAdapter is null)
+                        {
+                            fallbackAdapter = adapter;
+                            fallbackLuid = adapter.Description1.Luid;
+                            keepAdapter = true;
+                        }
+                    }
+                }
+
+                if (!keepAdapter)
+                    adapter.Dispose();
+            }
+
+            if (fallbackAdapter is not null)
+            {
+                adapterLuid = fallbackLuid;
+                return fallbackAdapter;
+            }
+        }
+        catch
+        {
+            // Let caller fall back to default adapter
+        }
+
+        return null;
     }
 
     public static DxgiDuplicationBackdropSource? TryCreate(
@@ -62,23 +133,28 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
                 if (!string.IsNullOrWhiteSpace(monitorDeviceName) &&
                     string.Equals(desc.DeviceName, monitorDeviceName, StringComparison.OrdinalIgnoreCase))
                 {
+                    matchedOutput?.Dispose();
                     matchedOutput = output;
                     matchedDesc = desc;
                     break;
                 }
 
-                if (matchedOutput is null && string.IsNullOrWhiteSpace(monitorDeviceName))
+                if (string.IsNullOrWhiteSpace(monitorDeviceName))
                 {
                     var coords = desc.DesktopCoordinates;
                     if (coords.Left == 0 && coords.Top == 0)
                     {
+                        matchedOutput?.Dispose();
                         matchedOutput = output;
                         matchedDesc = desc;
                         break;
                     }
-                    matchedOutput = output;
-                    matchedDesc = desc;
-                    continue;
+                    if (matchedOutput is null)
+                    {
+                        matchedOutput = output;
+                        matchedDesc = desc;
+                        continue;
+                    }
                 }
 
                 output.Dispose();
@@ -94,7 +170,6 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             using (matchedOutput)
             using (var output1 = matchedOutput.QueryInterface<IDXGIOutput1>())
             {
-                // Detect HDR output via IDXGIOutput6 when available; v1 is SDR BGRA8 only
                 if (TryIsHdrOutput(matchedOutput))
                 {
                     shouldFallbackToWgc = true;
@@ -174,24 +249,16 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         {
             var res = _duplication.AcquireNextFrame((uint)Math.Max(0, timeoutMs), out var frameInfo, out var desktopResource);
             if (res == DxgiErrorWaitTimeout)
-            {
                 return new BackdropAcquireResult(true, false, false, false, false, _cachedFrameTex);
-            }
 
             if (res == DxgiErrorAccessLost)
-            {
                 return new BackdropAcquireResult(false, false, false, false, true, null);
-            }
 
             if (res == DxgiErrorUnsupported || res == DxgiErrorAccessDenied || res == EAccessDenied)
-            {
                 return new BackdropAcquireResult(false, false, false, true, false, null);
-            }
 
             if (res.Failure || desktopResource is null)
-            {
                 return new BackdropAcquireResult(false, false, false, false, true, null);
-            }
 
             _frameAcquired = true;
             bool dirtyHit = true;
@@ -229,7 +296,6 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             if (code == DxgiErrorUnsupported || code == DxgiErrorAccessDenied || code == EAccessDenied)
                 return new BackdropAcquireResult(false, false, false, true, false, null);
 
-            CaptureDegraded?.Invoke($"DXGI lỗi: 0x{code.Code:X8}");
             return new BackdropAcquireResult(false, false, false, false, true, null);
         }
     }
@@ -287,7 +353,6 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         }
         catch
         {
-            // Conservative fallback: assume dirty on metadata query error
             return true;
         }
     }
@@ -331,7 +396,6 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         }
         catch
         {
-            // Ignore release error during teardown/access-lost
         }
     }
 

@@ -10,7 +10,7 @@ namespace FloatingIsland.App.Services;
 
 /// <summary>
 /// Manages the D3D11/D3D9Ex LiquidGlassRenderer lifecycle and binds it to a WPF
-/// Image via D3DImage with adaptive 60/30/0 fps scheduling.
+/// Image via D3DImage with event-query synchronization and adaptive 60/30/0 fps scheduling.
 /// Zero GPU/VRAM allocated while stopped or disposed.
 /// </summary>
 public sealed class LiquidGlassHostController : IDisposable
@@ -27,16 +27,15 @@ public sealed class LiquidGlassHostController : IDisposable
     private bool _paused;
     private bool _disposed;
     private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
-    private string? _monitorDeviceName;
-    private RectPx _monitorBoundsPx;
-    private int _canvasWidthPx;
-    private int _canvasHeightPx;
     private bool _forceNextFrame;
+    private RectPx _pendingPresentRect = RectPx.Empty;
+    private bool _hasPendingPresent;
 
     public bool IsLiveActive => _renderer?.IsActive == true && _d3dImage is not null && !_paused;
     public string? FallbackReason { get; private set; }
 
     public event Action<string?>? StateChanged;
+    public event Action? PowerResumed;
 
     public LiquidGlassHostController(
         Image targetImage,
@@ -54,10 +53,8 @@ public sealed class LiquidGlassHostController : IDisposable
         if (_disposed)
             return false;
 
-        _monitorDeviceName = monitorDeviceName;
-        _monitorBoundsPx = monitorBoundsPx;
-        _canvasWidthPx = Math.Max(16, canvasWidthPx);
-        _canvasHeightPx = Math.Max(16, canvasHeightPx);
+        int cw = Math.Max(16, canvasWidthPx);
+        int ch = Math.Max(16, canvasHeightPx);
         _paused = false;
 
         StopInternal(clearReason: true);
@@ -65,7 +62,7 @@ public sealed class LiquidGlassHostController : IDisposable
         var renderer = new LiquidGlassRenderer();
         renderer.Degraded += OnRendererDegraded;
 
-        if (!renderer.Initialize(monitorDeviceName, monitorBoundsPx, _canvasWidthPx, _canvasHeightPx))
+        if (!renderer.Initialize(monitorDeviceName, monitorBoundsPx, cw, ch))
         {
             FallbackReason = renderer.FallbackReason ?? "Không thể bật chế độ Liquid Glass GPU.";
             renderer.Degraded -= OnRendererDegraded;
@@ -84,6 +81,8 @@ public sealed class LiquidGlassHostController : IDisposable
         _scheduler.Reset();
         _lastTickUtc = DateTimeOffset.UtcNow;
         _forceNextFrame = true;
+        _hasPendingPresent = false;
+        _pendingPresentRect = RectPx.Empty;
         HookRendering();
 
         FallbackReason = null;
@@ -119,11 +118,6 @@ public sealed class LiquidGlassHostController : IDisposable
         _forceNextFrame = true;
     }
 
-    public bool RebuildForMonitor(string? monitorDeviceName, RectPx monitorBoundsPx, int canvasWidthPx, int canvasHeightPx)
-    {
-        return Start(monitorDeviceName, monitorBoundsPx, canvasWidthPx, canvasHeightPx);
-    }
-
     private void OnFrontBufferAvailableChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (_disposed || _d3dImage is null || !_d3dImage.IsFrontBufferAvailable)
@@ -146,8 +140,8 @@ public sealed class LiquidGlassHostController : IDisposable
 
         _targetImage.Dispatcher.BeginInvoke(() =>
         {
-            if (!_disposed && _renderer is not null)
-                Start(_monitorDeviceName, _monitorBoundsPx, _canvasWidthPx, _canvasHeightPx);
+            if (!_disposed)
+                PowerResumed?.Invoke();
         });
     }
 
@@ -184,6 +178,19 @@ public sealed class LiquidGlassHostController : IDisposable
         if (_disposed || _paused || _renderer is null || !_renderer.IsActive || _d3dImage is null)
             return;
 
+        if (!_d3dImage.IsFrontBufferAvailable)
+            return;
+
+        // Present previously submitted GPU frame once event query signals completion
+        if (_hasPendingPresent)
+        {
+            if (!_renderer.IsLastFrameComplete())
+                return;
+            PresentDirtyRect(_pendingPresentRect);
+            _hasPendingPresent = false;
+            _pendingPresentRect = RectPx.Empty;
+        }
+
         var now = DateTimeOffset.UtcNow;
         var (isAnimating, isHoveredOrExpanded) = _activityProvider();
         bool activeRender = _forceNextFrame || isAnimating || isHoveredOrExpanded;
@@ -208,16 +215,32 @@ public sealed class LiquidGlassHostController : IDisposable
         if (_renderer.SharedD3D9Surface != _boundSurfacePtr)
             BindD3DSurface();
 
-        if (!_renderer.RenderFrame(in input, dtSeconds, forceRedraw: activeRender, out var dirtyRect))
+        // Always update scheduler timestamp so idle polling stays capped at <= 30 Hz
+        _scheduler.MarkRendered(now);
+
+        bool rendered = _renderer.RenderFrame(in input, dtSeconds, forceRedraw: activeRender, out var dirtyRect);
+        if (!rendered)
             return;
 
         _forceNextFrame = false;
-        _scheduler.MarkRendered(now);
 
         if (_renderer.SharedD3D9Surface != _boundSurfacePtr)
             BindD3DSurface();
 
-        if (!_d3dImage.IsFrontBufferAvailable || _boundSurfacePtr == IntPtr.Zero)
+        if (_renderer.IsLastFrameComplete())
+        {
+            PresentDirtyRect(dirtyRect);
+        }
+        else
+        {
+            _pendingPresentRect = dirtyRect;
+            _hasPendingPresent = true;
+        }
+    }
+
+    private void PresentDirtyRect(RectPx dirtyRect)
+    {
+        if (_d3dImage is null || !_d3dImage.IsFrontBufferAvailable || _boundSurfacePtr == IntPtr.Zero)
             return;
 
         try
@@ -262,6 +285,8 @@ public sealed class LiquidGlassHostController : IDisposable
     private void StopInternal(bool clearReason)
     {
         UnhookRendering();
+        _hasPendingPresent = false;
+        _pendingPresentRect = RectPx.Empty;
         _targetImage.Visibility = Visibility.Collapsed;
         _targetImage.Source = null;
 

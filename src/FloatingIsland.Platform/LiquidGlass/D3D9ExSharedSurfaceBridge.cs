@@ -5,6 +5,7 @@ namespace FloatingIsland.Platform.LiquidGlass;
 /// <summary>
 /// Minimal hand-written IDirect3D9Ex COM interop bridge that opens a D3D11
 /// shared B8G8R8A8_UNORM texture as an IDirect3DSurface9 for WPF D3DImage.
+/// Matches adapter LUID with the owning D3D11 adapter for multi-GPU systems.
 /// </summary>
 public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
 {
@@ -24,6 +25,14 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr GetDesktopWindow();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LUID
+    {
+        public uint LowPart;
+        public int HighPart;
+        public readonly long ToInt64() => ((long)HighPart << 32) | LowPart;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct D3DPresentParameters
@@ -54,7 +63,7 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
     public int Width { get; private set; }
     public int Height { get; private set; }
 
-    public bool Initialize()
+    public bool Initialize(long targetAdapterLuid = 0)
     {
         Dispose();
         _disposed = false;
@@ -64,6 +73,10 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
             int hr = Direct3DCreate9Ex(D3DSdkVersion, out _d3d9Ex);
             if (hr < 0 || _d3d9Ex == IntPtr.Zero)
                 return false;
+
+            uint adapterOrdinal = D3DAdapterDefault;
+            if (targetAdapterLuid != 0)
+                adapterOrdinal = FindMatchingAdapterOrdinal(_d3d9Ex, targetAdapterLuid);
 
             var pp = new D3DPresentParameters
             {
@@ -82,7 +95,7 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
                 IntPtr, uint, uint, IntPtr, uint, D3DPresentParameters*, IntPtr, out IntPtr, int>)d3dVtbl[20];
 
             uint flags = D3DCreateHardwareVertexProcessing | D3DCreateMultithreaded | D3DCreateFpuPreserve;
-            hr = createDeviceEx(_d3d9Ex, D3DAdapterDefault, D3DDevTypeHal, pp.DeviceWindow, flags, &pp, IntPtr.Zero, out _device9Ex);
+            hr = createDeviceEx(_d3d9Ex, adapterOrdinal, D3DDevTypeHal, pp.DeviceWindow, flags, &pp, IntPtr.Zero, out _device9Ex);
             if (hr < 0 || _device9Ex == IntPtr.Zero)
             {
                 Dispose();
@@ -96,6 +109,25 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
             Dispose();
             return false;
         }
+    }
+
+    private static uint FindMatchingAdapterOrdinal(IntPtr d3d9Ex, long targetLuid)
+    {
+        var vtbl = *(IntPtr**)d3d9Ex;
+        // IDirect3D9::GetAdapterCount is slot 4
+        var getAdapterCount = (delegate* unmanaged[Stdcall]<IntPtr, uint>)vtbl[4];
+        // IDirect3D9Ex::GetAdapterLUID is slot 21
+        var getAdapterLuid = (delegate* unmanaged[Stdcall]<IntPtr, uint, LUID*, int>)vtbl[21];
+
+        uint count = getAdapterCount(d3d9Ex);
+        for (uint i = 0; i < count; i++)
+        {
+            LUID luid = default;
+            if (getAdapterLuid(d3d9Ex, i, &luid) >= 0 && luid.ToInt64() == targetLuid)
+                return i;
+        }
+
+        return D3DAdapterDefault;
     }
 
     public bool BindSharedHandle(IntPtr sharedHandle, int width, int height)

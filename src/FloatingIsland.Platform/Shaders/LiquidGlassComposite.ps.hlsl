@@ -227,7 +227,7 @@ float4 main(PSInput input) : SV_Target
     if (MainShape < 0.5 && px.y < 1.5 * DpiScale)
         rimHighlight *= 0.25;
 
-    // Cursor-tracking specular sweep (disabled when ReducedMotion is active)
+    // Cursor-tracking specular sweep concentrated on bevel rim so interior text keeps WCAG AA contrast
     float specular = 0.0;
     if (ReducedMotion < 0.5 && HoverIntensity > 0.005)
     {
@@ -236,7 +236,7 @@ float4 main(PSInput input) : SV_Target
         float glow = exp(-dist / (95.0 * DpiScale));
         float3 lightDir = normalize(float3(toCursor / max(dist, 1.0), 0.75));
         float ndotl = saturate(dot(normal, lightDir));
-        specular = (pow(ndotl, 6.0) * 0.42 + glow * 0.12) * saturate(HoverIntensity) * (0.35 + 0.65 * edgeCurve);
+        specular = (pow(ndotl, 6.0) * 0.42 + glow * 0.08) * saturate(HoverIntensity) * (0.12 + 0.88 * edgeCurve);
     }
 
     glassRgb += (rimHighlight * 0.62 + specular) * float3(0.96, 0.98, 1.0);
@@ -247,15 +247,20 @@ float4 main(PSInput input) : SV_Target
 
     glassRgb = saturate(glassRgb);
 
-    // Composite premultiplied glass over premultiplied outer drop shadow
-    float glassAlpha = coverage * saturate(max(MainOpacity, SatOpacity));
-    // Favor whichever shape covers this pixel for accurate fade-in/fade-out
+    // Smoothly blend MainOpacity and SatOpacity across SDF proximity so fading droplet never pops
     float dM = EvalMainSdf(px);
     float dS = EvalSatSdf(px);
-    if (dS < dM && MorphKPx <= 0.01)
-        glassAlpha = coverage * saturate(SatOpacity);
-    else if (dM < dS && MorphKPx <= 0.01)
-        glassAlpha = coverage * saturate(MainOpacity);
+    float shapeOpacity;
+    if (MorphKPx > 0.01)
+    {
+        float blendT = smoothstep(-MorphKPx, MorphKPx, dM - dS);
+        shapeOpacity = lerp(saturate(MainOpacity), saturate(SatOpacity), blendT);
+    }
+    else
+    {
+        shapeOpacity = (dS < dM) ? saturate(SatOpacity) : saturate(MainOpacity);
+    }
+    float glassAlpha = coverage * shapeOpacity;
 
     float outAlpha = glassAlpha + shadowAlpha * (1.0 - glassAlpha);
     float3 outRgb = glassRgb * glassAlpha; // shadow rgb is (0,0,0)

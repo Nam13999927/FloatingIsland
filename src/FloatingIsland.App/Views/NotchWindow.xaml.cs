@@ -115,9 +115,11 @@ public partial class NotchWindow : Window
     private bool _isHighContrastActive;
     private bool _isReduceTransparencyActive;
     private bool _liquidGlassChromeOverridden;
+    private bool _liquidGlassFallbackLatched;
     private string? _liquidGlassFallbackReason;
     private double _lastCursorCanvasDipX = FixedCanvasWidth / 2.0;
     private double _lastCursorCanvasDipY = 18.0;
+    private DateTimeOffset _lastCursorMoveUtc = DateTimeOffset.MinValue;
     private double _liquidGlassHoverIntensity;
     private bool _isPointerInsideForGlass;
     private readonly System.Diagnostics.Stopwatch _glassClock = System.Diagnostics.Stopwatch.StartNew();
@@ -681,8 +683,6 @@ public partial class NotchWindow : Window
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         SyncLiquidGlassHost(rebuildIfRunning: false);
         _liquidGlassHost?.Invalidate();
-        if (!IsLiquidGlassLiveActive)
-            WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
     }
 
     public void SetLiquidGlassEnvironment(bool isHighContrast, bool reduceTransparency)
@@ -690,8 +690,10 @@ public partial class NotchWindow : Window
         bool changed = _isHighContrastActive != isHighContrast || _isReduceTransparencyActive != reduceTransparency;
         _isHighContrastActive = isHighContrast;
         _isReduceTransparencyActive = reduceTransparency;
+        if (changed)
+            _liquidGlassFallbackLatched = false;
         if (changed || _settings.Theme == IslandTheme.LiquidGlass)
-            SyncLiquidGlassHost(rebuildIfRunning: false);
+            SyncLiquidGlassHost(rebuildIfRunning: changed);
     }
 
     private bool ShouldUseDropletMorph() =>
@@ -712,9 +714,11 @@ public partial class NotchWindow : Window
 
         if (!wantsLive)
         {
+            _liquidGlassFallbackLatched = false;
             if (_liquidGlassHost is not null)
             {
                 _liquidGlassHost.StateChanged -= OnLiquidGlassHostStateChanged;
+                _liquidGlassHost.PowerResumed -= OnLiquidGlassPowerResumed;
                 _liquidGlassHost.Dispose();
                 _liquidGlassHost = null;
             }
@@ -732,6 +736,13 @@ public partial class NotchWindow : Window
             return;
         }
 
+        if (rebuildIfRunning)
+            _liquidGlassFallbackLatched = false;
+
+        // Avoid re-initializing GPU & toggling affinity on every slider drag while in latched fallback mode
+        if (_liquidGlassFallbackLatched)
+            return;
+
         // Enforce self-capture exclusion strictly before starting live backdrop capture
         WindowAffinityHelper.Apply(_hwnd, true);
 
@@ -742,6 +753,7 @@ public partial class NotchWindow : Window
                 BuildLiquidGlassFrameInput,
                 GetLiquidGlassActivity);
             _liquidGlassHost.StateChanged += OnLiquidGlassHostStateChanged;
+            _liquidGlassHost.PowerResumed += OnLiquidGlassPowerResumed;
         }
 
         var (scaleX, scaleY) = GetEffectiveDpiScale();
@@ -759,6 +771,7 @@ public partial class NotchWindow : Window
             ApplyLiquidGlassChromeOverride(started);
             if (!started)
             {
+                _liquidGlassFallbackLatched = true;
                 WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
                 UpdateLiquidGlassFallbackReason(_liquidGlassHost.FallbackReason);
             }
@@ -779,12 +792,25 @@ public partial class NotchWindow : Window
         }
     }
 
+    private void OnLiquidGlassPowerResumed()
+    {
+        if (_settings.Theme == IslandTheme.LiquidGlass)
+        {
+            _liquidGlassFallbackLatched = false;
+            SyncLiquidGlassHost(rebuildIfRunning: true);
+        }
+    }
+
     private void OnLiquidGlassHostStateChanged(string? fallbackReason)
     {
         bool live = _liquidGlassHost?.IsLiveActive == true;
         ApplyLiquidGlassChromeOverride(live);
         if (!live && _hwnd != IntPtr.Zero)
+        {
+            if (!string.IsNullOrWhiteSpace(fallbackReason))
+                _liquidGlassFallbackLatched = true;
             WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
+        }
         UpdateLiquidGlassFallbackReason(fallbackReason);
     }
 
@@ -827,9 +853,8 @@ public partial class NotchWindow : Window
         double targetHover = _isPointerInsideForGlass ? 1.0 : 0.0;
         bool hoverTransitioning = Math.Abs(_liquidGlassHoverIntensity - targetHover) > 0.01;
         bool isAnimating = _animator.IsRunning || _satExiting || _pendingSatelliteReveal || hoverTransitioning;
-        bool isHoveredOrExpanded = _isPointerInsideForGlass ||
-                                   _viewModel.VisualState is NotchVisualState.Expanded or NotchVisualState.DropToSend or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult;
-        return (isAnimating, isHoveredOrExpanded);
+        bool recentCursorMove = _isPointerInsideForGlass && (DateTimeOffset.UtcNow - _lastCursorMoveUtc) < TimeSpan.FromMilliseconds(250);
+        return (isAnimating, recentCursorMove);
     }
 
     private LiquidGlassFrameInput? BuildLiquidGlassFrameInput()
@@ -861,7 +886,9 @@ public partial class NotchWindow : Window
             new LogicalRect(satRawLeft, satRawTop, satScaledW, satScaledH),
             satScale, BaseLayoutWidth, FixedCanvasWidth);
 
-        double satOpacity = SatelliteContainer.Visibility == Visibility.Visible ? SatelliteContainer.Opacity : 0.0;
+        double satOpacity = SatelliteContainer.Visibility == Visibility.Visible
+            ? SatelliteContainer.Opacity * SatelliteChrome.Opacity
+            : 0.0;
         double gapDip = (satCanvasDip.Left - (mainCanvasDip.Left + mainCanvasDip.Width)) / Math.Max(0.5, satScale);
         double morphKDip = LiquidGlassMath.ComputeMorphRadiusDip(
             _settings.LiquidGlassMorphingEnabled,
@@ -1443,8 +1470,12 @@ public partial class NotchWindow : Window
             _cachedMonitor.Bounds.Width, scaleX,
             FixedCanvasWidth);
 
-        _lastCursorCanvasDipX = dipX;
-        _lastCursorCanvasDipY = dipY;
+        if (Math.Abs(_lastCursorCanvasDipX - dipX) > 0.5 || Math.Abs(_lastCursorCanvasDipY - dipY) > 0.5)
+        {
+            _lastCursorCanvasDipX = dipX;
+            _lastCursorCanvasDipY = dipY;
+            _lastCursorMoveUtc = DateTimeOffset.UtcNow;
+        }
 
         if (_viewModel.IsDragOverDropZone && !WindowActivationHelper.IsAnyMouseButtonDown())
             _viewModel.IsDragOverDropZone = false;
@@ -1618,6 +1649,8 @@ public partial class NotchWindow : Window
         if (Visibility != Visibility.Visible)
         {
             Visibility = Visibility.Visible;
+            if (_settings.Theme == IslandTheme.LiquidGlass && !_isHighContrastActive && !_isReduceTransparencyActive && !_liquidGlassFallbackLatched)
+                WindowAffinityHelper.Apply(_hwnd, true);
             _liquidGlassHost?.Resume();
             _liquidGlassHost?.Invalidate();
         }
@@ -2752,6 +2785,7 @@ public partial class NotchWindow : Window
         if (_liquidGlassHost is not null)
         {
             _liquidGlassHost.StateChanged -= OnLiquidGlassHostStateChanged;
+            _liquidGlassHost.PowerResumed -= OnLiquidGlassPowerResumed;
             _liquidGlassHost.Dispose();
             _liquidGlassHost = null;
         }

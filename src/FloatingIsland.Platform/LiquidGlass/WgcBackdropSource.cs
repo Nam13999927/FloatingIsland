@@ -25,14 +25,6 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         void CreateForMonitor(IntPtr monitor, [In] ref Guid iid, out IntPtr result);
     }
 
-    [ComImport]
-    [Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IDirect3DDxgiInterfaceAccess
-    {
-        int GetInterface([In] ref Guid iid, out IntPtr p);
-    }
-
     [DllImport("d3d11.dll", ExactSpelling = true)]
     private static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgiDevice, out IntPtr graphicsDevice);
 
@@ -51,8 +43,10 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
     private Direct3D11CaptureFramePool? _framePool;
     private GraphicsCaptureSession? _session;
     private GraphicsCaptureItem? _item;
-    private ID3D11Texture2D? _latestTexture;
-    private bool _hasPendingNewFrame;
+
+    // Pool thread only swaps _pendingFrame under _sync; ALL D3D11 ImmediateContext work runs strictly on UI thread in AcquireFrame.
+    private Direct3D11CaptureFrame? _pendingFrame;
+    private ID3D11Texture2D? _uiLatestTexture;
     private bool _disposed;
     private readonly object _sync = new();
 
@@ -160,9 +154,6 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
             session = framePool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false;
 
-            // Enforce borderless WGC strictly via IGraphicsCaptureSession3 COM vtable
-            // Slot 0-5: IInspectable (QI, AddRef, Release, GetIids, GetRuntimeClassName, GetTrustLevel)
-            // Slot 6: get_IsBorderRequired, Slot 7: put_IsBorderRequired
             if (!TryDisableCaptureBorder(session))
             {
                 session.Dispose();
@@ -203,7 +194,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
                 try
                 {
                     var vtable = *(IntPtr**)session3Ptr;
-                    // Slot 7: HRESULT put_IsBorderRequired(byte value)
+                    // IGraphicsCaptureSession3::put_IsBorderRequired is slot 7
                     var putIsBorderRequired = (delegate* unmanaged[Stdcall]<IntPtr, byte, int>)vtable[7];
                     return putIsBorderRequired(session3Ptr, 0) >= 0;
                 }
@@ -225,78 +216,92 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
 
     private void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)
     {
-        if (_disposed)
-            return;
-
+        Direct3D11CaptureFrame? newFrame = null;
         try
         {
-            using var frame = sender.TryGetNextFrame();
-            if (frame is null)
+            newFrame = sender.TryGetNextFrame();
+            if (newFrame is null)
                 return;
 
-            var surface = frame.Surface;
-            if (surface is null)
-                return;
-
-            var surfacePtr = MarshalInterface<IDirect3DSurface>.FromManaged(surface);
-            if (surfacePtr == IntPtr.Zero)
-                return;
-
-            try
+            Direct3D11CaptureFrame? replaced = null;
+            lock (_sync)
             {
-                var iid = DxgiInterfaceAccessGuid;
-                if (Marshal.QueryInterface(surfacePtr, ref iid, out IntPtr accessPtr) < 0 || accessPtr == IntPtr.Zero)
-                    return;
-
-                try
+                if (_disposed)
                 {
-                    var access = (IDirect3DDxgiInterfaceAccess)Marshal.GetObjectForIUnknown(accessPtr);
-                    var texIid = typeof(ID3D11Texture2D).GUID;
-                    if (access.GetInterface(ref texIid, out IntPtr texPtr) < 0 || texPtr == IntPtr.Zero)
-                        return;
-
-                    using var srcTex = new ID3D11Texture2D(texPtr);
-                    lock (_sync)
-                    {
-                        if (_disposed)
-                            return;
-
-                        EnsureTexture(srcTex.Description);
-                        if (_latestTexture is not null)
-                        {
-                            _device.ImmediateContext.CopyResource(_latestTexture, srcTex);
-                            _hasPendingNewFrame = true;
-                        }
-                    }
+                    replaced = newFrame;
                 }
-                finally
+                else
                 {
-                    Marshal.Release(accessPtr);
+                    replaced = _pendingFrame;
+                    _pendingFrame = newFrame;
+                    newFrame = null;
                 }
             }
-            finally
-            {
-                Marshal.Release(surfacePtr);
-            }
+            replaced?.Dispose();
         }
         catch (Exception ex)
         {
+            newFrame?.Dispose();
             CaptureDegraded?.Invoke($"WGC lỗi: {ex.Message}");
         }
     }
 
-    private void EnsureTexture(Texture2DDescription desc)
+    private unsafe bool CopyFrameSurfaceToUiTexture(Direct3D11CaptureFrame frame)
     {
-        if (_latestTexture is not null)
+        var surface = frame.Surface;
+        if (surface is null)
+            return false;
+
+        var surfacePtr = MarshalInterface<IDirect3DSurface>.FromManaged(surface);
+        if (surfacePtr == IntPtr.Zero)
+            return false;
+
+        try
         {
-            var cur = _latestTexture.Description;
+            var iid = DxgiInterfaceAccessGuid;
+            if (Marshal.QueryInterface(surfacePtr, ref iid, out IntPtr accessPtr) < 0 || accessPtr == IntPtr.Zero)
+                return false;
+
+            try
+            {
+                // Call IDirect3DDxgiInterfaceAccess::GetInterface (slot 3) directly to avoid RCW leak
+                var vtable = *(IntPtr**)accessPtr;
+                var getInterface = (delegate* unmanaged[Stdcall]<IntPtr, Guid*, out IntPtr, int>)vtable[3];
+                var texIid = typeof(ID3D11Texture2D).GUID;
+                if (getInterface(accessPtr, &texIid, out IntPtr texPtr) < 0 || texPtr == IntPtr.Zero)
+                    return false;
+
+                using var srcTex = new ID3D11Texture2D(texPtr);
+                EnsureUiTexture(srcTex.Description);
+                if (_uiLatestTexture is null)
+                    return false;
+
+                _device.ImmediateContext.CopyResource(_uiLatestTexture, srcTex);
+                return true;
+            }
+            finally
+            {
+                Marshal.Release(accessPtr);
+            }
+        }
+        finally
+        {
+            Marshal.Release(surfacePtr);
+        }
+    }
+
+    private void EnsureUiTexture(Texture2DDescription desc)
+    {
+        if (_uiLatestTexture is not null)
+        {
+            var cur = _uiLatestTexture.Description;
             if (cur.Width == desc.Width && cur.Height == desc.Height && cur.Format == Format.B8G8R8A8_UNorm)
                 return;
-            _latestTexture.Dispose();
-            _latestTexture = null;
+            _uiLatestTexture.Dispose();
+            _uiLatestTexture = null;
         }
 
-        _latestTexture = _device.CreateTexture2D(new Texture2DDescription
+        _uiLatestTexture = _device.CreateTexture2D(new Texture2DDescription
         {
             Width = desc.Width,
             Height = desc.Height,
@@ -313,25 +318,46 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
 
     public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, int timeoutMs = 0)
     {
+        Direct3D11CaptureFrame? frame;
         lock (_sync)
         {
             if (_disposed)
                 return new BackdropAcquireResult(false, false, false, false, true, null);
+            frame = _pendingFrame;
+            _pendingFrame = null;
+        }
 
-            bool hasNew = _hasPendingNewFrame;
-            _hasPendingNewFrame = false;
-            return new BackdropAcquireResult(true, hasNew, hasNew, false, false, _latestTexture);
+        if (frame is null)
+            return new BackdropAcquireResult(true, false, false, false, false, _uiLatestTexture);
+
+        try
+        {
+            using (frame)
+            {
+                bool copied = CopyFrameSurfaceToUiTexture(frame);
+                return new BackdropAcquireResult(true, copied, copied, false, false, _uiLatestTexture);
+            }
+        }
+        catch (Exception ex)
+        {
+            CaptureDegraded?.Invoke($"WGC copy lỗi: {ex.Message}");
+            return new BackdropAcquireResult(false, false, false, false, true, null);
         }
     }
 
     public void Dispose()
     {
+        Direct3D11CaptureFrame? pending;
         lock (_sync)
         {
             if (_disposed)
                 return;
             _disposed = true;
+            pending = _pendingFrame;
+            _pendingFrame = null;
         }
+
+        pending?.Dispose();
 
         if (_framePool is not null)
         {
@@ -347,10 +373,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         try { _winrtDevice?.Dispose(); } catch { }
         _winrtDevice = null;
 
-        lock (_sync)
-        {
-            _latestTexture?.Dispose();
-            _latestTexture = null;
-        }
+        _uiLatestTexture?.Dispose();
+        _uiLatestTexture = null;
     }
 }

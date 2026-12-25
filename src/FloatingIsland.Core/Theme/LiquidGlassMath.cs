@@ -21,13 +21,14 @@ public readonly record struct RectPx(int Left, int Top, int Width, int Height)
 public static class LiquidGlassMath
 {
     public const int DefaultRoiMarginDip = 24;
+    public const int DefaultShadowMarginDip = 36;
     public const double MaxMorphRadiusDip = 22.0;
     public const double DefaultRestingGapDip = 8.0;
 
     public const double CrystalMinScrim = 0.06;
-    public const double CrystalMaxScrim = 0.55;
+    public const double CrystalMaxScrim = 0.58;
     public const double SmokyMinScrim = 0.26;
-    public const double SmokyMaxScrim = 0.62;
+    public const double SmokyMaxScrim = 0.65;
 
     public static RectPx ComputeCropRoiPx(
         RectPx monitorBoundsPx,
@@ -68,6 +69,46 @@ public static class LiquidGlassMath
         int w = clampedRight - clampedLeft;
         int h = clampedBottom - clampedTop;
         return w > 0 && h > 0 ? new RectPx(clampedLeft, clampedTop, w, h) : RectPx.Empty;
+    }
+
+    public static RectPx ComputeDirtyCanvasRectPx(
+        RectPx currentCanvasRect,
+        RectPx previousCanvasRect,
+        int canvasWidthPx,
+        int canvasHeightPx,
+        double dpiScale)
+    {
+        if (canvasWidthPx <= 0 || canvasHeightPx <= 0)
+            return RectPx.Empty;
+
+        double scale = double.IsFinite(dpiScale) && dpiScale > 0.0 ? dpiScale : 1.0;
+        int extraPx = Math.Max(0, (int)Math.Ceiling((DefaultShadowMarginDip - DefaultRoiMarginDip) * scale));
+
+        RectPx expandedCurrent = RectPx.Empty;
+        if (!currentCanvasRect.IsEmpty)
+        {
+            int l = Math.Clamp(currentCanvasRect.Left - extraPx, 0, canvasWidthPx);
+            int t = Math.Clamp(currentCanvasRect.Top - extraPx, 0, canvasHeightPx);
+            int r = Math.Clamp(currentCanvasRect.Right + extraPx, 0, canvasWidthPx);
+            int b = Math.Clamp(currentCanvasRect.Bottom + extraPx, 0, canvasHeightPx);
+            if (r > l && b > t)
+                expandedCurrent = new RectPx(l, t, r - l, b - t);
+        }
+
+        if (!expandedCurrent.IsEmpty && !previousCanvasRect.IsEmpty)
+        {
+            int uL = Math.Clamp(Math.Min(expandedCurrent.Left, previousCanvasRect.Left), 0, canvasWidthPx);
+            int uT = Math.Clamp(Math.Min(expandedCurrent.Top, previousCanvasRect.Top), 0, canvasHeightPx);
+            int uR = Math.Clamp(Math.Max(expandedCurrent.Right, previousCanvasRect.Right), 0, canvasWidthPx);
+            int uB = Math.Clamp(Math.Max(expandedCurrent.Bottom, previousCanvasRect.Bottom), 0, canvasHeightPx);
+            return uR > uL && uB > uT ? new RectPx(uL, uT, uR - uL, uB - uT) : new RectPx(0, 0, canvasWidthPx, canvasHeightPx);
+        }
+
+        return !expandedCurrent.IsEmpty
+            ? expandedCurrent
+            : !previousCanvasRect.IsEmpty
+                ? previousCanvasRect
+                : new RectPx(0, 0, canvasWidthPx, canvasHeightPx);
     }
 
     public static double ComputeAdaptiveScrim(LiquidGlassStyle style, double luminance)

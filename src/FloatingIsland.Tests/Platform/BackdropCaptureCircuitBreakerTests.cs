@@ -59,4 +59,20 @@ public sealed class BackdropCaptureCircuitBreakerTests
         bool expected = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
         Assert.Equal(expected, BackdropCaptureFactory.IsWgcBorderlessSupported());
     }
+
+    [Fact]
+    public void RecordFailure_ThreadSafe_TripsDeterministically()
+    {
+        var breaker = new CaptureFailureCircuitBreaker(maxFailures: 3, window: TimeSpan.FromSeconds(10));
+        var now = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
+        int tripped = 0;
+
+        Parallel.For(0, 16, i =>
+        {
+            if (breaker.RecordFailure(now.AddMilliseconds(i)))
+                Interlocked.Increment(ref tripped);
+        });
+
+        Assert.Equal(13, tripped); // calls 4..16 all return true
+    }
 }
