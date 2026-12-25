@@ -1,7 +1,6 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Interop;
+using System.Diagnostics;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FloatingIsland.Core.Theme;
 using FloatingIsland.Platform.LiquidGlass;
 using Microsoft.Win32;
@@ -9,54 +8,58 @@ using Microsoft.Win32;
 namespace FloatingIsland.App.Services;
 
 /// <summary>
-/// Manages the D3D11/D3D9Ex LiquidGlassRenderer lifecycle and binds it to a WPF
-/// Image via D3DImage with event-query synchronization and adaptive 60/30/0 fps scheduling.
-/// Zero GPU/VRAM allocated while stopped or disposed.
+/// Manages the DirectComposition LiquidGlassRenderer lifecycle and companion backdrop HWND.
+/// Animations render synchronously inside SpringAnimator.FrameStepped for native 60/120/144+ Hz
+/// smoothness with zero D3D9Ex/D3DImage readback overhead, while idle desktop polling stays <= 30 Hz.
 /// </summary>
 public sealed class LiquidGlassHostController : IDisposable
 {
-    private readonly Image _targetImage;
+    private readonly Dispatcher _dispatcher;
     private readonly Func<LiquidGlassFrameInput?> _frameInputProvider;
     private readonly Func<(bool IsAnimating, bool IsHoveredOrExpanded)> _activityProvider;
     private readonly LiquidGlassFrameScheduler _scheduler = new();
 
     private LiquidGlassRenderer? _renderer;
-    private D3DImage? _d3dImage;
-    private IntPtr _boundSurfacePtr;
     private bool _renderingHooked;
     private bool _paused;
     private bool _disposed;
     private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
+    private long _lastRenderStopwatchTicks;
     private bool _forceNextFrame;
-    private RectPx _pendingPresentRect = RectPx.Empty;
-    private IntPtr _pendingPresentSurface;
-    private bool _hasPendingPresent;
 
-    public bool IsLiveActive => _renderer?.IsActive == true && _d3dImage is not null && !_paused;
+    public bool IsLiveActive => _renderer?.IsActive == true && !_paused;
     public string? FallbackReason { get; private set; }
 
     public event Action<string?>? StateChanged;
     public event Action? PowerResumed;
 
     public LiquidGlassHostController(
-        Image targetImage,
+        Dispatcher dispatcher,
         Func<LiquidGlassFrameInput?> frameInputProvider,
         Func<(bool IsAnimating, bool IsHoveredOrExpanded)> activityProvider)
     {
-        _targetImage = targetImage;
+        _dispatcher = dispatcher;
         _frameInputProvider = frameInputProvider;
         _activityProvider = activityProvider;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
     }
 
-    public bool Start(string? monitorDeviceName, RectPx monitorBoundsPx, int canvasWidthPx, int canvasHeightPx)
+    public bool Start(
+        IntPtr notchHwnd,
+        string? monitorDeviceName,
+        RectPx monitorBoundsPx,
+        int xPx,
+        int yPx,
+        int widthPx,
+        int heightPx,
+        bool visible)
     {
         if (_disposed)
             return false;
 
-        int cw = Math.Max(16, canvasWidthPx);
-        int ch = Math.Max(16, canvasHeightPx);
-        _paused = false;
+        int cw = Math.Max(16, widthPx);
+        int ch = Math.Max(16, heightPx);
+        _paused = !visible;
 
         StopInternal(clearReason: true);
 
@@ -73,19 +76,17 @@ public sealed class LiquidGlassHostController : IDisposable
         }
 
         _renderer = renderer;
-        _d3dImage = new D3DImage();
-        _d3dImage.IsFrontBufferAvailableChanged += OnFrontBufferAvailableChanged;
-        BindD3DSurface();
-
-        _targetImage.Source = _d3dImage;
-        _targetImage.Visibility = Visibility.Visible;
         _scheduler.Reset();
         _lastTickUtc = DateTimeOffset.UtcNow;
+        _lastRenderStopwatchTicks = 0;
         _forceNextFrame = true;
-        _hasPendingPresent = false;
-        _pendingPresentRect = RectPx.Empty;
-        _pendingPresentSurface = IntPtr.Zero;
-        HookRendering();
+
+        _renderer.SyncWindow(notchHwnd, xPx, yPx, cw, ch, visible);
+        if (visible)
+        {
+            RenderAnimationFrameNow();
+            HookRendering();
+        }
 
         FallbackReason = null;
         StateChanged?.Invoke(null);
@@ -101,10 +102,11 @@ public sealed class LiquidGlassHostController : IDisposable
     public void Pause()
     {
         _paused = true;
+        _renderer?.HideWindow();
         UnhookRendering();
     }
 
-    public void Resume()
+    public void Resume(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx)
     {
         if (_disposed || _renderer is null || !_renderer.IsActive)
             return;
@@ -112,7 +114,25 @@ public sealed class LiquidGlassHostController : IDisposable
         _paused = false;
         _forceNextFrame = true;
         _scheduler.Reset();
+        _renderer.SyncWindow(notchHwnd, xPx, yPx, widthPx, heightPx, visible: true);
+        RenderAnimationFrameNow();
         HookRendering();
+    }
+
+    public void SyncWindow(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx, bool visible)
+    {
+        if (_disposed || _renderer is null || !_renderer.IsActive)
+            return;
+
+        _renderer.SyncWindow(notchHwnd, xPx, yPx, widthPx, heightPx, visible && !_paused);
+    }
+
+    public void ReanchorBehind(IntPtr notchHwnd)
+    {
+        if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
+            return;
+
+        _renderer.ReanchorBehind(notchHwnd);
     }
 
     public void Invalidate()
@@ -120,19 +140,28 @@ public sealed class LiquidGlassHostController : IDisposable
         _forceNextFrame = true;
     }
 
-    private void OnFrontBufferAvailableChanged(object sender, DependencyPropertyChangedEventArgs e)
+    /// <summary>
+    /// Called directly inside SpringAnimator.FrameStepped so the DirectComposition
+    /// glass shell tracks spring animations at full native refresh rate (60/120/144/165 Hz)
+    /// without waiting for the next CompositionTarget.Rendering tick.
+    /// </summary>
+    public void RenderAnimationFrameNow()
     {
-        if (_disposed || _d3dImage is null || !_d3dImage.IsFrontBufferAvailable)
+        if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
             return;
 
-        _targetImage.Dispatcher.BeginInvoke(() =>
-        {
-            if (_disposed || _renderer is null || !_renderer.IsActive || _d3dImage is null)
-                return;
-            _boundSurfacePtr = IntPtr.Zero;
-            BindD3DSurface();
-            _forceNextFrame = true;
-        });
+        var input = _frameInputProvider();
+        if (input is not { } frameInput)
+            return;
+
+        var now = DateTimeOffset.UtcNow;
+        double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
+        _lastTickUtc = now;
+        _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
+        _scheduler.MarkRendered(now);
+
+        if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: true))
+            _forceNextFrame = false;
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -140,7 +169,7 @@ public sealed class LiquidGlassHostController : IDisposable
         if (_disposed || e.Mode != PowerModes.Resume)
             return;
 
-        _targetImage.Dispatcher.BeginInvoke(() =>
+        _dispatcher.BeginInvoke(() =>
         {
             if (!_disposed)
                 PowerResumed?.Invoke();
@@ -149,7 +178,7 @@ public sealed class LiquidGlassHostController : IDisposable
 
     private void OnRendererDegraded(string reason)
     {
-        _targetImage.Dispatcher.BeginInvoke(() =>
+        _dispatcher.BeginInvoke(() =>
         {
             if (_disposed)
                 return;
@@ -177,22 +206,16 @@ public sealed class LiquidGlassHostController : IDisposable
 
     private void OnCompositionTargetRendering(object? sender, EventArgs e)
     {
-        if (_disposed || _paused || _renderer is null || !_renderer.IsActive || _d3dImage is null)
+        if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
             return;
 
-        if (!_d3dImage.IsFrontBufferAvailable)
-            return;
-
-        // Present previously submitted GPU frame once event query signals completion.
-        // Double-buffering lets D3D11 write the next frame into the opposite slot while WPF reads this one.
-        if (_hasPendingPresent)
+        // Deduplicate if SpringAnimator.FrameStepped already rendered this frame (< 2ms ago)
+        long swNow = Stopwatch.GetTimestamp();
+        if (_lastRenderStopwatchTicks != 0)
         {
-            if (!_renderer.IsLastFrameComplete())
+            double sinceLastMs = (double)(swNow - _lastRenderStopwatchTicks) * 1000.0 / Stopwatch.Frequency;
+            if (sinceLastMs < 2.0)
                 return;
-            PresentDirtyRect(_pendingPresentSurface, _pendingPresentRect);
-            _hasPendingPresent = false;
-            _pendingPresentRect = RectPx.Empty;
-            _pendingPresentSurface = IntPtr.Zero;
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -215,104 +238,16 @@ public sealed class LiquidGlassHostController : IDisposable
 
         double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
         _lastTickUtc = now;
-
-        // Always update scheduler timestamp so idle polling stays capped at <= 30 Hz
+        _lastRenderStopwatchTicks = swNow;
         _scheduler.MarkRendered(now);
 
-        bool rendered = _renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: activeRender, out var dirtyRect);
-        if (!rendered)
-            return;
-
-        _forceNextFrame = false;
-
-        IntPtr renderedSurface = _renderer.ActiveD3D9Surface;
-        if (_renderer.IsLastFrameComplete())
-        {
-            PresentDirtyRect(renderedSurface, dirtyRect);
-        }
-        else
-        {
-            _pendingPresentSurface = renderedSurface;
-            _pendingPresentRect = dirtyRect;
-            _hasPendingPresent = true;
-        }
-    }
-
-    private void PresentDirtyRect(IntPtr surfacePtr, RectPx dirtyRect)
-    {
-        if (_d3dImage is null || !_d3dImage.IsFrontBufferAvailable || surfacePtr == IntPtr.Zero)
-            return;
-
-        try
-        {
-            _d3dImage.Lock();
-            if (surfacePtr != _boundSurfacePtr)
-            {
-                _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surfacePtr, enableSoftwareFallback: false);
-                _boundSurfacePtr = surfacePtr;
-            }
-            int x = Math.Clamp(dirtyRect.Left, 0, Math.Max(0, _d3dImage.PixelWidth));
-            int y = Math.Clamp(dirtyRect.Top, 0, Math.Max(0, _d3dImage.PixelHeight));
-            int w = Math.Clamp(dirtyRect.Width, 0, Math.Max(0, _d3dImage.PixelWidth - x));
-            int h = Math.Clamp(dirtyRect.Height, 0, Math.Max(0, _d3dImage.PixelHeight - y));
-            if (w > 0 && h > 0)
-                _d3dImage.AddDirtyRect(new Int32Rect(x, y, w, h));
-            else if (_d3dImage.PixelWidth > 0 && _d3dImage.PixelHeight > 0)
-                _d3dImage.AddDirtyRect(new Int32Rect(0, 0, _d3dImage.PixelWidth, _d3dImage.PixelHeight));
-        }
-        finally
-        {
-            _d3dImage.Unlock();
-        }
-    }
-
-    private void BindD3DSurface()
-    {
-        if (_d3dImage is null || _renderer is null)
-            return;
-
-        var surfacePtr = _renderer.ActiveD3D9Surface;
-        if (surfacePtr == IntPtr.Zero)
-            return;
-
-        try
-        {
-            _d3dImage.Lock();
-            _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surfacePtr, enableSoftwareFallback: false);
-            _boundSurfacePtr = surfacePtr;
-        }
-        finally
-        {
-            _d3dImage.Unlock();
-        }
+        if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: activeRender))
+            _forceNextFrame = false;
     }
 
     private void StopInternal(bool clearReason)
     {
         UnhookRendering();
-        _hasPendingPresent = false;
-        _pendingPresentRect = RectPx.Empty;
-        _pendingPresentSurface = IntPtr.Zero;
-        _targetImage.Visibility = Visibility.Collapsed;
-        _targetImage.Source = null;
-
-        if (_d3dImage is not null)
-        {
-            _d3dImage.IsFrontBufferAvailableChanged -= OnFrontBufferAvailableChanged;
-            try
-            {
-                _d3dImage.Lock();
-                _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, IntPtr.Zero);
-            }
-            catch { }
-            finally
-            {
-                try { _d3dImage.Unlock(); } catch { }
-            }
-            _d3dImage = null;
-        }
-        _boundSurfacePtr = IntPtr.Zero;
-
         if (_renderer is not null)
         {
             _renderer.Degraded -= OnRendererDegraded;

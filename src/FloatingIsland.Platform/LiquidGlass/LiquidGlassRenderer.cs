@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.Theme;
 using SharpGen.Runtime;
-using Vortice;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -17,11 +16,21 @@ public sealed class LiquidGlassRenderer : IDisposable
     private const string BlurPsResource = "FloatingIsland.Platform.Shaders.DualKawaseBlur.ps.cso";
     private const string LumaPsResource = "FloatingIsland.Platform.Shaders.LuminanceReduce.ps.cso";
     private const string CompositePsResource = "FloatingIsland.Platform.Shaders.LiquidGlassComposite.ps.cso";
+    private const int GrainSize = 128;
 
     private readonly CaptureRecoveryTracker _recovery = new(
         maxFailures: 3,
         window: TimeSpan.FromSeconds(10),
         retryCooldown: TimeSpan.FromMilliseconds(500));
+
+    // Pre-allocated D3D11 binding arrays to eliminate per-frame heap allocations
+    private readonly ID3D11ShaderResourceView[] _srv1 = new ID3D11ShaderResourceView[1];
+    private readonly ID3D11ShaderResourceView[] _srv3 = new ID3D11ShaderResourceView[3];
+    private readonly ID3D11ShaderResourceView[] _nullSrv1 = { null! };
+    private readonly ID3D11ShaderResourceView[] _nullSrv3 = { null!, null!, null! };
+    private readonly ID3D11Buffer[] _cb1 = new ID3D11Buffer[1];
+    private readonly ID3D11SamplerState[] _samp1 = new ID3D11SamplerState[1];
+    private readonly ID3D11SamplerState[] _samp2 = new ID3D11SamplerState[2];
 
     private ID3D11Device? _device;
     private ID3D11DeviceContext? _context;
@@ -30,24 +39,23 @@ public sealed class LiquidGlassRenderer : IDisposable
     private ID3D11PixelShader? _lumaPs;
     private ID3D11PixelShader? _compositePs;
     private ID3D11SamplerState? _linearClampSampler;
+    private ID3D11SamplerState? _linearWrapSampler;
+    private ID3D11Texture2D? _grainTex;
+    private ID3D11ShaderResourceView? _grainSrv;
     private ID3D11Buffer? _blurCbuffer;
     private ID3D11Buffer? _lumaCbuffer;
     private ID3D11Buffer? _glassCbuffer;
-    private ID3D11Query? _frameReadyQuery;
-    private bool _frameQueryPending;
 
     private IBackdropCaptureSource? _capture;
-    private D3D9ExSharedSurfaceBridge? _d3d9Bridge;
-
-    private readonly ID3D11Texture2D?[] _outputTex = new ID3D11Texture2D?[D3D9ExSharedSurfaceBridge.BufferCount];
-    private readonly ID3D11RenderTargetView?[] _outputRtv = new ID3D11RenderTargetView?[D3D9ExSharedSurfaceBridge.BufferCount];
-    private int _writeBufferIndex;
-    private int _lastRenderedBufferIndex = -1;
+    private DirectCompositionBackdropWindow? _backdropWindow;
     private int _canvasW;
     private int _canvasH;
 
-    private ID3D11Texture2D? _roiSharpTex;
-    private ID3D11ShaderResourceView? _roiSharpSrv;
+    // Direct SRV wrapping acquire.Texture (zero _roiSharpTex intermediate copy)
+    private IntPtr _sharpSourceTexPtr;
+    private ID3D11ShaderResourceView? _sharpSourceSrv;
+
+    // Tightly sized Dual Kawase blur cache for maxCacheRegionLocalPx
     private ID3D11Texture2D? _blurHalfA;
     private ID3D11RenderTargetView? _blurHalfARtv;
     private ID3D11ShaderResourceView? _blurHalfASrv;
@@ -57,24 +65,28 @@ public sealed class LiquidGlassRenderer : IDisposable
     private ID3D11Texture2D? _blurQuarter;
     private ID3D11RenderTargetView? _blurQuarterRtv;
     private ID3D11ShaderResourceView? _blurQuarterSrv;
-    private int _roiAllocW;
-    private int _roiAllocH;
     private int _halfAllocW;
     private int _halfAllocH;
     private int _qAllocW;
     private int _qAllocH;
 
+    private bool _blurCacheValid;
+    private float _lastBlurAmount = -1f;
+    private LiquidGlassStyle _lastBlurStyle;
+    private RectPx _lastCacheRegionOnTex = RectPx.Empty;
+    private int _lastCacheHalfW;
+    private int _lastCacheHalfH;
+
     private ID3D11Texture2D? _lumaTex;
     private ID3D11RenderTargetView? _lumaRtv;
     private ID3D11Texture2D? _lumaStagingTex;
+    private RectPx _lastLumaRoiLocalPx = RectPx.Empty;
 
     private double _smoothedLuminance = 0.20;
     private double _targetLuminance = 0.20;
     private bool _hasSampledLuminanceOnce;
     private bool _lumaReadbackPending;
-    private int _frameCounter;
     private bool _hasRenderedOnce;
-    private RectPx _previousDirtyCanvasRectPx = RectPx.Empty;
     private string? _monitorDeviceName;
     private RectPx _monitorBoundsPx;
     private volatile string? _pendingDegradedReason;
@@ -83,9 +95,6 @@ public sealed class LiquidGlassRenderer : IDisposable
     public bool IsActive { get; private set; }
     public CaptureBackendKind ActiveBackend => _capture?.BackendKind ?? CaptureBackendKind.None;
     public string? FallbackReason { get; private set; }
-    public IntPtr ActiveD3D9Surface =>
-        _d3d9Bridge?.GetSurface9Pointer(_lastRenderedBufferIndex >= 0 ? _lastRenderedBufferIndex : 0) ?? IntPtr.Zero;
-    public IntPtr SharedD3D9Surface => ActiveD3D9Surface;
     public bool IsLuminanceSettled =>
         _hasSampledLuminanceOnce &&
         !_lumaReadbackPending &&
@@ -103,6 +112,8 @@ public sealed class LiquidGlassRenderer : IDisposable
         _pendingDegradedReason = null;
         _hasSampledLuminanceOnce = false;
         _lumaReadbackPending = false;
+        _blurCacheValid = false;
+        _lastLumaRoiLocalPx = RectPx.Empty;
         FallbackReason = null;
 
         try
@@ -114,7 +125,7 @@ public sealed class LiquidGlassRenderer : IDisposable
                 FeatureLevel.Level_10_1
             };
 
-            using var matchedAdapter = DxgiDuplicationBackdropSource.FindAdapterForMonitor(monitorDeviceName, out long adapterLuid);
+            using var matchedAdapter = DxgiDuplicationBackdropSource.FindAdapterForMonitor(monitorDeviceName, out _);
             var createRes = matchedAdapter is not null
                 ? D3D11.D3D11CreateDevice(matchedAdapter, DriverType.Unknown, DeviceCreationFlags.BgraSupport, featureLevels, out _device, out _context)
                 : D3D11.D3D11CreateDevice(adapter: null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, featureLevels, out _device, out _context);
@@ -131,10 +142,13 @@ public sealed class LiquidGlassRenderer : IDisposable
                 return false;
             }
 
-            _d3d9Bridge = new D3D9ExSharedSurfaceBridge();
-            if (!_d3d9Bridge.Initialize(adapterLuid))
+            int cw = Math.Max(16, canvasWidthPx);
+            int ch = Math.Max(16, canvasHeightPx);
+
+            _backdropWindow = new DirectCompositionBackdropWindow();
+            if (!_backdropWindow.Initialize(_device, cw, ch))
             {
-                Fail("Không khởi tạo được cầu nối D3D9Ex cho WPF.");
+                Fail("Không khởi tạo được cửa sổ DirectComposition cho Liquid Glass.");
                 return false;
             }
 
@@ -147,12 +161,9 @@ public sealed class LiquidGlassRenderer : IDisposable
             _capture.CaptureDegraded += OnCaptureDegraded;
             _monitorBoundsPx = _capture.MonitorBoundsPx;
 
-            if (!ResizeCanvas(Math.Max(16, canvasWidthPx), Math.Max(16, canvasHeightPx)))
-            {
-                Fail("Không cấp phát được bề mặt render chia sẻ GPU.");
-                return false;
-            }
-
+            _canvasW = cw;
+            _canvasH = ch;
+            _hasRenderedOnce = false;
             IsActive = true;
             return true;
         }
@@ -163,95 +174,42 @@ public sealed class LiquidGlassRenderer : IDisposable
         }
     }
 
-    public unsafe bool ResizeCanvas(int canvasWidthPx, int canvasHeightPx)
+    public void SyncWindow(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx, bool visible)
     {
-        if (_device is null || _d3d9Bridge is null || canvasWidthPx <= 0 || canvasHeightPx <= 0)
-            return false;
+        if (_disposed || _backdropWindow is null || _device is null)
+            return;
 
-        if (_outputTex[0] is not null && _outputTex[1] is not null && _canvasW == canvasWidthPx && _canvasH == canvasHeightPx)
-            return true;
-
-        ReleaseOutputBuffers();
-        _d3d9Bridge.ReleaseSharedSurfaces();
-
-        try
+        int cw = Math.Max(16, widthPx);
+        int ch = Math.Max(16, heightPx);
+        if (cw != _canvasW || ch != _canvasH)
         {
-            IntPtr* handles = stackalloc IntPtr[D3D9ExSharedSurfaceBridge.BufferCount];
-            for (int i = 0; i < D3D9ExSharedSurfaceBridge.BufferCount; i++)
+            if (_backdropWindow.Resize(_device, cw, ch))
             {
-                _outputTex[i] = _device.CreateTexture2D(new Texture2DDescription
-                {
-                    Width = (uint)canvasWidthPx,
-                    Height = (uint)canvasHeightPx,
-                    MipLevels = 1,
-                    ArraySize = 1,
-                    Format = Format.B8G8R8A8_UNorm,
-                    SampleDescription = new SampleDescription(1, 0),
-                    Usage = ResourceUsage.Default,
-                    BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
-                    CPUAccessFlags = CpuAccessFlags.None,
-                    MiscFlags = ResourceOptionFlags.Shared
-                });
-                _outputRtv[i] = _device.CreateRenderTargetView(_outputTex[i]!);
-
-                using var dxgiResource = _outputTex[i]!.QueryInterface<IDXGIResource>();
-                handles[i] = dxgiResource.SharedHandle;
+                _canvasW = cw;
+                _canvasH = ch;
+                _blurCacheValid = false;
+                _hasRenderedOnce = false;
             }
-
-            if (!_d3d9Bridge.BindSharedHandles(handles[0], handles[1], canvasWidthPx, canvasHeightPx))
-            {
-                ReleaseOutputBuffers();
-                return false;
-            }
-
-            _canvasW = canvasWidthPx;
-            _canvasH = canvasHeightPx;
-            _writeBufferIndex = 0;
-            _lastRenderedBufferIndex = -1;
-            _hasRenderedOnce = false;
-            _frameQueryPending = false;
-            _previousDirtyCanvasRectPx = RectPx.Empty;
-
-            // Pre-allocate ROI & blur targets once per canvas size so spring animations perform zero reallocations
-            EnsureRoiTargets(canvasWidthPx + 128, canvasHeightPx + 128, forceReallocate: true);
-            return true;
         }
-        catch
-        {
-            ReleaseOutputBuffers();
-            return false;
-        }
+
+        _backdropWindow.SyncBoundsAndZOrder(notchHwnd, xPx, yPx, cw, ch, visible);
     }
 
-    private void ReleaseOutputBuffers()
+    public void ReanchorBehind(IntPtr notchHwnd)
     {
-        for (int i = 0; i < D3D9ExSharedSurfaceBridge.BufferCount; i++)
-        {
-            _outputRtv[i]?.Dispose();
-            _outputRtv[i] = null;
-            _outputTex[i]?.Dispose();
-            _outputTex[i] = null;
-        }
+        if (_disposed || _backdropWindow is null)
+            return;
+        _backdropWindow.ReanchorBehind(notchHwnd);
     }
 
-    public bool IsLastFrameComplete()
+    public void HideWindow()
     {
-        if (!_frameQueryPending || _context is null || _frameReadyQuery is null)
-            return true;
-
-        bool ready = _context.GetData<int>(_frameReadyQuery, AsyncGetDataFlags.DoNotFlush, out int done);
-        if (ready && done != 0)
-        {
-            _frameQueryPending = false;
-            return true;
-        }
-        return false;
+        _backdropWindow?.Hide();
     }
 
-    public bool RenderFrame(in LiquidGlassFrameInput input, double dtSeconds, bool forceRedraw, out RectPx dirtyCanvasRectPx)
+    public bool RenderFrame(in LiquidGlassFrameInput input, double dtSeconds, bool forceRedraw)
     {
-        dirtyCanvasRectPx = RectPx.Empty;
-        if (!IsActive || _device is null || _context is null || _outputRtv[0] is null || _outputRtv[1] is null)
+        if (!IsActive || _device is null || _context is null || _backdropWindow?.BackBufferRtv is null)
             return false;
 
         var now = DateTimeOffset.UtcNow;
@@ -267,7 +225,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             }
         }
 
-        // Retry capture creation on a cooldown after transient ACCESS_LOST (UAC, lock screen, mode switch)
+        // Retry capture creation on cooldown after transient ACCESS_LOST (UAC, lock screen, mode switch)
         if (_capture is null)
         {
             if (!_recovery.CanAttemptRebuild(now))
@@ -280,11 +238,15 @@ public sealed class LiquidGlassRenderer : IDisposable
         int ch = Math.Max(16, input.CanvasHeightPx);
         if (cw != _canvasW || ch != _canvasH)
         {
-            if (!ResizeCanvas(cw, ch))
+            if (!_backdropWindow.Resize(_device, cw, ch))
             {
-                HandleRuntimeFailure("Không thay đổi được kích thước bề mặt GPU.");
+                HandleRuntimeFailure("Không thay đổi được kích thước swapchain DirectComposition.");
                 return false;
             }
+            _canvasW = cw;
+            _canvasH = ch;
+            _blurCacheValid = false;
+            _hasRenderedOnce = false;
         }
 
         var mainScreenPx = new RectPx(
@@ -310,6 +272,8 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         var canvasScreenPx = new RectPx(input.CanvasOriginScreenX, input.CanvasOriginScreenY, cw, ch);
         var maxCacheRegionLocalPx = LiquidGlassMath.ComputeCropRoiPx(monitorBounds, canvasScreenPx, null, input.DpiScale, LiquidGlassMath.DefaultRoiMarginDip);
+        if (maxCacheRegionLocalPx.IsEmpty)
+            maxCacheRegionLocalPx = roiLocalPx;
 
         var acquire = _capture!.AcquireFrame(roiLocalPx, maxCacheRegionLocalPx, timeoutMs: 0);
         if (acquire.ShouldFallbackToWgc)
@@ -328,86 +292,175 @@ public sealed class LiquidGlassRenderer : IDisposable
         if (acquire.Texture is null)
             return false;
 
-        // Poll any pending luminance readback before considering idle skip
+        // Poll any pending luminance readback before deciding idle skip
         TryReadPendingLuminance();
 
+        bool blurParamsChanged =
+            !_blurCacheValid ||
+            Math.Abs(input.BlurAmount - _lastBlurAmount) > 0.002f ||
+            input.Style != _lastBlurStyle;
+
         // Zero GPU shader passes when desktop behind ROI is static and nothing is animating/settling
-        if (_hasRenderedOnce && !forceRedraw && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
+        if (_hasRenderedOnce && !forceRedraw && !blurParamsChanged && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
             return false;
 
         try
         {
-            int srcLeft = roiLocalPx.Left - acquire.TextureOffsetX;
-            int srcTop = roiLocalPx.Top - acquire.TextureOffsetY;
             int texW = (int)acquire.Texture.Description.Width;
             int texH = (int)acquire.Texture.Description.Height;
-            if (srcLeft < 0 || srcTop < 0 || srcLeft >= texW || srcTop >= texH)
+            int cLeft = Math.Clamp(maxCacheRegionLocalPx.Left - acquire.TextureOffsetX, 0, texW);
+            int cTop = Math.Clamp(maxCacheRegionLocalPx.Top - acquire.TextureOffsetY, 0, texH);
+            int cRight = Math.Clamp(maxCacheRegionLocalPx.Right - acquire.TextureOffsetX, 0, texW);
+            int cBottom = Math.Clamp(maxCacheRegionLocalPx.Bottom - acquire.TextureOffsetY, 0, texH);
+            int cacheW = cRight - cLeft;
+            int cacheH = cBottom - cTop;
+            if (cacheW < 4 || cacheH < 4)
                 return false;
 
-            int roiW = Math.Min(roiLocalPx.Width, texW - srcLeft);
-            int roiH = Math.Min(roiLocalPx.Height, texH - srcTop);
-            if (roiW < 4 || roiH < 4)
+            var cacheRegionOnTex = new RectPx(cLeft, cTop, cacheW, cacheH);
+
+            // Reuse SRV directly on acquire.Texture (recreated only if backing pointer changes)
+            if (!EnsureSharpSourceSrv(acquire.Texture))
                 return false;
 
-            EnsureRoiTargets(roiW, roiH, forceReallocate: false);
-            if (_roiSharpTex is null || _roiSharpSrv is null ||
+            int halfW = Math.Max(2, cacheW / 2);
+            int halfH = Math.Max(2, cacheH / 2);
+            int qW = Math.Max(2, cacheW / 4);
+            int qH = Math.Max(2, cacheH / 4);
+            EnsureBlurTargets(halfW, halfH, qW, qH);
+
+            if (_sharpSourceSrv is null ||
                 _blurHalfARtv is null || _blurHalfASrv is null ||
                 _blurHalfBRtv is null || _blurHalfBSrv is null ||
                 _blurQuarterRtv is null || _blurQuarterSrv is null)
                 return false;
 
-            var srcBox = new Box(srcLeft, srcTop, 0, srcLeft + roiW, srcTop + roiH, 1);
-            _context.CopySubresourceRegion(_roiSharpTex, 0, 0, 0, 0, acquire.Texture, 0, srcBox);
-
             _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
             _context.IASetInputLayout(null);
             _context.VSSetShader(_fullscreenVs);
-            _context.PSSetSamplers(0, new[] { _linearClampSampler! });
 
-            // Pass 1: Dual Kawase blur + vibrancy saturation boost (uses fixed-size pool with ActiveUvScale)
-            float satBoost = input.Style == LiquidGlassStyle.Smoky ? 1.25f : 1.45f;
-            float blurOffset = 1.0f + input.BlurAmount * 2.2f;
-            int halfW = Math.Max(2, roiW / 2);
-            int halfH = Math.Max(2, roiH / 2);
-            int qW = Math.Max(2, roiW / 4);
-            int qH = Math.Max(2, roiH / 4);
+            _samp1[0] = _linearClampSampler!;
+            _context.PSSetSamplers(0, _samp1);
 
-            RunBlurPass(_roiSharpSrv, _blurHalfARtv, halfW, halfH, _roiAllocW, _roiAllocH, roiW, roiH, offset: blurOffset * 0.85f, mode: 0f, saturation: 0f);
-            ID3D11ShaderResourceView finalBlurSrv;
-            if (input.BlurAmount > 0.22f)
+            float sharpUvOffsetX = (float)cLeft / texW;
+            float sharpUvOffsetY = (float)cTop / texH;
+            float sharpUvScaleX = (float)cacheW / texW;
+            float sharpUvScaleY = (float)cacheH / texH;
+
+            // Pass 1: Dual Kawase Blur (cached! skipped completely during animations on static desktop)
+            bool needBlurUpdate =
+                acquire.CacheUpdated ||
+                blurParamsChanged ||
+                _lastCacheRegionOnTex != cacheRegionOnTex ||
+                _lastCacheHalfW != halfW ||
+                _lastCacheHalfH != halfH;
+
+            if (needBlurUpdate)
             {
-                RunBlurPass(_blurHalfASrv, _blurQuarterRtv, qW, qH, _halfAllocW, _halfAllocH, halfW, halfH, offset: blurOffset, mode: 0f, saturation: 0f);
-                RunBlurPass(_blurQuarterSrv, _blurHalfBRtv, halfW, halfH, _qAllocW, _qAllocH, qW, qH, offset: blurOffset * 1.15f, mode: 1f, saturation: satBoost);
-                finalBlurSrv = _blurHalfBSrv;
-            }
-            else
-            {
-                RunBlurPass(_blurHalfASrv, _blurHalfBRtv, halfW, halfH, _halfAllocW, _halfAllocH, halfW, halfH, offset: blurOffset * 0.65f, mode: 1f, saturation: satBoost);
-                finalBlurSrv = _blurHalfBSrv;
+                float satBoost = input.Style == LiquidGlassStyle.Smoky ? 1.25f : 1.42f;
+                float blurOffset = 1.0f + input.BlurAmount * 2.2f;
+
+                RunBlurPass(
+                    _sharpSourceSrv,
+                    _blurHalfARtv,
+                    halfW, halfH,
+                    texW, texH,
+                    sharpUvOffsetX, sharpUvOffsetY,
+                    sharpUvScaleX, sharpUvScaleY,
+                    offset: blurOffset * 0.85f,
+                    mode: 0f,
+                    saturation: 0f);
+
+                float halfUvScaleX = (float)halfW / Math.Max(1, _halfAllocW);
+                float halfUvScaleY = (float)halfH / Math.Max(1, _halfAllocH);
+                if (input.BlurAmount > 0.20f)
+                {
+                    RunBlurPass(
+                        _blurHalfASrv,
+                        _blurQuarterRtv,
+                        qW, qH,
+                        _halfAllocW, _halfAllocH,
+                        0f, 0f,
+                        halfUvScaleX, halfUvScaleY,
+                        offset: blurOffset,
+                        mode: 0f,
+                        saturation: 0f);
+
+                    float qUvScaleX = (float)qW / Math.Max(1, _qAllocW);
+                    float qUvScaleY = (float)qH / Math.Max(1, _qAllocH);
+                    RunBlurPass(
+                        _blurQuarterSrv,
+                        _blurHalfBRtv,
+                        halfW, halfH,
+                        _qAllocW, _qAllocH,
+                        0f, 0f,
+                        qUvScaleX, qUvScaleY,
+                        offset: blurOffset * 1.15f,
+                        mode: 1f,
+                        saturation: satBoost);
+                }
+                else
+                {
+                    RunBlurPass(
+                        _blurHalfASrv,
+                        _blurHalfBRtv,
+                        halfW, halfH,
+                        _halfAllocW, _halfAllocH,
+                        0f, 0f,
+                        halfUvScaleX, halfUvScaleY,
+                        offset: blurOffset * 0.65f,
+                        mode: 1f,
+                        saturation: satBoost);
+                }
+
+                _blurCacheValid = true;
+                _lastBlurAmount = input.BlurAmount;
+                _lastBlurStyle = input.Style;
+                _lastCacheRegionOnTex = cacheRegionOnTex;
+                _lastCacheHalfW = halfW;
+                _lastCacheHalfH = halfH;
             }
 
-            // Pass 2: Adaptive luminance reduction over pre-saturation downsampled buffer
+            // Pass 2: Scoped luminance reduction strictly inside the active island ROI sub-rect of _blurHalfA
             if (_lumaRtv is not null && _lumaTex is not null && _lumaStagingTex is not null && _lumaCbuffer is not null && !_lumaReadbackPending)
             {
-                bool shouldSample = !_hasSampledLuminanceOnce || ((_frameCounter++ & 3) == 0);
+                bool shouldSample =
+                    needBlurUpdate ||
+                    !_hasSampledLuminanceOnce ||
+                    RoiShiftedSignificantly(roiLocalPx, _lastLumaRoiLocalPx, thresholdPx: 8);
+
                 if (shouldSample)
                 {
+                    int cacheLocalLeft = acquire.TextureOffsetX + cLeft;
+                    int cacheLocalTop = acquire.TextureOffsetY + cTop;
+                    float lumaOffNormX = Math.Clamp((float)(roiLocalPx.Left - cacheLocalLeft) / cacheW, 0f, 1f);
+                    float lumaOffNormY = Math.Clamp((float)(roiLocalPx.Top - cacheLocalTop) / cacheH, 0f, 1f);
+                    float lumaEndNormX = Math.Clamp((float)(roiLocalPx.Right - cacheLocalLeft) / cacheW, lumaOffNormX, 1f);
+                    float lumaEndNormY = Math.Clamp((float)(roiLocalPx.Bottom - cacheLocalTop) / cacheH, lumaOffNormY, 1f);
+
+                    float halfUvScaleX = (float)halfW / Math.Max(1, _halfAllocW);
+                    float halfUvScaleY = (float)halfH / Math.Max(1, _halfAllocH);
                     var lumaConstants = new LuminanceReduceConstants
                     {
-                        ActiveUvScaleX = (float)halfW / Math.Max(1, _halfAllocW),
-                        ActiveUvScaleY = (float)halfH / Math.Max(1, _halfAllocH)
+                        ActiveUvOffsetX = lumaOffNormX * halfUvScaleX,
+                        ActiveUvOffsetY = lumaOffNormY * halfUvScaleY,
+                        ActiveUvScaleX = Math.Max(0.002f, (lumaEndNormX - lumaOffNormX) * halfUvScaleX),
+                        ActiveUvScaleY = Math.Max(0.002f, (lumaEndNormY - lumaOffNormY) * halfUvScaleY)
                     };
                     UpdateConstantBuffer(_lumaCbuffer, in lumaConstants);
 
+                    _cb1[0] = _lumaCbuffer;
+                    _srv1[0] = _blurHalfASrv;
                     _context.OMSetRenderTargets(_lumaRtv);
                     _context.RSSetViewport(0, 0, 1, 1);
                     _context.PSSetShader(_lumaPs);
-                    _context.PSSetConstantBuffers(0, new[] { _lumaCbuffer });
-                    _context.PSSetShaderResources(0, new[] { _blurHalfASrv });
+                    _context.PSSetConstantBuffers(0, _cb1);
+                    _context.PSSetShaderResources(0, _srv1);
                     _context.Draw(3, 0);
-                    _context.PSSetShaderResources(0, new ID3D11ShaderResourceView[] { null! });
+                    _context.PSSetShaderResources(0, _nullSrv1);
                     _context.CopyResource(_lumaStagingTex, _lumaTex);
                     _lumaReadbackPending = true;
+                    _lastLumaRoiLocalPx = roiLocalPx;
                     TryReadPendingLuminance();
                 }
             }
@@ -415,9 +468,9 @@ public sealed class LiquidGlassRenderer : IDisposable
             _smoothedLuminance = LiquidGlassMath.SmoothLuminance(_smoothedLuminance, _targetLuminance, dtSeconds, tauSeconds: 0.15);
             double adaptiveScrim = LiquidGlassMath.ComputeAdaptiveScrim(input.Style, _smoothedLuminance);
 
-            // Pass 3: Unified Liquid Glass SDF composite -> ping-pong shared D3D11 output texture
-            float roiOriginCanvasX = (monitorBounds.Left + roiLocalPx.Left) - input.CanvasOriginScreenX;
-            float roiOriginCanvasY = (monitorBounds.Top + roiLocalPx.Top) - input.CanvasOriginScreenY;
+            // Pass 3: Unified Lumen-grade Liquid Glass composite directly to DirectComposition swapchain
+            float cacheOriginCanvasX = (monitorBounds.Left + acquire.TextureOffsetX + cLeft) - input.CanvasOriginScreenX;
+            float cacheOriginCanvasY = (monitorBounds.Top + acquire.TextureOffsetY + cTop) - input.CanvasOriginScreenY;
 
             var glassConstants = new LiquidGlassGpuConstants
             {
@@ -456,60 +509,45 @@ public sealed class LiquidGlassRenderer : IDisposable
                 HoverIntensity = input.HoverIntensity,
                 ShadowOpacity = input.ShadowOpacity,
 
-                RoiOriginX = roiOriginCanvasX,
-                RoiOriginY = roiOriginCanvasY,
-                RoiSizeW = roiW,
-                RoiSizeH = roiH,
+                CacheOriginX = cacheOriginCanvasX,
+                CacheOriginY = cacheOriginCanvasY,
+                CacheSizeW = cacheW,
+                CacheSizeH = cacheH,
 
-                SharpUvScaleX = (float)roiW / Math.Max(1, _roiAllocW),
-                SharpUvScaleY = (float)roiH / Math.Max(1, _roiAllocH),
+                SharpUvOffsetX = sharpUvOffsetX,
+                SharpUvOffsetY = sharpUvOffsetY,
+                SharpUvScaleX = sharpUvScaleX,
+                SharpUvScaleY = sharpUvScaleY,
+
                 BlurUvScaleX = (float)halfW / Math.Max(1, _halfAllocW),
-                BlurUvScaleY = (float)halfH / Math.Max(1, _halfAllocH)
+                BlurUvScaleY = (float)halfH / Math.Max(1, _halfAllocH),
+                SharpTexelSizeX = 1.0f / Math.Max(1, texW),
+                SharpTexelSizeY = 1.0f / Math.Max(1, texH)
             };
 
             UpdateConstantBuffer(_glassCbuffer!, in glassConstants);
 
-            var writeRtv = _outputRtv[_writeBufferIndex]!;
-            _context.OMSetRenderTargets(writeRtv);
-            _context.ClearRenderTargetView(writeRtv, new Color4(0f, 0f, 0f, 0f));
+            var rtv = _backdropWindow.BackBufferRtv!;
+            _context.OMSetRenderTargets(rtv);
+            _context.ClearRenderTargetView(rtv, new Color4(0f, 0f, 0f, 0f));
             _context.RSSetViewport(0, 0, cw, ch);
             _context.PSSetShader(_compositePs);
-            _context.PSSetConstantBuffers(0, new[] { _glassCbuffer! });
-            _context.PSSetShaderResources(0, new[] { _roiSharpSrv, finalBlurSrv });
+
+            _cb1[0] = _glassCbuffer!;
+            _context.PSSetConstantBuffers(0, _cb1);
+
+            _samp2[0] = _linearClampSampler!;
+            _samp2[1] = _linearWrapSampler!;
+            _context.PSSetSamplers(0, _samp2);
+
+            _srv3[0] = _sharpSourceSrv;
+            _srv3[1] = _blurHalfBSrv;
+            _srv3[2] = _grainSrv!;
+            _context.PSSetShaderResources(0, _srv3);
             _context.Draw(3, 0);
-            _context.PSSetShaderResources(0, new ID3D11ShaderResourceView[] { null!, null! });
+            _context.PSSetShaderResources(0, _nullSrv3);
 
-            if (_frameReadyQuery is not null)
-            {
-                _context.End(_frameReadyQuery);
-                _context.Flush();
-                _frameQueryPending = true;
-            }
-            else
-            {
-                _context.Flush();
-            }
-
-            _lastRenderedBufferIndex = _writeBufferIndex;
-            _writeBufferIndex = 1 - _writeBufferIndex;
-
-            var rawCurrentDirty = new RectPx(
-                (int)Math.Floor(roiOriginCanvasX),
-                (int)Math.Floor(roiOriginCanvasY),
-                Math.Max(1, roiW),
-                Math.Max(1, roiH));
-            dirtyCanvasRectPx = LiquidGlassMath.ComputeDirtyCanvasRectPx(
-                rawCurrentDirty,
-                _previousDirtyCanvasRectPx,
-                cw,
-                ch,
-                input.DpiScale);
-            _previousDirtyCanvasRectPx = LiquidGlassMath.ComputeDirtyCanvasRectPx(
-                rawCurrentDirty,
-                RectPx.Empty,
-                cw,
-                ch,
-                input.DpiScale);
+            _backdropWindow.Present();
             _hasRenderedOnce = true;
 
             if (acquire.HasNewFrame)
@@ -522,6 +560,36 @@ public sealed class LiquidGlassRenderer : IDisposable
             HandleRuntimeFailure($"Lỗi GPU render: 0x{ex.ResultCode.Code:X8}");
             return false;
         }
+    }
+
+    private static bool RoiShiftedSignificantly(RectPx current, RectPx previous, int thresholdPx)
+    {
+        if (previous.IsEmpty)
+            return true;
+        return Math.Abs(current.Left - previous.Left) >= thresholdPx ||
+               Math.Abs(current.Top - previous.Top) >= thresholdPx ||
+               Math.Abs(current.Width - previous.Width) >= thresholdPx ||
+               Math.Abs(current.Height - previous.Height) >= thresholdPx;
+    }
+
+    private bool EnsureSharpSourceSrv(ID3D11Texture2D texture)
+    {
+        IntPtr ptr = texture.NativePointer;
+        if (_sharpSourceSrv is not null && _sharpSourceTexPtr == ptr)
+            return true;
+
+        ReleaseSharpSourceSrv();
+        _sharpSourceSrv = _device!.CreateShaderResourceView(texture);
+        _sharpSourceTexPtr = ptr;
+        _blurCacheValid = false;
+        return _sharpSourceSrv is not null;
+    }
+
+    private void ReleaseSharpSourceSrv()
+    {
+        _sharpSourceSrv?.Dispose();
+        _sharpSourceSrv = null;
+        _sharpSourceTexPtr = IntPtr.Zero;
     }
 
     private void TryReadPendingLuminance()
@@ -539,7 +607,6 @@ public sealed class LiquidGlassRenderer : IDisposable
                 _targetLuminance = sample;
                 if (!_hasSampledLuminanceOnce)
                 {
-                    // Snap immediately on first real sample so static white windows don't ramp slowly from 0.20
                     _smoothedLuminance = sample;
                     _hasSampledLuminanceOnce = true;
                 }
@@ -559,8 +626,10 @@ public sealed class LiquidGlassRenderer : IDisposable
         int dstH,
         int srcAllocW,
         int srcAllocH,
-        int srcActiveW,
-        int srcActiveH,
+        float uvOffsetX,
+        float uvOffsetY,
+        float uvScaleX,
+        float uvScaleY,
         float offset,
         float mode,
         float saturation)
@@ -573,18 +642,24 @@ public sealed class LiquidGlassRenderer : IDisposable
             Mode = mode,
             Saturation = saturation,
             Pad0 = 0f,
-            ActiveUvScaleX = (float)srcActiveW / Math.Max(1, srcAllocW),
-            ActiveUvScaleY = (float)srcActiveH / Math.Max(1, srcAllocH)
+            ActiveUvOffsetX = uvOffsetX,
+            ActiveUvOffsetY = uvOffsetY,
+            ActiveUvScaleX = uvScaleX,
+            ActiveUvScaleY = uvScaleY,
+            Pad1 = 0f,
+            Pad2 = 0f
         };
         UpdateConstantBuffer(_blurCbuffer!, in blurConstants);
 
+        _cb1[0] = _blurCbuffer!;
+        _srv1[0] = srcSrv;
         _context!.OMSetRenderTargets(dstRtv);
         _context.RSSetViewport(0, 0, dstW, dstH);
         _context.PSSetShader(_blurPs);
-        _context.PSSetConstantBuffers(0, new[] { _blurCbuffer! });
-        _context.PSSetShaderResources(0, new[] { srcSrv });
+        _context.PSSetConstantBuffers(0, _cb1);
+        _context.PSSetShaderResources(0, _srv1);
         _context.Draw(3, 0);
-        _context.PSSetShaderResources(0, new ID3D11ShaderResourceView[] { null! });
+        _context.PSSetShaderResources(0, _nullSrv1);
     }
 
     private unsafe void UpdateConstantBuffer<T>(ID3D11Buffer buffer, in T data) where T : unmanaged
@@ -600,20 +675,15 @@ public sealed class LiquidGlassRenderer : IDisposable
         }
     }
 
-    private bool CreateShadersAndBuffers()
+    private unsafe bool CreateShadersAndBuffers()
     {
         if (_device is null)
             return false;
 
-        byte[] vsBytes = LoadShaderBytes(VsResource);
-        byte[] blurBytes = LoadShaderBytes(BlurPsResource);
-        byte[] lumaBytes = LoadShaderBytes(LumaPsResource);
-        byte[] compBytes = LoadShaderBytes(CompositePsResource);
-
-        _fullscreenVs = _device.CreateVertexShader(vsBytes);
-        _blurPs = _device.CreatePixelShader(blurBytes);
-        _lumaPs = _device.CreatePixelShader(lumaBytes);
-        _compositePs = _device.CreatePixelShader(compBytes);
+        _fullscreenVs = _device.CreateVertexShader(LoadShaderBytes(VsResource));
+        _blurPs = _device.CreatePixelShader(LoadShaderBytes(BlurPsResource));
+        _lumaPs = _device.CreatePixelShader(LoadShaderBytes(LumaPsResource));
+        _compositePs = _device.CreatePixelShader(LoadShaderBytes(CompositePsResource));
 
         _linearClampSampler = _device.CreateSamplerState(new SamplerDescription
         {
@@ -623,6 +693,34 @@ public sealed class LiquidGlassRenderer : IDisposable
             AddressW = TextureAddressMode.Clamp,
             MaxLOD = float.MaxValue
         });
+
+        _linearWrapSampler = _device.CreateSamplerState(new SamplerDescription
+        {
+            Filter = Filter.MinMagMipLinear,
+            AddressU = TextureAddressMode.Wrap,
+            AddressV = TextureAddressMode.Wrap,
+            AddressW = TextureAddressMode.Wrap,
+            MaxLOD = float.MaxValue
+        });
+
+        // Deterministic 128x128 tileable film grain texture to eliminate 8-bit color banding
+        byte[] grainBytes = GenerateGrainRgba(GrainSize);
+        fixed (byte* pGrain = grainBytes)
+        {
+            var initData = new SubresourceData(pGrain, (uint)(GrainSize * 4));
+            _grainTex = _device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = GrainSize,
+                Height = GrainSize,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.R8G8B8A8_UNorm,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Immutable,
+                BindFlags = BindFlags.ShaderResource
+            }, new[] { initData });
+        }
+        _grainSrv = _device.CreateShaderResourceView(_grainTex);
 
         _blurCbuffer = _device.CreateBuffer(new BufferDescription
         {
@@ -646,12 +744,6 @@ public sealed class LiquidGlassRenderer : IDisposable
             Usage = ResourceUsage.Dynamic,
             BindFlags = BindFlags.ConstantBuffer,
             CPUAccessFlags = CpuAccessFlags.Write
-        });
-
-        _frameReadyQuery = _device.CreateQuery(new QueryDescription
-        {
-            QueryType = QueryType.Event,
-            MiscFlags = QueryFlags.None
         });
 
         _lumaTex = _device.CreateTexture2D(new Texture2DDescription
@@ -683,26 +775,41 @@ public sealed class LiquidGlassRenderer : IDisposable
         return true;
     }
 
-    private void EnsureRoiTargets(int requiredW, int requiredH, bool forceReallocate)
+    private static byte[] GenerateGrainRgba(int size)
+    {
+        var data = new byte[size * size * 4];
+        uint state = 0x9E3779B9u;
+        for (int i = 0; i < size * size; i++)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            byte v = (byte)(state >> 24);
+            int idx = i * 4;
+            data[idx] = v;
+            data[idx + 1] = v;
+            data[idx + 2] = v;
+            data[idx + 3] = 255;
+        }
+        return data;
+    }
+
+    private void EnsureBlurTargets(int reqHalfW, int reqHalfH, int reqQW, int reqQH)
     {
         if (_device is null)
             return;
 
-        if (!forceReallocate && _roiSharpTex is not null && requiredW <= _roiAllocW && requiredH <= _roiAllocH)
+        if (_blurHalfA is not null &&
+            reqHalfW <= _halfAllocW && reqHalfH <= _halfAllocH &&
+            reqQW <= _qAllocW && reqQH <= _qAllocH)
             return;
 
-        int allocW = forceReallocate ? Math.Max(16, requiredW) : Math.Max(Math.Max(16, requiredW), _roiAllocW);
-        int allocH = forceReallocate ? Math.Max(16, requiredH) : Math.Max(Math.Max(16, requiredH), _roiAllocH);
+        int halfW = Math.Max(reqHalfW, _halfAllocW);
+        int halfH = Math.Max(reqHalfH, _halfAllocH);
+        int qW = Math.Max(reqQW, _qAllocW);
+        int qH = Math.Max(reqQH, _qAllocH);
 
-        ReleaseRoiTargets();
-
-        int halfW = Math.Max(2, allocW / 2);
-        int halfH = Math.Max(2, allocH / 2);
-        int qW = Math.Max(2, allocW / 4);
-        int qH = Math.Max(2, allocH / 4);
-
-        _roiSharpTex = _device.CreateTexture2D(CreateTexDesc(allocW, allocH, BindFlags.ShaderResource));
-        _roiSharpSrv = _device.CreateShaderResourceView(_roiSharpTex);
+        ReleaseBlurTargets();
 
         _blurHalfA = _device.CreateTexture2D(CreateTexDesc(halfW, halfH, BindFlags.RenderTarget | BindFlags.ShaderResource));
         _blurHalfARtv = _device.CreateRenderTargetView(_blurHalfA);
@@ -716,18 +823,17 @@ public sealed class LiquidGlassRenderer : IDisposable
         _blurQuarterRtv = _device.CreateRenderTargetView(_blurQuarter);
         _blurQuarterSrv = _device.CreateShaderResourceView(_blurQuarter);
 
-        _roiAllocW = allocW;
-        _roiAllocH = allocH;
         _halfAllocW = halfW;
         _halfAllocH = halfH;
         _qAllocW = qW;
         _qAllocH = qH;
+        _blurCacheValid = false;
     }
 
     private static Texture2DDescription CreateTexDesc(int w, int h, BindFlags bind) => new()
     {
-        Width = (uint)w,
-        Height = (uint)h,
+        Width = (uint)Math.Max(2, w),
+        Height = (uint)Math.Max(2, h),
         MipLevels = 1,
         ArraySize = 1,
         Format = Format.B8G8R8A8_UNorm,
@@ -785,6 +891,11 @@ public sealed class LiquidGlassRenderer : IDisposable
 
     private void ReplaceCapture(IBackdropCaptureSource? next)
     {
+        // Release SRV before disposing its owning capture texture
+        ReleaseSharpSourceSrv();
+        _blurCacheValid = false;
+        _lastCacheRegionOnTex = RectPx.Empty;
+
         if (_capture is not null)
         {
             _capture.CaptureDegraded -= OnCaptureDegraded;
@@ -795,7 +906,6 @@ public sealed class LiquidGlassRenderer : IDisposable
             _capture.CaptureDegraded += OnCaptureDegraded;
     }
 
-    // Safe to call from any thread (e.g. WGC pool thread); actual teardown happens on UI thread in RenderFrame
     private void OnCaptureDegraded(string reason)
     {
         _pendingDegradedReason = reason;
@@ -825,10 +935,8 @@ public sealed class LiquidGlassRenderer : IDisposable
         return ms.ToArray();
     }
 
-    private void ReleaseRoiTargets()
+    private void ReleaseBlurTargets()
     {
-        _roiSharpSrv?.Dispose(); _roiSharpSrv = null;
-        _roiSharpTex?.Dispose(); _roiSharpTex = null;
         _blurHalfARtv?.Dispose(); _blurHalfARtv = null;
         _blurHalfASrv?.Dispose(); _blurHalfASrv = null;
         _blurHalfA?.Dispose(); _blurHalfA = null;
@@ -838,39 +946,39 @@ public sealed class LiquidGlassRenderer : IDisposable
         _blurQuarterRtv?.Dispose(); _blurQuarterRtv = null;
         _blurQuarterSrv?.Dispose(); _blurQuarterSrv = null;
         _blurQuarter?.Dispose(); _blurQuarter = null;
-        _roiAllocW = 0;
-        _roiAllocH = 0;
         _halfAllocW = 0;
         _halfAllocH = 0;
         _qAllocW = 0;
         _qAllocH = 0;
+        _blurCacheValid = false;
+        _lastCacheHalfW = 0;
+        _lastCacheHalfH = 0;
     }
 
     private void DisposeResources()
     {
         IsActive = false;
         ReplaceCapture(null);
-        ReleaseRoiTargets();
+        ReleaseBlurTargets();
 
-        ReleaseOutputBuffers();
-        _writeBufferIndex = 0;
-        _lastRenderedBufferIndex = -1;
+        _backdropWindow?.Dispose();
+        _backdropWindow = null;
         _canvasW = 0;
         _canvasH = 0;
         _hasRenderedOnce = false;
-        _frameQueryPending = false;
-        _previousDirtyCanvasRectPx = RectPx.Empty;
+        _lastLumaRoiLocalPx = RectPx.Empty;
 
-        _frameReadyQuery?.Dispose(); _frameReadyQuery = null;
         _lumaStagingTex?.Dispose(); _lumaStagingTex = null;
         _lumaRtv?.Dispose(); _lumaRtv = null;
         _lumaTex?.Dispose(); _lumaTex = null;
 
-        _d3d9Bridge?.Dispose(); _d3d9Bridge = null;
+        _grainSrv?.Dispose(); _grainSrv = null;
+        _grainTex?.Dispose(); _grainTex = null;
 
         _glassCbuffer?.Dispose(); _glassCbuffer = null;
         _lumaCbuffer?.Dispose(); _lumaCbuffer = null;
         _blurCbuffer?.Dispose(); _blurCbuffer = null;
+        _linearWrapSampler?.Dispose(); _linearWrapSampler = null;
         _linearClampSampler?.Dispose(); _linearClampSampler = null;
         _compositePs?.Dispose(); _compositePs = null;
         _lumaPs?.Dispose(); _lumaPs = null;

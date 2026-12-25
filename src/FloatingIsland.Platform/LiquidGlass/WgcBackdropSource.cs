@@ -335,7 +335,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
             using (frame)
             {
                 bool copied = CopyFrameSurfaceToUiTexture(frame);
-                return new BackdropAcquireResult(true, copied, copied, false, false, _uiLatestTexture, TextureOffsetX: 0, TextureOffsetY: 0);
+                return new BackdropAcquireResult(true, copied, copied, false, false, _uiLatestTexture, TextureOffsetX: 0, TextureOffsetY: 0, CacheUpdated: copied);
             }
         }
         catch (Exception ex)

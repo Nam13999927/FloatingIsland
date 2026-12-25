@@ -23,7 +23,7 @@ try
     string rawStdin = string.Empty;
     if (Console.IsInputRedirected)
     {
-        rawStdin = await ReadBoundedStdinAsync(512 * 1024, TimeSpan.FromMilliseconds(150));
+        rawStdin = await ReadBoundedStdinAsync(512 * 1024, TimeSpan.FromMilliseconds(350));
     }
 
     string eventName = cliEvent ?? "Working";
@@ -64,7 +64,8 @@ try
 
                 toolName =
                     GetString(root, "toolName") ??
-                    GetString(root, "tool_name");
+                    GetString(root, "tool_name") ??
+                    GetNestedString(root, "toolCall", "name");
 
                 notificationType =
                     GetString(root, "notificationType") ??
@@ -80,7 +81,7 @@ try
             workspacePath = TryExtractTruncatedJsonString(rawStdin, "cwd");
             sessionId = TryExtractTruncatedJsonString(rawStdin, "conversationId", "session_id", "thread_id", "sessionId");
             terminationReason = TryExtractTruncatedJsonString(rawStdin, "terminationReason", "stop_reason");
-            toolName = TryExtractTruncatedJsonString(rawStdin, "toolName", "tool_name");
+            toolName = TryExtractTruncatedJsonString(rawStdin, "toolName", "tool_name", "name");
             notificationType = TryExtractTruncatedJsonString(rawStdin, "notificationType", "notification_type");
             message = TryExtractTruncatedJsonString(rawStdin, "message");
         }
@@ -118,7 +119,7 @@ try
     });
 
     using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-    client.Connect(35);
+    client.Connect(300);
 
     var bytes = Encoding.UTF8.GetBytes(payload + "\n");
     client.Write(bytes, 0, bytes.Length);
@@ -173,6 +174,19 @@ static string? GetString(JsonElement obj, string propName)
             if (prop.Value.ValueKind == JsonValueKind.Number)
                 return prop.Value.GetRawText();
             return null;
+        }
+    }
+    return null;
+}
+
+static string? GetNestedString(JsonElement obj, string parentName, string childName)
+{
+    foreach (var prop in obj.EnumerateObject())
+    {
+        if (string.Equals(prop.Name, parentName, StringComparison.OrdinalIgnoreCase) &&
+            prop.Value.ValueKind == JsonValueKind.Object)
+        {
+            return GetString(prop.Value, childName);
         }
     }
     return null;

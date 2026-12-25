@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -10,7 +11,8 @@ public sealed class HookConfigManager
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
-        WriteIndented = true
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
     private static readonly JsonDocumentOptions ParseOptions = new()
@@ -73,6 +75,7 @@ public sealed class HookConfigManager
 
         return HasEventWithCurrentExe("SessionStart", grouped: false) &&
                HasEventWithCurrentExe("PreInvocation", grouped: false) &&
+               HasEventWithCurrentExe("PreToolUse", grouped: true) &&
                HasEventWithCurrentExe("PostToolUse", grouped: true) &&
                HasEventWithCurrentExe("Stop", grouped: false);
     }
@@ -91,6 +94,12 @@ public sealed class HookConfigManager
         {
             ["SessionStart"] = new JsonArray(MakeHandler("SessionStart")),
             ["PreInvocation"] = new JsonArray(MakeHandler("PreInvocation")),
+            ["PreToolUse"] = new JsonArray(
+                new JsonObject
+                {
+                    ["matcher"] = "*",
+                    ["hooks"] = new JsonArray(MakeHandler("PreToolUse"))
+                }),
             ["PostToolUse"] = new JsonArray(
                 new JsonObject
                 {
@@ -119,6 +128,42 @@ public sealed class HookConfigManager
             return false;
 
         return hooksObj.ToJsonString().Contains(HookExeMarker, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool IsCodexHookCurrent()
+    {
+        var root = TryReadJsonObject(_codexHooksPath);
+        if (root is null || root["hooks"] is not JsonObject hooksObj)
+            return false;
+
+        bool HasEventWithCurrentExe(string eventName)
+        {
+            if (hooksObj[eventName] is not JsonArray arr || arr.Count == 0)
+                return false;
+
+            foreach (var item in arr)
+            {
+                if (item is JsonObject obj && obj["hooks"] is JsonArray innerHooks)
+                {
+                    foreach (var inner in innerHooks)
+                    {
+                        var cmd = TryGetCommandString(inner as JsonObject);
+                        if (cmd is not null &&
+                            cmd.Contains(_hookExePath, StringComparison.OrdinalIgnoreCase) &&
+                            cmd.Contains($"--event {eventName}", StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        return HasEventWithCurrentExe("SessionStart") &&
+               HasEventWithCurrentExe("PreToolUse") &&
+               HasEventWithCurrentExe("PostToolUse") &&
+               HasEventWithCurrentExe("Stop");
     }
 
     public void InstallCodexHook()

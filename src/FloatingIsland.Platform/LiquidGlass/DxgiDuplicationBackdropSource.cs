@@ -301,6 +301,7 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
 
                 bool wasCacheEmpty = _cachedFrameTex is null;
                 bool regionChanged = _cachedRegionLocalPx != clampedCacheRegion;
+                bool cacheUpdated = false;
                 if (cacheHit || wasCacheEmpty || regionChanged)
                 {
                     EnsureCachedTexture(clampedCacheRegion.Width, clampedCacheRegion.Height);
@@ -315,14 +316,24 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
                             1);
                         _device.ImmediateContext.CopySubresourceRegion(_cachedFrameTex, 0, 0, 0, 0, frameTex, 0, srcBox);
                         _cachedRegionLocalPx = clampedCacheRegion;
+                        cacheUpdated = true;
                     }
                     if (wasCacheEmpty)
                         roiHit = true;
                 }
-            }
 
-            ReleaseCurrentFrame();
-            return new BackdropAcquireResult(true, true, roiHit, false, false, _cachedFrameTex, _cachedRegionLocalPx.Left, _cachedRegionLocalPx.Top);
+                ReleaseCurrentFrame();
+                return new BackdropAcquireResult(
+                    true,
+                    true,
+                    roiHit,
+                    false,
+                    false,
+                    _cachedFrameTex,
+                    _cachedRegionLocalPx.Left,
+                    _cachedRegionLocalPx.Top,
+                    CacheUpdated: cacheUpdated);
+            }
         }
         catch (SharpGenException ex)
         {

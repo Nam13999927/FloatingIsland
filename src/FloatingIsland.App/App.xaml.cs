@@ -720,6 +720,23 @@ public partial class App : Application
             }
         }
 
+        if (_settings.CodexHookEnabled && File.Exists(hookExePath))
+        {
+            try
+            {
+                var codexConfigDir = Path.GetDirectoryName(_hookConfigManager.CodexHooksPath);
+                if (!string.IsNullOrWhiteSpace(codexConfigDir) && Directory.Exists(codexConfigDir) &&
+                    !_hookConfigManager.IsCodexHookCurrent())
+                {
+                    _hookConfigManager.InstallCodexHook();
+                }
+            }
+            catch
+            {
+                // Never crash startup on Codex hooks.json permission issues
+            }
+        }
+
         _hookServer.Start();
         if (_settings.CodexSessionWatcherEnabled)
             _codexWatcher.Start();

@@ -169,7 +169,8 @@ public sealed class NamedPipeHookServer : IAsyncDisposable
 
             var toolName =
                 GetStringIgnoreCase(root, "toolName") ??
-                GetStringIgnoreCase(root, "tool_name");
+                GetStringIgnoreCase(root, "tool_name") ??
+                GetNestedStringIgnoreCase(root, "toolCall", "name");
 
             var notificationType =
                 GetStringIgnoreCase(root, "notificationType") ??
@@ -212,6 +213,19 @@ public sealed class NamedPipeHookServer : IAsyncDisposable
                 if (prop.Value.ValueKind == JsonValueKind.Number)
                     return prop.Value.GetRawText();
                 return null;
+            }
+        }
+        return null;
+    }
+
+    private static string? GetNestedStringIgnoreCase(JsonElement obj, string parentName, string childName)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, parentName, StringComparison.OrdinalIgnoreCase) &&
+                prop.Value.ValueKind == JsonValueKind.Object)
+            {
+                return GetStringIgnoreCase(prop.Value, childName);
             }
         }
         return null;

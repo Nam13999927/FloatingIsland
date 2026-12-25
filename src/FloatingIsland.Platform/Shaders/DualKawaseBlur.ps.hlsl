@@ -3,12 +3,14 @@ SamplerState LinearClamp : register(s0);
 
 cbuffer BlurParams : register(b0)
 {
-    float2 TexelSize;     // 1 / srcAllocSize
-    float  Offset;
-    float  Mode;          // 0 = downsample (5-tap), 1 = upsample (8-tap)
-    float  Saturation;    // <= 0.0 means unchanged; otherwise saturation multiplier (e.g. 1.45)
-    float  _pad0;
-    float2 ActiveUvScale; // srcActiveSize / srcAllocSize
+    float2 TexelSize;      // offset 0  (1 / srcTexSize)
+    float  Offset;         // offset 8
+    float  Mode;           // offset 12 (0 = downsample 5-tap, 1 = upsample 8-tap)
+    float  Saturation;     // offset 16 (<= 0.0 unchanged; otherwise saturation multiplier)
+    float  _pad0;          // offset 20
+    float2 ActiveUvOffset; // offset 24 (srcRegionOrigin / srcTexSize)
+    float2 ActiveUvScale;  // offset 32 (srcRegionSize / srcTexSize)
+    float2 _pad1;          // offset 40
 };
 
 struct PSInput
@@ -27,9 +29,9 @@ float3 ApplySaturation(float3 color, float sat)
 
 float4 main(PSInput input) : SV_Target
 {
-    float2 uv = input.UV * ActiveUvScale;
-    float2 minUv = TexelSize * 0.5;
-    float2 maxUv = max(minUv, ActiveUvScale - TexelSize * 0.5);
+    float2 uv = ActiveUvOffset + input.UV * ActiveUvScale;
+    float2 minUv = ActiveUvOffset + TexelSize * 0.5;
+    float2 maxUv = max(minUv, ActiveUvOffset + ActiveUvScale - TexelSize * 0.5);
     float2 hp = TexelSize * Offset;
     float3 sum;
 

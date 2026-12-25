@@ -119,6 +119,7 @@ public partial class NotchWindow : Window
     private string? _liquidGlassBoundMonitorDevice;
     private FloatingIsland.Core.Theme.RectPx _liquidGlassBoundMonitorBounds;
     private (int WidthPx, int HeightPx) _liquidGlassBoundCanvasPx;
+    private (int X, int Y, int W, int H) _lastCanvasBoundsPx;
     private string? _liquidGlassFallbackReason;
     private double _lastCursorCanvasDipX = FixedCanvasWidth / 2.0;
     private double _lastCursorCanvasDipY = 18.0;
@@ -480,7 +481,11 @@ public partial class NotchWindow : Window
         }
 
         if (_contentRevealed || _pendingRevealHost is null)
+        {
+            if (IsLiquidGlassLiveActive && Visibility == Visibility.Visible)
+                _liquidGlassHost?.RenderAnimationFrameNow();
             return;
+        }
 
         double progress = PillLayoutMath.ComputeMorphProgress(
             _morphStartW, _morphStartH, _curW, _curH, _targetW, _targetH);
@@ -489,6 +494,9 @@ public partial class NotchWindow : Window
         {
             RevealContentHost(_pendingRevealHost, snap: false);
         }
+
+        if (IsLiquidGlassLiveActive && Visibility == Visibility.Visible)
+            _liquidGlassHost?.RenderAnimationFrameNow();
     }
 
     private void BeginSatelliteRevealAnimation()
@@ -616,6 +624,13 @@ public partial class NotchWindow : Window
         {
             ScheduleDisplayChangeResync();
             return IntPtr.Zero;
+        }
+
+        // WM_WINDOWPOSCHANGED: keep unowned DirectComposition glass HWND anchored immediately behind NotchWindow
+        if (msg == 0x0047)
+        {
+            if (IsLiquidGlassLiveActive && Visibility == Visibility.Visible)
+                _liquidGlassHost?.ReanchorBehind(_hwnd);
         }
 
         if (msg == WindowActivationHelper.WmActivate)
@@ -777,20 +792,38 @@ public partial class NotchWindow : Window
         if (_liquidGlassHost is null)
         {
             _liquidGlassHost = new LiquidGlassHostController(
-                LiquidGlassCanvas,
+                Dispatcher,
                 BuildLiquidGlassFrameInput,
                 GetLiquidGlassActivity);
             _liquidGlassHost.StateChanged += OnLiquidGlassHostStateChanged;
             _liquidGlassHost.PowerResumed += OnLiquidGlassPowerResumed;
         }
 
+        var (canvasX, canvasY, resolvedCW, resolvedCH) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
+            _cachedMonitor.Bounds.Left,
+            _cachedMonitor.Bounds.Top,
+            _cachedMonitor.Bounds.Width,
+            scaleX,
+            scaleY,
+            FixedCanvasWidth,
+            FixedCanvasHeight);
+        _lastCanvasBoundsPx = (canvasX, canvasY, resolvedCW, resolvedCH);
+
         if (!_liquidGlassHost.IsLiveActive || rebuildIfRunning)
         {
             _liquidGlassBoundMonitorDevice = _cachedMonitor.DeviceName;
             _liquidGlassBoundMonitorBounds = monBounds;
-            _liquidGlassBoundCanvasPx = (canvasWPx, canvasHPx);
+            _liquidGlassBoundCanvasPx = (resolvedCW, resolvedCH);
 
-            bool started = _liquidGlassHost.Start(_cachedMonitor.DeviceName, monBounds, canvasWPx, canvasHPx);
+            bool started = _liquidGlassHost.Start(
+                _hwnd,
+                _cachedMonitor.DeviceName,
+                monBounds,
+                canvasX,
+                canvasY,
+                resolvedCW,
+                resolvedCH,
+                Visibility == Visibility.Visible);
             ApplyLiquidGlassChromeOverride(started);
             if (!started)
             {
@@ -809,7 +842,7 @@ public partial class NotchWindow : Window
         }
         else
         {
-            _liquidGlassHost.Resume();
+            _liquidGlassHost.Resume(_hwnd, canvasX, canvasY, resolvedCW, resolvedCH);
             _liquidGlassHost.Invalidate();
             ApplyLiquidGlassChromeOverride(true);
         }
@@ -1047,7 +1080,9 @@ public partial class NotchWindow : Window
 
             if (_hwnd != IntPtr.Zero)
             {
+                _lastCanvasBoundsPx = (xPx, yPx, widthPx, heightPx);
                 WindowActivationHelper.SetWindowBoundsPixels(_hwnd, xPx, yPx, widthPx, heightPx);
+                _liquidGlassHost?.SyncWindow(_hwnd, xPx, yPx, widthPx, heightPx, Visibility == Visibility.Visible);
             }
             else
             {
@@ -1680,7 +1715,21 @@ public partial class NotchWindow : Window
             Visibility = Visibility.Visible;
             if (_settings.Theme == IslandTheme.LiquidGlass && !_isHighContrastActive && !_isReduceTransparencyActive && !_liquidGlassFallbackLatched)
                 WindowAffinityHelper.Apply(_hwnd, true);
-            _liquidGlassHost?.Resume();
+            var (cx, cy, cw, ch) = _lastCanvasBoundsPx;
+            if (cw <= 0 || ch <= 0)
+            {
+                var (sx, sy) = GetEffectiveDpiScale();
+                (cx, cy, cw, ch) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
+                    _cachedMonitor.Bounds.Left,
+                    _cachedMonitor.Bounds.Top,
+                    _cachedMonitor.Bounds.Width,
+                    sx,
+                    sy,
+                    FixedCanvasWidth,
+                    FixedCanvasHeight);
+                _lastCanvasBoundsPx = (cx, cy, cw, ch);
+            }
+            _liquidGlassHost?.Resume(_hwnd, cx, cy, cw, ch);
             _liquidGlassHost?.Invalidate();
         }
         if (!IsHitTestVisible)

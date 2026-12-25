@@ -44,13 +44,17 @@ public sealed class LiquidGlassMathTests
     [Fact]
     public void ComputeAdaptiveScrim_PureWhite_MeetsWcagAAForWhiteText()
     {
-        Assert.Equal(0.06, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 0.0), 4);
+        Assert.Equal(0.02, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 0.0), 4);
         Assert.Equal(0.58, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 1.0), 4);
-        Assert.Equal(0.26, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 0.0), 4);
+        Assert.Equal(0.18, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 0.0), 4);
         Assert.Equal(0.65, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 1.0), 4);
 
+        // Curved response keeps mid-dark wallpapers noticeably clearer than linear ramp
+        double midLinear = 0.02 + (0.58 - 0.02) * 0.4;
+        Assert.True(LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, 0.4) < midLinear);
+
         // Clamps out-of-range luminance inputs
-        Assert.Equal(0.06, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, -2.0), 4);
+        Assert.Equal(0.02, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Crystal, -2.0), 4);
         Assert.Equal(0.65, LiquidGlassMath.ComputeAdaptiveScrim(LiquidGlassStyle.Smoky, 5.0), 4);
 
         // WCAG AA 4.5:1 for #FFFFFF text AND #E0FFFFFF secondary text over black scrim composited on #FFFFFF

@@ -101,6 +101,12 @@ public sealed class AgentSessionAndHooksTests : IDisposable
 
         Assert.Contains(received, e => e.Agent == AgentKind.Antigravity && e.SessionId == "conv-1" && e.WorkspaceName == "FloatingIsland");
         Assert.Contains(received, e => e.Agent == AgentKind.Codex && e.SessionId == "thr-9" && e.EventName == "Stop" && e.WorkspaceName == "MyApp");
+
+        var nestedToolEvent = NamedPipeHookServer.ParseHookEvent(
+            """{"agent":"antigravity","conversationId":"conv-2","hookEventName":"PreToolUse","cwd":"G:\\FloatingIsland","toolCall":{"name":"run_command","args":{"CommandLine":"dotnet test"}}}""");
+        Assert.NotNull(nestedToolEvent);
+        Assert.Equal("run_command", nestedToolEvent!.ToolName);
+        Assert.Equal("PreToolUse", nestedToolEvent.EventName);
     }
 
     [Fact]
@@ -132,7 +138,10 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.IsType<JsonObject>(fi["Stop"]![0]); // flat array
         Assert.Contains("--event SessionStart", fi["SessionStart"]![0]!["command"]!.GetValue<string>());
         Assert.Contains("--event Stop", fi["Stop"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("*", fi["PreToolUse"]![0]!["matcher"]!.GetValue<string>()); // grouped array
+        Assert.Contains("--event PreToolUse", fi["PreToolUse"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
         Assert.Equal("*", fi["PostToolUse"]![0]!["matcher"]!.GetValue<string>()); // grouped array
+        Assert.DoesNotContain("\\u0022", File.ReadAllText(agPath));
         Assert.True(File.Exists(agPath + ".floatingisland.bak"));
 
         mgr.UninstallAntigravityHook();
@@ -188,9 +197,11 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         var mgr = new HookConfigManager(@"C:\Apps\FloatingIsland.Hook.exe", antigravityHooksPath: Path.Combine(_tempDir, "unused.json"), codexHooksPath: codexPath);
 
         Assert.False(mgr.IsCodexHookInstalled());
+        Assert.False(mgr.IsCodexHookCurrent());
         mgr.InstallCodexHook();
         mgr.InstallCodexHook(); // idempotent
         Assert.True(mgr.IsCodexHookInstalled());
+        Assert.True(mgr.IsCodexHookCurrent());
 
         var doc = JsonNode.Parse(File.ReadAllText(codexPath))!.AsObject();
         var stopArr = doc["hooks"]!["Stop"]!.AsArray();

@@ -1,40 +1,45 @@
 Texture2D SharpBackdrop : register(t0);
 Texture2D BlurBackdrop  : register(t1);
+Texture2D GrainTex      : register(t2);
 SamplerState LinearClamp : register(s0);
+SamplerState LinearWrap  : register(s1);
 
 cbuffer GlassParams : register(b0)
 {
-    float2 CanvasSizePx;     // offset 0
-    float  DpiScale;         // offset 8
-    float  StyleMode;        // offset 12 (0 = Crystal, 1 = Smoky)
+    float2 CanvasSizePx;        // offset 0
+    float  DpiScale;            // offset 8
+    float  StyleMode;           // offset 12 (0 = Crystal, 1 = Smoky)
 
-    float4 MainRectPx;       // offset 16 (x, y, w, h)
+    float4 MainRectPx;          // offset 16 (x, y, w, h)
 
-    float  MainCornerPx;     // offset 32
-    float  MainEarPx;        // offset 36
-    float  MainShape;        // offset 40 (0 = Notch, 1 = Pill)
-    float  MainOpacity;      // offset 44
+    float  MainCornerPx;        // offset 32
+    float  MainEarPx;           // offset 36
+    float  MainShape;           // offset 40 (0 = Notch, 1 = Pill)
+    float  MainOpacity;         // offset 44
 
-    float4 SatRectPx;        // offset 48 (x, y, w, h)
+    float4 SatRectPx;           // offset 48 (x, y, w, h)
 
-    float  SatCornerPx;      // offset 64
-    float  SatOpacity;       // offset 68
-    float  MorphKPx;         // offset 72
-    float  Refraction;       // offset 76
+    float  SatCornerPx;         // offset 64
+    float  SatOpacity;          // offset 68
+    float  MorphKPx;            // offset 72
+    float  Refraction;          // offset 76
 
-    float  BlurAmount;       // offset 80
-    float  AdaptiveScrim;    // offset 84
-    float  ReducedMotion;    // offset 88
-    float  TimeSec;          // offset 92
+    float  BlurAmount;          // offset 80
+    float  AdaptiveScrim;       // offset 84
+    float  ReducedMotion;       // offset 88
+    float  TimeSec;             // offset 92
 
-    float2 CursorPosPx;      // offset 96
-    float  HoverIntensity;   // offset 104
-    float  ShadowOpacity;    // offset 108
+    float2 CursorPosPx;         // offset 96
+    float  HoverIntensity;      // offset 104
+    float  ShadowOpacity;       // offset 108
 
-    float4 RoiOriginSizePx;  // offset 112 (roiX, roiY, roiW, roiH in canvas-relative px)
+    float4 CacheRegionCanvasPx; // offset 112 (originX, originY, width, height in canvas px)
 
-    float2 SharpUvScale;     // offset 128 (roiW / sharpAllocW, roiH / sharpAllocH)
-    float2 BlurUvScale;      // offset 136 (halfW / blurAllocW, halfH / blurAllocH)
+    float2 SharpUvOffset;       // offset 128 (maps CacheRegionCanvasPx [0..1] into SharpBackdrop)
+    float2 SharpUvScale;        // offset 136
+
+    float2 BlurUvScale;         // offset 144 (active blur size / allocated blur texture size)
+    float2 SharpTexelSize;      // offset 152 (1 / SharpBackdrop dimensions)
 };
 
 struct PSInput
@@ -43,7 +48,56 @@ struct PSInput
     float2 UV       : TEXCOORD0;
 };
 
-float SdRoundedBox(float2 p, float2 halfSize, float r)
+float QuinticSmooth(float t)
+{
+    t = saturate(t);
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+// Smooth C1-continuous rounded rectangle SDF (eliminates 45-degree diagonal creases inside corners)
+float SdRoundedRectC1(float2 p, float2 halfSize, float r, out float2 gradOut)
+{
+    float rad = clamp(r, 0.5, min(halfSize.x, halfSize.y));
+    float2 inner = max(halfSize - rad, float2(0.0, 0.0));
+    float2 q = abs(p) - inner;
+
+    float d;
+    float2 nAbs;
+    if (q.x > 0.0 && q.y > 0.0)
+    {
+        float len = max(length(q), 1e-5);
+        d = len - rad;
+        nAbs = q / len;
+    }
+    else if (q.x > 0.0)
+    {
+        d = q.x - rad;
+        nAbs = float2(1.0, 0.0);
+    }
+    else if (q.y > 0.0)
+    {
+        d = q.y - rad;
+        nAbs = float2(0.0, 1.0);
+    }
+    else
+    {
+        // Smooth cubic blend between horizontal and vertical interior distance planes
+        float sum = min(q.x + q.y, -1e-5);
+        float t = saturate(q.y / sum);
+        float s = t * t * (3.0 - 2.0 * t);
+        float invLen = rsqrt(max(s * s + (1.0 - s) * (1.0 - s), 1e-5));
+        d = s * q.x + (1.0 - s) * q.y - rad;
+        nAbs = float2(s, 1.0 - s) * invLen;
+    }
+
+    float k = max(rad * 0.5, 1.0);
+    float ft = saturate(length(q) / k);
+    float fade = ft * ft * (3.0 - 2.0 * ft);
+    gradOut = float2(p.x < 0.0 ? -nAbs.x : nAbs.x, p.y < 0.0 ? -nAbs.y : nAbs.y) * fade;
+    return d;
+}
+
+float SdRoundedBoxSimple(float2 p, float2 halfSize, float r)
 {
     float rad = clamp(r, 0.5, min(halfSize.x, halfSize.y));
     float2 q = abs(p) - halfSize + rad;
@@ -61,16 +115,13 @@ float SdNotchWithEars(float2 px, float4 rect, float cornerR, float earR)
     float maxBottomR = max(1.0, min(bodyW * 0.48, h - ear));
     float r = clamp(cornerR, 1.0, maxBottomR);
 
-    // Body extends upward above y=0 so top edge stays flat instead of rounded
     float bodyTop = -max(r, ear) - 4.0;
     float2 bodyCenter = float2(w * 0.5, (bodyTop + h) * 0.5);
     float2 bodyHalf = float2(bodyW * 0.5, (h - bodyTop) * 0.5);
-    float dBody = SdRoundedBox(local - bodyCenter, bodyHalf, r);
+    float dBody = SdRoundedBoxSimple(local - bodyCenter, bodyHalf, r);
 
-    // Cut cleanly at y = 0 (top edge of the monitor)
     float d = max(dBody, -local.y);
 
-    // Concave top ears matching NotchChrome.CreateClipGeometry
     if (ear > 0.5)
     {
         float2 leftCenter = float2(0.0, ear);
@@ -95,8 +146,9 @@ float SmoothMin(float a, float b, float k)
     return lerp(b, a, h) - k * h * (1.0 - h);
 }
 
-float EvalMainSdf(float2 px)
+float EvalMainSdfAndGrad(float2 px, out float2 gradOut)
 {
+    gradOut = float2(0.0, 0.0);
     if (MainOpacity <= 0.005 || MainRectPx.z < 2.0 || MainRectPx.w < 2.0)
         return 1e5;
 
@@ -104,26 +156,28 @@ float EvalMainSdf(float2 px)
     {
         float2 halfSize = MainRectPx.zw * 0.5;
         float2 center = MainRectPx.xy + halfSize;
-        return SdRoundedBox(px - center, halfSize, MainCornerPx);
+        return SdRoundedRectC1(px - center, halfSize, MainCornerPx, gradOut);
     }
 
     return SdNotchWithEars(px, MainRectPx, MainCornerPx, MainEarPx);
 }
 
-float EvalSatSdf(float2 px)
+float EvalSatSdfAndGrad(float2 px, out float2 gradOut)
 {
+    gradOut = float2(0.0, 0.0);
     if (SatOpacity <= 0.005 || SatRectPx.z < 2.0 || SatRectPx.w < 2.0)
         return 1e5;
 
     float2 halfSize = SatRectPx.zw * 0.5;
     float2 center = SatRectPx.xy + halfSize;
-    return SdRoundedBox(px - center, halfSize, SatCornerPx);
+    return SdRoundedRectC1(px - center, halfSize, SatCornerPx, gradOut);
 }
 
 float EvalCombinedSdf(float2 px)
 {
-    float dMain = EvalMainSdf(px);
-    float dSat = EvalSatSdf(px);
+    float2 unused;
+    float dMain = EvalMainSdfAndGrad(px, unused);
+    float dSat = EvalSatSdfAndGrad(px, unused);
     if (MorphKPx > 0.01 && SatOpacity > 0.01 && MainOpacity > 0.01)
         return SmoothMin(dMain, dSat, MorphKPx);
     return min(dMain, dSat);
@@ -131,157 +185,272 @@ float EvalCombinedSdf(float2 px)
 
 float2 CanvasPxToSharpUv(float2 canvasPx)
 {
-    float2 roiSize = max(RoiOriginSizePx.zw, float2(1.0, 1.0));
-    float2 norm = (canvasPx - RoiOriginSizePx.xy) / roiSize;
-    float2 minUv = 0.5 * SharpUvScale / roiSize;
-    float2 maxUv = max(minUv, SharpUvScale - minUv);
-    return clamp(norm * SharpUvScale, minUv, maxUv);
+    float2 cacheSize = max(CacheRegionCanvasPx.zw, float2(1.0, 1.0));
+    float2 norm = (canvasPx - CacheRegionCanvasPx.xy) / cacheSize;
+    float2 minUv = SharpUvOffset + SharpTexelSize * 0.5;
+    float2 maxUv = max(minUv, SharpUvOffset + SharpUvScale - SharpTexelSize * 0.5);
+    return clamp(SharpUvOffset + norm * SharpUvScale, minUv, maxUv);
 }
 
 float2 CanvasPxToBlurUv(float2 canvasPx)
 {
-    float2 roiSize = max(RoiOriginSizePx.zw, float2(1.0, 1.0));
-    float2 blurActive = max(floor(roiSize * 0.5), float2(1.0, 1.0));
-    float2 norm = (canvasPx - RoiOriginSizePx.xy) / roiSize;
+    float2 cacheSize = max(CacheRegionCanvasPx.zw, float2(1.0, 1.0));
+    float2 blurActive = max(floor(cacheSize * 0.5), float2(1.0, 1.0));
+    float2 norm = (canvasPx - CacheRegionCanvasPx.xy) / cacheSize;
     float2 minUv = 0.5 * BlurUvScale / blurActive;
     float2 maxUv = max(minUv, BlurUvScale - minUv);
     return clamp(norm * BlurUvScale, minUv, maxUv);
 }
 
+// 5-tap continuous anisotropic dispersion filter (3 radial + 2 tangential taps)
+float SampleCaSharp(float2 basePx, float2 n, float dispPx, float signedCaPx, float3 chMask)
+{
+    float result = 0.0;
+    if (abs(signedCaPx) <= 0.05)
+    {
+        result = dot(SharpBackdrop.Sample(LinearClamp, CanvasPxToSharpUv(basePx + n * dispPx)).rgb, chMask);
+    }
+    else
+    {
+        float absCa = abs(signedCaPx);
+        float trans = 0.75 * max(DpiScale, 1.0);
+        float fp = QuinticSmooth((absCa - 0.05) / trans);
+        float softCa = (signedCaPx >= 0.0 ? 1.0 : -1.0) * (absCa - 0.05);
+
+        float d0 = dispPx + softCa * (1.0 - 0.35 * fp);
+        float d1 = dispPx + softCa;
+        float d2 = dispPx + softCa * (1.0 + 0.35 * fp);
+        float spread = max(absCa * 0.45, 0.75 * DpiScale) * fp;
+        float2 tangent = float2(-n.y, n.x) * spread;
+
+        result = 0.20 * dot(SharpBackdrop.Sample(LinearClamp, CanvasPxToSharpUv(basePx + n * d0)).rgb, chMask);
+        result += 0.30 * dot(SharpBackdrop.Sample(LinearClamp, CanvasPxToSharpUv(basePx + n * d1)).rgb, chMask);
+        result += 0.15 * dot(SharpBackdrop.Sample(LinearClamp, CanvasPxToSharpUv(basePx + n * d1 + tangent)).rgb, chMask);
+        result += 0.15 * dot(SharpBackdrop.Sample(LinearClamp, CanvasPxToSharpUv(basePx + n * d1 - tangent)).rgb, chMask);
+        result += 0.20 * dot(SharpBackdrop.Sample(LinearClamp, CanvasPxToSharpUv(basePx + n * d2)).rgb, chMask);
+    }
+    return result;
+}
+
+float SampleCaBlur(float2 basePx, float2 n, float dispPx, float signedCaPx, float3 chMask)
+{
+    float result = 0.0;
+    if (abs(signedCaPx) <= 0.05)
+    {
+        result = dot(BlurBackdrop.Sample(LinearClamp, CanvasPxToBlurUv(basePx + n * dispPx)).rgb, chMask);
+    }
+    else
+    {
+        float absCa = abs(signedCaPx);
+        float trans = 0.75 * max(DpiScale, 1.0);
+        float fp = QuinticSmooth((absCa - 0.05) / trans);
+        float softCa = (signedCaPx >= 0.0 ? 1.0 : -1.0) * (absCa - 0.05);
+
+        float d0 = dispPx + softCa * (1.0 - 0.35 * fp);
+        float d1 = dispPx + softCa;
+        float d2 = dispPx + softCa * (1.0 + 0.35 * fp);
+        float spread = max(absCa * 0.45, 0.75 * DpiScale) * fp;
+        float2 tangent = float2(-n.y, n.x) * spread;
+
+        result = 0.20 * dot(BlurBackdrop.Sample(LinearClamp, CanvasPxToBlurUv(basePx + n * d0)).rgb, chMask);
+        result += 0.30 * dot(BlurBackdrop.Sample(LinearClamp, CanvasPxToBlurUv(basePx + n * d1)).rgb, chMask);
+        result += 0.15 * dot(BlurBackdrop.Sample(LinearClamp, CanvasPxToBlurUv(basePx + n * d1 + tangent)).rgb, chMask);
+        result += 0.15 * dot(BlurBackdrop.Sample(LinearClamp, CanvasPxToBlurUv(basePx + n * d1 - tangent)).rgb, chMask);
+        result += 0.20 * dot(BlurBackdrop.Sample(LinearClamp, CanvasPxToBlurUv(basePx + n * d2)).rgb, chMask);
+    }
+    return result;
+}
+
+// Rational approximation of tanh(x) for smooth macOS-style cluster shadow falloff
+float FastTanh(float x)
+{
+    float tx = clamp(x, -4.8, 4.8);
+    float tx2 = tx * tx;
+    return clamp(
+        tx * (135135.0 + tx2 * (17325.0 + tx2 * (378.0 + tx2)))
+           / (135135.0 + tx2 * (62370.0 + tx2 * (3150.0 + tx2 * 28.0))),
+        -1.0,
+        1.0);
+}
+
 float4 main(PSInput input) : SV_Target
 {
     float2 px = input.UV * CanvasSizePx;
-    float d = EvalCombinedSdf(px);
 
-    // Quick reject outside drop-shadow halo
-    float shadowSpread = 22.0 * DpiScale;
-    if (d > shadowSpread * 1.4)
+    float2 gMain, gSat;
+    float dMain = EvalMainSdfAndGrad(px, gMain);
+    float dSat = EvalSatSdfAndGrad(px, gSat);
+    bool isMorphing = (MorphKPx > 0.01 && SatOpacity > 0.01 && MainOpacity > 0.01);
+    float d = isMorphing ? SmoothMin(dMain, dSat, MorphKPx) : min(dMain, dSat);
+
+    // Quick reject well outside soft shadow halo
+    float shadowSpread = 36.0 * DpiScale;
+    if (d > shadowSpread * 1.45)
         return float4(0.0, 0.0, 0.0, 0.0);
 
-    // Unified soft drop shadow outside SDF
-    float2 shadowOffsetPx = float2(0.0, 4.5 * DpiScale);
+    // Soft tanh drop shadow
+    float2 shadowOffsetPx = float2(4.0 * DpiScale, 7.0 * DpiScale);
     float dShadow = EvalCombinedSdf(px - shadowOffsetPx);
-    float shadowAlpha = exp(-max(dShadow, 0.0) / (7.5 * DpiScale)) * 0.34;
-    shadowAlpha *= saturate(ShadowOpacity) * saturate(max(MainOpacity, SatOpacity));
+    float th = FastTanh(dShadow / (16.0 * DpiScale));
+    float shadowAlpha = saturate(0.5 * (1.0 - th) * 0.36 * saturate(ShadowOpacity) * saturate(max(MainOpacity, SatOpacity)));
 
-    // AA edge coverage for the glass shell
+    // Crisp anti-aliased edge coverage
     float aa = max(1.0, DpiScale * 0.75);
     float coverage = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
 
-    // When purely outside glass shell, return premultiplied shadow
     if (coverage <= 0.001)
         return float4(0.0, 0.0, 0.0, shadowAlpha);
 
-    // Compute pseudo-normal from SDF gradient
-    float eps = max(1.0, DpiScale * 0.85);
-    float dx = EvalCombinedSdf(px + float2(eps, 0.0)) - EvalCombinedSdf(px - float2(eps, 0.0));
-    float dy = EvalCombinedSdf(px + float2(0.0, eps)) - EvalCombinedSdf(px - float2(0.0, eps));
-    float2 grad = float2(dx, dy);
-    float gradLen = max(length(grad), 1e-4);
-    float2 n2 = grad / gradLen;
+    // Smooth outward unit normal (analytical C1 when standalone Pill/Sat, finite difference for Notch/morph)
+    float2 n;
+    if (!isMorphing && (MainShape > 0.5 || dSat < dMain))
+    {
+        float2 chosenGrad = (dSat < dMain) ? gSat : gMain;
+        float gLen = length(chosenGrad);
+        n = (gLen > 1e-4) ? (chosenGrad / gLen) : float2(0.0, 0.0);
+    }
+    else
+    {
+        float eps = max(0.6, DpiScale * 0.55);
+        float dx = EvalCombinedSdf(px + float2(eps, 0.0)) - EvalCombinedSdf(px - float2(eps, 0.0));
+        float dy = EvalCombinedSdf(px + float2(0.0, eps)) - EvalCombinedSdf(px - float2(0.0, eps));
+        float2 grad = float2(dx, dy);
+        float gLen = length(grad);
+        n = (gLen > 1e-4) ? (grad / gLen) : float2(0.0, 0.0);
+    }
 
-    // Convex bevel band where lensing/refraction and rim curvature peak
-    float bevelWidth = clamp(18.0 * DpiScale, 8.0, 34.0);
-    float depthInside = max(-d, 0.0);
-    float bevelT = saturate(1.0 - depthInside / bevelWidth);
-    float edgeCurve = bevelT * bevelT * (3.0 - 2.0 * bevelT); // steeper near rim
+    // Active shape minimum dimension for automatic no-fold strain clamp
+    float minShapeDim = (dSat < dMain)
+        ? min(SatRectPx.z, SatRectPx.w)
+        : min(MainRectPx.z, MainRectPx.w);
+    float rimWidth = clamp(38.0 * DpiScale, 12.0, max(12.0, minShapeDim * 0.42));
 
-    // Fake 3D surface normal
-    float zTilt = sqrt(saturate(1.0 - edgeCurve * 0.78));
-    float3 normal = normalize(float3(n2 * edgeCurve * 0.92, zTilt));
+    // Base blur/sharp interior mix (so Blur=0% looks crisp like clear glass)
+    float bt = saturate(BlurAmount);
+    float blurMixInterior = lerp(0.06, 1.0, smoothstep(0.0, 0.35, bt));
 
-    // Snell's Law refraction offset (IOR ~ 1.52 -> eta = 0.658)
-    float3 viewDir = float3(0.0, 0.0, -1.0);
-    float3 refracted = refract(viewDir, normal, 1.0 / 1.52);
-    float maxDisplacePx = lerp(0.0, 22.0 * DpiScale, saturate(Refraction));
-    float2 displacePx = refracted.xy * maxDisplacePx * (0.28 + 0.72 * edgeCurve);
+    float2 baseSharpUv = CanvasPxToSharpUv(px);
+    float2 baseBlurUv = CanvasPxToBlurUv(px);
+    float3 baseSharp = SharpBackdrop.Sample(LinearClamp, baseSharpUv).rgb;
+    float3 baseBlur = BlurBackdrop.Sample(LinearClamp, baseBlurUv).rgb;
+    float3 glassRgb = lerp(baseSharp, baseBlur, blurMixInterior);
 
-    // Sample backdrop with subtle RGB chromatic dispersion along curved rim
-    float dispersionPx = edgeCurve * saturate(Refraction) * 2.1 * DpiScale;
-    float2 dispDir = n2 * dispersionPx;
+    // Broad convex meniscus refraction + 5-tap continuous anisotropic CA + outer rim clarity blend
+    float refr = saturate(Refraction);
+    if (d > -rimWidth && refr > 0.005)
+    {
+        float u = saturate(-d / rimWidth);
+        float k = saturate(1.0 - u);
+        float edgeAlign = k * k * (2.0 - k); // bounded max slope 4/3
 
-    float2 sharpBase = CanvasPxToSharpUv(px + displacePx);
-    float2 sharpR = CanvasPxToSharpUv(px + displacePx - dispDir * 0.85);
-    float2 sharpB = CanvasPxToSharpUv(px + displacePx + dispDir * 1.15);
+        float bendPx = lerp(0.0, 14.0 * DpiScale, refr);
+        float caPx = lerp(0.0, 4.6 * DpiScale, refr);
+        float strain = (4.0 / 3.0) * (bendPx + 1.65 * caPx);
+        float lensStrength = min(1.0, 0.65 * rimWidth / max(strain, 1e-4));
 
-    float2 blurBase = CanvasPxToBlurUv(px + displacePx);
-    float2 blurR = CanvasPxToBlurUv(px + displacePx - dispDir * 0.85);
-    float2 blurB = CanvasPxToBlurUv(px + displacePx + dispDir * 1.15);
+        float dispPx = -bendPx * edgeAlign * lensStrength;
+        float caSignedPx = 0.88 * edgeAlign * caPx * lensStrength;
 
-    float3 sharpCol = float3(
-        SharpBackdrop.Sample(LinearClamp, sharpR).r,
-        SharpBackdrop.Sample(LinearClamp, sharpBase).g,
-        SharpBackdrop.Sample(LinearClamp, sharpB).b);
+        float2 refrBlurUv = CanvasPxToBlurUv(px + n * dispPx);
+        float3 blurRefr = float3(
+            SampleCaBlur(px, n, dispPx, -caSignedPx, float3(1.0, 0.0, 0.0)),
+            BlurBackdrop.Sample(LinearClamp, refrBlurUv).g,
+            SampleCaBlur(px, n, dispPx, caSignedPx, float3(0.0, 0.0, 1.0)));
 
-    float3 blurCol = float3(
-        BlurBackdrop.Sample(LinearClamp, blurR).r,
-        BlurBackdrop.Sample(LinearClamp, blurBase).g,
-        BlurBackdrop.Sample(LinearClamp, blurB).b);
+        // Outer rim clarity blend revealing crisp refracted glass edge over frosted interior
+        float blurT = bt * (2.0 - bt);
+        float clarityReach = 0.88 - 0.48 * blurT;
+        float clarity = 0.0;
+        if (u < clarityReach)
+        {
+            float s = saturate(1.0 - u / clarityReach);
+            float f = QuinticSmooth(s);
+            float fEff = f * (1.0 + blurT * (f * f - 1.0));
+            clarity = 0.56 * (1.0 - 0.70 * blurT) * fEff;
+        }
 
-    // Rim stays crisper to reveal optical bending; interior blends toward Dual Kawase blur for legibility
-    float interiorBlurFactor = lerp(0.18, 0.92, saturate(BlurAmount));
-    float rimSharpness = edgeCurve * (0.58 * saturate(Refraction) + 0.15);
-    float blurMix = saturate(interiorBlurFactor * (1.0 - rimSharpness));
-    float3 glassRgb = lerp(sharpCol, blurCol, blurMix);
+        if (clarity > 0.002 || blurMixInterior < 0.999)
+        {
+            float caSharp = caSignedPx * 0.55;
+            float2 refrSharpUv = CanvasPxToSharpUv(px + n * dispPx);
+            float3 sharpRefr = float3(
+                SampleCaSharp(px, n, dispPx, -caSharp, float3(1.0, 0.0, 0.0)),
+                SharpBackdrop.Sample(LinearClamp, refrSharpUv).g,
+                SampleCaSharp(px, n, dispPx, caSharp, float3(0.0, 0.0, 1.0)));
+            float3 baseRefr = lerp(sharpRefr, blurRefr, blurMixInterior);
+            glassRgb = lerp(baseRefr, sharpRefr, clarity);
+        }
+        else
+        {
+            glassRgb = blurRefr;
+        }
+    }
 
-    // Subtle Crystal/Smoky tint + adaptive WCAG AA dark scrim
+    // Subtle Crystal/Smoky tint + curved adaptive WCAG AA dark scrim
     float3 tintColor = (StyleMode > 0.5)
-        ? float3(0.055, 0.062, 0.088) // Smoky cool slate
-        : float3(0.88, 0.92, 1.0);    // Crystal icy tint
-    float tintStrength = (StyleMode > 0.5) ? 0.14 : 0.05;
+        ? float3(0.055, 0.062, 0.088)
+        : float3(0.92, 0.95, 1.0);
+    float tintStrength = (StyleMode > 0.5) ? 0.14 : 0.04;
     glassRgb = lerp(glassRgb, tintColor, tintStrength);
     glassRgb *= (1.0 - saturate(AdaptiveScrim));
 
-    // Inner depth vignette for pill thickness
-    float innerRimShadow = smoothstep(0.0, 4.5 * DpiScale, depthInside);
-    glassRgb *= lerp(0.92, 1.0, innerRimShadow);
+    // Subtle tileable 128x128 film grain to prevent 8-bit banding
+    float grain = GrainTex.Sample(LinearWrap, px / 128.0).r;
+    glassRgb = saturate(glassRgb + (grain - 0.5) * 0.022);
 
-    // Fresnel rim catchlight (brighter top, gentle lower bounce)
-    float fresnel = pow(saturate(1.0 - normal.z), 2.35);
-    float topBias = saturate(-n2.y * 0.65 + 0.45);
-    float bottomBounce = saturate(n2.y * 0.60 + 0.15) * 0.35;
-    float rimMask = 1.0 - smoothstep(0.0, 3.0 * DpiScale, depthInside);
-    float rimHighlight = (fresnel * lerp(0.32, 0.72, topBias) + rimMask * (0.28 * topBias + 0.10 * bottomBounce));
+    // Directional Apple/Lumen bevel + cubic meniscus specular highlight
+    float band = 2.5 * DpiScale;
+    float rimEdge = (d >= -band)
+        ? ((0.09 + 0.28 * max(-n.x * 0.6 - n.y * 0.8, 0.0)) * saturate(1.0 + min(d, 0.0) / band))
+        : 0.0;
 
-    // Keep top edge of Notch cleaner at Y=0 so ear bevel matches monitor frame
-    if (MainShape < 0.5 && (px.y - MainRectPx.y) < 1.5 * DpiScale)
-        rimHighlight *= 0.25;
+    float liquidSpec = 0.0;
+    float specW = max(rimWidth * 0.34, 4.0 * DpiScale);
+    if (-d < specW && d <= 0.5)
+    {
+        float ledge = saturate(1.0 - max(-d, 0.0) / specW);
+        float lightDir = max(-n.x * 0.55 - n.y * 0.83, 0.0) + max(n.x * 0.40 + n.y * 0.60, 0.0) * 0.35;
+        liquidSpec = (ledge * ledge * ledge * (18.0 + 36.0 * lightDir)) / 255.0;
+    }
 
-    // Cursor-tracking specular sweep concentrated on bevel rim so interior text keeps WCAG AA contrast
-    float specular = 0.0;
+    // Cursor-tracking specular sweep concentrated on bevel rim so interior text stays readable
+    float cursorSpec = 0.0;
     if (ReducedMotion < 0.5 && HoverIntensity > 0.005)
     {
+        float bevelT = saturate(1.0 - max(-d, 0.0) / max(18.0 * DpiScale, 6.0));
+        float edgeCurve = bevelT * bevelT * (3.0 - 2.0 * bevelT);
         float2 toCursor = CursorPosPx - px;
         float dist = length(toCursor);
         float glow = exp(-dist / (95.0 * DpiScale));
-        float3 lightDir = normalize(float3(toCursor / max(dist, 1.0), 0.75));
-        float ndotl = saturate(dot(normal, lightDir));
-        specular = (pow(ndotl, 6.0) * 0.42 + glow * 0.08) * saturate(HoverIntensity) * (0.12 + 0.88 * edgeCurve);
+        float3 normal3 = normalize(float3(n * edgeCurve * 0.9, sqrt(saturate(1.0 - edgeCurve * 0.78))));
+        float3 lightDir3 = normalize(float3(toCursor / max(dist, 1.0), 0.75));
+        float ndotl = saturate(dot(normal3, lightDir3));
+        cursorSpec = (pow(ndotl, 6.0) * 0.36 + glow * 0.06) * saturate(HoverIntensity) * (0.10 + 0.90 * edgeCurve);
     }
 
-    glassRgb += (rimHighlight * 0.62 + specular) * float3(0.96, 0.98, 1.0);
+    // Keep top edge of Notch subtle at monitor frame boundary
+    if (MainShape < 0.5 && (px.y - MainRectPx.y) < 1.5 * DpiScale)
+    {
+        rimEdge *= 0.25;
+        liquidSpec *= 0.25;
+    }
 
-    // Subtle crisp 1px outer specular hairline
-    float hairline = (1.0 - smoothstep(0.0, 1.35 * DpiScale, abs(d + 0.5 * DpiScale))) * 0.36;
-    glassRgb += hairline * lerp(0.65, 1.0, topBias);
+    // Screen-blend rim catchlight so highlights stay glassy without clipping darks gray
+    glassRgb = saturate(glassRgb + (1.0 - glassRgb) * rimEdge + (liquidSpec + cursorSpec) * float3(0.96, 0.98, 1.0));
 
-    glassRgb = saturate(glassRgb);
-
-    // Smoothly blend MainOpacity and SatOpacity across SDF proximity so fading droplet never pops
-    float dM = EvalMainSdf(px);
-    float dS = EvalSatSdf(px);
+    // Smooth SDF-proximity opacity blend for droplet morphing
     float shapeOpacity;
     if (MorphKPx > 0.01)
     {
-        float blendT = smoothstep(-MorphKPx, MorphKPx, dM - dS);
+        float blendT = smoothstep(-MorphKPx, MorphKPx, dMain - dSat);
         shapeOpacity = lerp(saturate(MainOpacity), saturate(SatOpacity), blendT);
     }
     else
     {
-        shapeOpacity = (dS < dM) ? saturate(SatOpacity) : saturate(MainOpacity);
+        shapeOpacity = (dSat < dMain) ? saturate(SatOpacity) : saturate(MainOpacity);
     }
-    float glassAlpha = coverage * shapeOpacity;
 
+    float glassAlpha = coverage * shapeOpacity;
     float outAlpha = glassAlpha + shadowAlpha * (1.0 - glassAlpha);
     float3 outRgb = glassRgb * glassAlpha; // shadow rgb is (0,0,0)
     return float4(outRgb, outAlpha);

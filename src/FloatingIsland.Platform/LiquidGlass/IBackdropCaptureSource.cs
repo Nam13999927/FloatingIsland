@@ -18,7 +18,8 @@ public readonly record struct BackdropAcquireResult(
     bool AccessLost,
     ID3D11Texture2D? Texture,
     int TextureOffsetX = 0,
-    int TextureOffsetY = 0);
+    int TextureOffsetY = 0,
+    bool CacheUpdated = false);
 
 public interface IBackdropCaptureSource : IDisposable
 {

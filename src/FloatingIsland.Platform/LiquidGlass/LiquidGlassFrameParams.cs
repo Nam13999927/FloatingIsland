@@ -5,7 +5,7 @@ using FloatingIsland.Core.Theme;
 namespace FloatingIsland.Platform.LiquidGlass;
 
 /// <summary>
-/// Exact 144-byte HLSL cbuffer GlassParams layout (16-byte aligned rows).
+/// Exact 160-byte HLSL cbuffer GlassParams layout (16-byte aligned rows).
 /// Mirrors src/FloatingIsland.Platform/Shaders/LiquidGlassComposite.ps.hlsl.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -54,38 +54,61 @@ public struct LiquidGlassGpuConstants
     public float ShadowOpacity;
 
     // Row 7 (offset 112..127)
-    public float RoiOriginX;
-    public float RoiOriginY;
-    public float RoiSizeW;
-    public float RoiSizeH;
+    public float CacheOriginX;
+    public float CacheOriginY;
+    public float CacheSizeW;
+    public float CacheSizeH;
 
     // Row 8 (offset 128..143)
+    public float SharpUvOffsetX;
+    public float SharpUvOffsetY;
     public float SharpUvScaleX;
     public float SharpUvScaleY;
+
+    // Row 9 (offset 144..159)
     public float BlurUvScaleX;
     public float BlurUvScaleY;
+    public float SharpTexelSizeX;
+    public float SharpTexelSizeY;
 }
 
+/// <summary>
+/// Exact 48-byte HLSL cbuffer BlurParams layout (16-byte aligned rows).
+/// Mirrors src/FloatingIsland.Platform/Shaders/DualKawaseBlur.ps.hlsl.
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct DualKawaseBlurConstants
 {
+    // Row 0 (offset 0..15)
     public float TexelSizeX;
     public float TexelSizeY;
     public float Offset;
     public float Mode;       // 0 = downsample, 1 = upsample
+
+    // Row 1 (offset 16..31)
     public float Saturation; // <= 0 means unchanged
     public float Pad0;
+    public float ActiveUvOffsetX;
+    public float ActiveUvOffsetY;
+
+    // Row 2 (offset 32..47)
     public float ActiveUvScaleX;
     public float ActiveUvScaleY;
+    public float Pad1;
+    public float Pad2;
 }
 
+/// <summary>
+/// Exact 16-byte HLSL cbuffer LumaParams layout.
+/// Mirrors src/FloatingIsland.Platform/Shaders/LuminanceReduce.ps.hlsl.
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct LuminanceReduceConstants
 {
+    public float ActiveUvOffsetX;
+    public float ActiveUvOffsetY;
     public float ActiveUvScaleX;
     public float ActiveUvScaleY;
-    public float Pad0;
-    public float Pad1;
 }
 
 public readonly struct LiquidGlassFrameInput

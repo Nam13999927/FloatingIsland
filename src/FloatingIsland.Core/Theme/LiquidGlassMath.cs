@@ -25,9 +25,9 @@ public static class LiquidGlassMath
     public const double MaxMorphRadiusDip = 22.0;
     public const double DefaultRestingGapDip = 8.0;
 
-    public const double CrystalMinScrim = 0.06;
+    public const double CrystalMinScrim = 0.02;
     public const double CrystalMaxScrim = 0.58;
-    public const double SmokyMinScrim = 0.26;
+    public const double SmokyMinScrim = 0.18;
     public const double SmokyMaxScrim = 0.65;
 
     public static RectPx ComputeCropRoiPx(
@@ -114,10 +114,11 @@ public static class LiquidGlassMath
     public static double ComputeAdaptiveScrim(LiquidGlassStyle style, double luminance)
     {
         double l = double.IsFinite(luminance) ? Math.Clamp(luminance, 0.0, 1.0) : 0.0;
+        double curved = Math.Pow(l, 1.35);
         return style switch
         {
-            LiquidGlassStyle.Smoky => SmokyMinScrim + (SmokyMaxScrim - SmokyMinScrim) * l,
-            _ => CrystalMinScrim + (CrystalMaxScrim - CrystalMinScrim) * l
+            LiquidGlassStyle.Smoky => SmokyMinScrim + (SmokyMaxScrim - SmokyMinScrim) * curved,
+            _ => CrystalMinScrim + (CrystalMaxScrim - CrystalMinScrim) * curved
         };
     }
 
