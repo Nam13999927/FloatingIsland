@@ -27,4 +27,29 @@
   <ItemGroup>
     <InternalsVisibleTo Include="FloatingIsland.Tests" />
   </ItemGroup>
+
+  <ItemGroup>
+    <HlslVertexShader Include="Shaders\*.vs.hlsl" />
+    <HlslPixelShader Include="Shaders\*.ps.hlsl" />
+  </ItemGroup>
+
+  <Target Name="CompileLiquidGlassShaders" BeforeTargets="AssignTargetPaths;PrepareResourceNames;BeforeResGen;CoreCompile">
+    <PropertyGroup>
+      <_ShaderOutDir>$(IntermediateOutputPath)Shaders\</_ShaderOutDir>
+    </PropertyGroup>
+    <Exec Command="powershell -NoProfile -Command &quot;Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter fxc.exe -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*\x64\fxc.exe' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName&quot;"
+          ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="FxcExe" />
+    </Exec>
+    <Error Condition="'$(FxcExe)' == '' Or !Exists('$(FxcExe)')" Text="Windows SDK x64 fxc.exe not found under C:\Program Files (x86)\Windows Kits\10\bin." />
+    <MakeDir Directories="$(_ShaderOutDir)" />
+    <Exec Command="&quot;$(FxcExe)&quot; /nologo /T vs_5_0 /E main /O3 /Fo &quot;$(_ShaderOutDir)%(HlslVertexShader.Filename).cso&quot; &quot;%(HlslVertexShader.FullPath)&quot;" />
+    <Exec Command="&quot;$(FxcExe)&quot; /nologo /T ps_5_0 /E main /O3 /Fo &quot;$(_ShaderOutDir)%(HlslPixelShader.Filename).cso&quot; &quot;%(HlslPixelShader.FullPath)&quot;" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(_ShaderOutDir)FullscreenQuad.vs.cso" LogicalName="FloatingIsland.Platform.Shaders.FullscreenQuad.vs.cso" WithCulture="false" />
+      <EmbeddedResource Include="$(_ShaderOutDir)DualKawaseBlur.ps.cso" LogicalName="FloatingIsland.Platform.Shaders.DualKawaseBlur.ps.cso" WithCulture="false" />
+      <EmbeddedResource Include="$(_ShaderOutDir)LuminanceReduce.ps.cso" LogicalName="FloatingIsland.Platform.Shaders.LuminanceReduce.ps.cso" WithCulture="false" />
+      <EmbeddedResource Include="$(_ShaderOutDir)LiquidGlassComposite.ps.cso" LogicalName="FloatingIsland.Platform.Shaders.LiquidGlassComposite.ps.cso" WithCulture="false" />
+    </ItemGroup>
+  </Target>
 </Project>
