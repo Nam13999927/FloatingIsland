@@ -1,0 +1,172 @@
+using FloatingIsland.Core.Config;
+
+namespace FloatingIsland.Core.Theme;
+
+public readonly record struct RectPx(int Left, int Top, int Width, int Height)
+{
+    public static readonly RectPx Empty = new(0, 0, 0, 0);
+
+    public int Right => Left + Width;
+    public int Bottom => Top + Height;
+    public bool IsEmpty => Width <= 0 || Height <= 0;
+
+    public bool Intersects(RectPx other)
+    {
+        if (IsEmpty || other.IsEmpty)
+            return false;
+        return Left < other.Right && Right > other.Left && Top < other.Bottom && Bottom > other.Top;
+    }
+}
+
+public static class LiquidGlassMath
+{
+    public const int DefaultRoiMarginDip = 24;
+    public const double MaxMorphRadiusDip = 22.0;
+    public const double DefaultRestingGapDip = 8.0;
+
+    public const double CrystalMinScrim = 0.06;
+    public const double CrystalMaxScrim = 0.55;
+    public const double SmokyMinScrim = 0.26;
+    public const double SmokyMaxScrim = 0.62;
+
+    public static RectPx ComputeCropRoiPx(
+        RectPx monitorBoundsPx,
+        RectPx mainScreenPx,
+        RectPx? satScreenPx,
+        double dpiScale,
+        int marginDip = DefaultRoiMarginDip)
+    {
+        if (monitorBoundsPx.IsEmpty || mainScreenPx.IsEmpty)
+            return RectPx.Empty;
+
+        double scale = double.IsFinite(dpiScale) && dpiScale > 0.0 ? dpiScale : 1.0;
+        int marginPx = Math.Max(0, (int)Math.Round(marginDip * scale));
+
+        int unionLeft = mainScreenPx.Left;
+        int unionTop = mainScreenPx.Top;
+        int unionRight = mainScreenPx.Right;
+        int unionBottom = mainScreenPx.Bottom;
+
+        if (satScreenPx is { IsEmpty: false } sat)
+        {
+            unionLeft = Math.Min(unionLeft, sat.Left);
+            unionTop = Math.Min(unionTop, sat.Top);
+            unionRight = Math.Max(unionRight, sat.Right);
+            unionBottom = Math.Max(unionBottom, sat.Bottom);
+        }
+
+        int localLeft = unionLeft - monitorBoundsPx.Left - marginPx;
+        int localTop = unionTop - monitorBoundsPx.Top - marginPx;
+        int localRight = unionRight - monitorBoundsPx.Left + marginPx;
+        int localBottom = unionBottom - monitorBoundsPx.Top + marginPx;
+
+        int clampedLeft = Math.Clamp(localLeft, 0, monitorBoundsPx.Width);
+        int clampedTop = Math.Clamp(localTop, 0, monitorBoundsPx.Height);
+        int clampedRight = Math.Clamp(localRight, 0, monitorBoundsPx.Width);
+        int clampedBottom = Math.Clamp(localBottom, 0, monitorBoundsPx.Height);
+
+        int w = clampedRight - clampedLeft;
+        int h = clampedBottom - clampedTop;
+        return w > 0 && h > 0 ? new RectPx(clampedLeft, clampedTop, w, h) : RectPx.Empty;
+    }
+
+    public static double ComputeAdaptiveScrim(LiquidGlassStyle style, double luminance)
+    {
+        double l = double.IsFinite(luminance) ? Math.Clamp(luminance, 0.0, 1.0) : 0.0;
+        return style switch
+        {
+            LiquidGlassStyle.Smoky => SmokyMinScrim + (SmokyMaxScrim - SmokyMinScrim) * l,
+            _ => CrystalMinScrim + (CrystalMaxScrim - CrystalMinScrim) * l
+        };
+    }
+
+    public static double SmoothLuminance(double current, double target, double dtSeconds, double tauSeconds = 0.15)
+    {
+        double c = double.IsFinite(current) ? Math.Clamp(current, 0.0, 1.0) : 0.0;
+        double t = double.IsFinite(target) ? Math.Clamp(target, 0.0, 1.0) : c;
+        if (!double.IsFinite(dtSeconds) || dtSeconds <= 0.0)
+            return c;
+        if (!double.IsFinite(tauSeconds) || tauSeconds <= 0.0)
+            return t;
+
+        double alpha = 1.0 - Math.Exp(-dtSeconds / tauSeconds);
+        return Math.Clamp(c + (t - c) * alpha, 0.0, 1.0);
+    }
+
+    public static double ComputeMorphRadiusDip(
+        bool morphingEnabled,
+        bool reducedMotion,
+        IslandShape shape,
+        double satOpacity,
+        double gapDip,
+        double restingGapDip = DefaultRestingGapDip)
+    {
+        if (!morphingEnabled || reducedMotion || shape != IslandShape.Pill)
+            return 0.0;
+        if (!double.IsFinite(satOpacity) || satOpacity <= 0.01)
+            return 0.0;
+        if (!double.IsFinite(gapDip))
+            return 0.0;
+
+        double cutoffGap = Math.Max(1.0, restingGapDip - 0.5);
+        if (gapDip >= cutoffGap)
+            return 0.0;
+
+        double normalizedProximity = Math.Clamp(1.0 - (Math.Max(-12.0, gapDip) / cutoffGap), 0.0, 1.0);
+        // Smoothstep taper so bridge stretches cleanly while emerging/merging and snaps cleanly before rest
+        double t = normalizedProximity * normalizedProximity * (3.0 - 2.0 * normalizedProximity);
+        double opacityFactor = Math.Clamp(satOpacity * 1.4, 0.0, 1.0);
+        return MaxMorphRadiusDip * t * opacityFactor;
+    }
+
+    public static bool ShouldUseDropletMorphTrajectory(
+        IslandTheme theme,
+        bool morphingEnabled,
+        bool reducedMotion,
+        IslandShape shape) =>
+        theme == IslandTheme.LiquidGlass &&
+        morphingEnabled &&
+        !reducedMotion &&
+        shape == IslandShape.Pill;
+
+    public static double ComputeSatelliteMorphSpawnX(double mainRightDip, double satWidthDip) =>
+        mainRightDip - Math.Max(8.0, Math.Min(26.0, satWidthDip * 0.35));
+
+    public static double ComputeSatelliteMorphExitX(double mainRightDip, double satWidthDip) =>
+        mainRightDip - Math.Max(10.0, Math.Min(30.0, satWidthDip * 0.42));
+}
+
+public sealed class LiquidGlassFrameScheduler
+{
+    public static readonly TimeSpan ActiveFrameInterval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+    public static readonly TimeSpan PassiveVideoFrameInterval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 30);
+
+    private DateTimeOffset? _lastRenderUtc;
+
+    public bool ShouldRenderFrame(
+        DateTimeOffset nowUtc,
+        bool isAnimating,
+        bool isHoveredOrExpanded,
+        bool hasIntersectingDirtyRect,
+        bool isLuminanceSettled)
+    {
+        bool needsActive = isAnimating || isHoveredOrExpanded || !isLuminanceSettled;
+        bool needsAny = needsActive || hasIntersectingDirtyRect;
+        if (!needsAny)
+            return false;
+
+        if (_lastRenderUtc is null)
+            return true;
+
+        var elapsed = nowUtc - _lastRenderUtc.Value;
+        if (elapsed < TimeSpan.Zero)
+            return true;
+
+        var required = needsActive ? ActiveFrameInterval : PassiveVideoFrameInterval;
+        return elapsed >= required;
+    }
+
+    public void MarkRendered(DateTimeOffset nowUtc) => _lastRenderUtc = nowUtc;
+
+    public void Reset() => _lastRenderUtc = null;
+}
