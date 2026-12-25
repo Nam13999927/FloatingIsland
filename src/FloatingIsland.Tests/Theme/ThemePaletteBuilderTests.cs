@@ -108,7 +108,6 @@ public sealed class ThemePaletteBuilderTests
             Window: new(0xFF, 0x20, 0x20, 0x20),
             WindowText: new(0xFF, 0xFF, 0xFF, 0xFF),
             Control: new(0xFF, 0x2D, 0x2D, 0x2D),
-            ControlText: new(0xFF, 0xFF, 0xFF, 0xFF),
             Highlight: new(0xFF, 0x8E, 0xE3, 0xF0),
             HighlightText: new(0xFF, 0x26, 0x3B, 0x50),
             GrayText: new(0xFF, 0xA6, 0xA6, 0xA6),
@@ -121,6 +120,10 @@ public sealed class ThemePaletteBuilderTests
         Assert.Equal(aquatic.WindowText, darkHc.TextPrimary);
         Assert.Equal(aquatic.WindowText, darkHc.TextSecondary);
         Assert.Equal(aquatic.GrayText, darkHc.TextMuted);
+        Assert.Equal(aquatic.Control, darkHc.CardSelectedBg);
+        Assert.Equal(aquatic.Control, darkHc.UtilityCircleHoverBg);
+        Assert.Equal(aquatic.Highlight, darkHc.NavActiveBg);
+        Assert.Equal(aquatic.HighlightText, darkHc.SelectionFg);
         Assert.Equal(aquatic.Highlight, darkHc.AccentPrimary);
         Assert.Equal(aquatic.HighlightText, darkHc.AccentPrimaryFg);
         Assert.Equal(aquatic.Highlight, darkHc.PrimaryActionBg);
@@ -129,12 +132,14 @@ public sealed class ThemePaletteBuilderTests
         Assert.Equal(aquatic.Control, darkHc.ToggleTrackUnchecked);
         Assert.Equal(aquatic.WindowText, darkHc.ToggleThumb);
         Assert.Equal(aquatic.Highlight, darkHc.FocusRing);
+        Assert.Equal(aquatic.Window, darkHc.FocusRingInner);
+
+        AssertHighContrastReadability(darkHc, "Aquatic");
 
         var desert = new HighContrastSystemColors(
             Window: new(0xFF, 0xFF, 0xFA, 0xEF),
             WindowText: new(0xFF, 0x3D, 0x3D, 0x3D),
             Control: new(0xFF, 0xFF, 0xFA, 0xEF),
-            ControlText: new(0xFF, 0x20, 0x20, 0x20),
             Highlight: new(0xFF, 0x90, 0x39, 0x09),
             HighlightText: new(0xFF, 0xFF, 0xF5, 0xE3),
             GrayText: new(0xFF, 0x67, 0x67, 0x67),
@@ -143,11 +148,47 @@ public sealed class ThemePaletteBuilderTests
         var lightHc = ThemePaletteBuilder.BuildHighContrast(desert);
         Assert.Equal(desert.Window, lightHc.NotchBg);
         Assert.Equal(desert.WindowText, lightHc.TextPrimary);
+        Assert.Equal(desert.Control, lightHc.CardSelectedBg);
+        Assert.Equal(desert.Control, lightHc.UtilityCircleHoverBg);
         Assert.Equal(desert.Highlight, lightHc.NavActiveBg);
+        Assert.Equal(desert.HighlightText, lightHc.SelectionFg);
         Assert.Equal(desert.HighlightText, lightHc.PrimaryActionFg);
         Assert.Equal(0xFF, lightHc.Hairline.A);
         Assert.Equal(0xFF, lightHc.ShellRim.A);
         Assert.Equal(0xFF, lightHc.ToolTipBg.A);
+
+        AssertHighContrastReadability(lightHc, "Desert");
+
+        AssertDualStrokeFocusContrast(ThemePaletteBuilder.Build(IslandTheme.Obsidian), "Obsidian");
+        AssertDualStrokeFocusContrast(ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: true), "MidnightGlassOpaque");
+    }
+
+    private static void AssertHighContrastReadability(IslandThemePalette palette, string name)
+    {
+        Assert.True(ContrastRatio(palette.SelectionFg, palette.NavActiveBg) >= 4.5, $"{name}: SelectionFg on NavActiveBg");
+        Assert.True(ContrastRatio(palette.TextPrimary, palette.NotchBg) >= 4.5, $"{name}: TextPrimary on NotchBg");
+        Assert.True(ContrastRatio(palette.TextPrimary, palette.CardBg) >= 4.5, $"{name}: TextPrimary on CardBg");
+        Assert.True(ContrastRatio(palette.TextPrimary, palette.CardSelectedBg) >= 4.5, $"{name}: TextPrimary on CardSelectedBg");
+        Assert.True(ContrastRatio(palette.TextPrimary, palette.UtilityCircleHoverBg) >= 4.5, $"{name}: TextPrimary on UtilityCircleHoverBg");
+        Assert.True(ContrastRatio(palette.PrimaryActionFg, palette.PrimaryActionBg) >= 4.5, $"{name}: PrimaryActionFg on PrimaryActionBg");
+        AssertDualStrokeFocusContrast(palette, name);
+    }
+
+    private static void AssertDualStrokeFocusContrast(IslandThemePalette palette, string name)
+    {
+        var baseBg = new ArgbColor(0xFF, 0x0C, 0x0C, 0x0F);
+        foreach (var (surfaceName, surface) in new[]
+                 {
+                     ("NotchBg", CompositeOver(palette.NotchBg, baseBg)),
+                     ("NavActiveBg", CompositeOver(palette.NavActiveBg, baseBg)),
+                     ("PrimaryActionBg", CompositeOver(palette.PrimaryActionBg, baseBg))
+                 })
+        {
+            double best = Math.Max(
+                ContrastRatio(palette.FocusRing, surface),
+                ContrastRatio(palette.FocusRingInner, surface));
+            Assert.True(best >= 3.0, $"{name}: dual-stroke focus contrast {best:F2} < 3.0 on {surfaceName}");
+        }
     }
 
     [Fact]

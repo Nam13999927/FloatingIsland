@@ -169,7 +169,7 @@
                 <ItemsControl x:Name="PeersItemsControl" ItemsSource="{Binding Peers}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="PeerRow" Background="{DynamicResource CardBgBrush}"
+                            <controls:AccessibleBorder x:Name="PeerRow" ControlType="ListItem" Background="{DynamicResource CardBgBrush}"
                                     AutomationProperties.Name="{Binding Alias}"
                                     BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                                     CornerRadius="12" Padding="10,8" Margin="0,0,0,6"
@@ -289,7 +289,7 @@
                                         </Button>
                                     </StackPanel>
                                 </Grid>
-                            </Border>
+                            </controls:AccessibleBorder>
                             <DataTemplate.Triggers>
                                 <Trigger SourceName="PeerRow" Property="IsMouseOver" Value="True">
                                     <Setter TargetName="PeerRow" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
@@ -302,6 +302,8 @@
                                         </MultiBinding>
                                     </DataTrigger.Binding>
                                     <Setter TargetName="PeerRow" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                                    <Setter TargetName="PeerRow" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+                                    <Setter TargetName="PeerRow" Property="BorderThickness" Value="1.5" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

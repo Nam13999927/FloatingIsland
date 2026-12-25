@@ -153,12 +153,20 @@ public sealed class SegmentedControl : ContentControl
         try
         {
             var selected = SelectedValue;
-            foreach (var rb in _items)
+            int checkedIndex = -1;
+            for (int i = 0; i < _items.Count; i++)
             {
+                var rb = _items[i];
                 bool shouldCheck = Equals(rb.Tag, selected);
                 if (rb.IsChecked != shouldCheck)
                     rb.IsChecked = shouldCheck;
+                if (shouldCheck)
+                    checkedIndex = i;
             }
+
+            int tabStopIndex = checkedIndex >= 0 ? checkedIndex : 0;
+            for (int i = 0; i < _items.Count; i++)
+                _items[i].IsTabStop = i == tabStopIndex;
         }
         finally
         {
@@ -242,7 +250,7 @@ public sealed class SegmentedControl : ContentControl
 
         var checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
         checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("NavActiveBgBrush"), "SegBd"));
-        checkedTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("TextPrimaryBrush"), "SegTxt"));
+        checkedTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("SelectionFgBrush"), "SegTxt"));
         checkedTrigger.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold, "SegTxt"));
         template.Triggers.Add(checkedTrigger);
 

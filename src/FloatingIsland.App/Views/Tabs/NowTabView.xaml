@@ -137,12 +137,13 @@
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset15Selected}" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -156,12 +157,13 @@
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset25Selected}" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -175,12 +177,13 @@
                                     <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset45Selected}" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -956,7 +959,7 @@
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="False">
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                        <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                        <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                                     </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -987,7 +990,7 @@
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="True">
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
-                                                        <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                        <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                                     </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>

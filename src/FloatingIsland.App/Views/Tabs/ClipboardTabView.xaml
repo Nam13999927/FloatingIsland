@@ -64,9 +64,9 @@
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                                <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                                <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                                                 <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
-                                                                <Setter TargetName="Cnt" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                                <Setter TargetName="Cnt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                                             </DataTrigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
@@ -82,7 +82,7 @@
                                                 </Button.ContextMenu>
                                             </Button>
                                             <Button x:Name="DeleteFolderBtn" Grid.Column="1"
-                                                    Width="24" Height="24" Margin="0,0,2,0"
+                                                    Width="28" Height="28" Margin="0,0,2,0"
                                                     VerticalAlignment="Center"
                                                     Style="{StaticResource NavIconButtonStyle}"
                                                     ToolTip="Delete folder"
@@ -90,7 +90,7 @@
                                                     Command="{Binding DataContext.DeleteFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding Key}"
                                                     Opacity="0.6" Visibility="Collapsed">
-                                                <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
+                                                <Path x:Name="DeleteFolderIcon" Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
                                                       Width="10" Height="10" Stroke="{DynamicResource TextSecondaryBrush}" />
                                             </Button>
                                         </Grid>
@@ -100,7 +100,8 @@
                                             <Setter TargetName="DeleteFolderBtn" Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                            <Setter TargetName="FolderRow" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                                            <Setter TargetName="FolderRow" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                            <Setter TargetName="DeleteFolderIcon" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
                                         <Trigger SourceName="FolderRow" Property="IsMouseOver" Value="True">
                                             <Setter TargetName="FolderRow" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
@@ -295,7 +296,7 @@
                 <ItemsControl x:Name="ClipboardItemsControl" ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="RowCard" Background="{DynamicResource CardBgBrush}"
+                            <controls:AccessibleBorder x:Name="RowCard" ControlType="ListItem" Background="{DynamicResource CardBgBrush}"
                                     BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                                     CornerRadius="10" Padding="8" MinHeight="56" Margin="0,0,0,6" Cursor="Hand"
                                     Focusable="True"
@@ -502,7 +503,7 @@
                                         </Button>
                                     </StackPanel>
                                 </Grid>
-                            </Border>
+                            </controls:AccessibleBorder>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsPinned}" Value="True">
                                     <Setter TargetName="RowPinBtn" Property="Opacity" Value="1.0" />

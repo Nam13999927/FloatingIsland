@@ -195,9 +195,14 @@ public sealed class ExpandingNavTabButton : Button
     {
         if (_iconPath is not null)
         {
-            if (TryFindResource(IsActive || IsMouseOver ? "TextPrimaryBrush" : "TextSecondaryBrush") is Brush iconBrush)
-                _iconPath.Stroke = iconBrush;
+            _iconPath.SetResourceReference(
+                System.Windows.Shapes.Shape.StrokeProperty,
+                IsActive ? "SelectionFgBrush" : IsMouseOver ? "TextPrimaryBrush" : "TextSecondaryBrush");
         }
+
+        _labelText?.SetResourceReference(
+            TextBlock.ForegroundProperty,
+            IsActive ? "SelectionFgBrush" : "TextPrimaryBrush");
 
         if (_pillBorder is not null)
         {

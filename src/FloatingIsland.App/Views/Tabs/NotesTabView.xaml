@@ -41,7 +41,7 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="ItemBd" Background="Transparent" CornerRadius="8" Padding="8,7">
+                                        <Border x:Name="ItemBd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1.5" CornerRadius="8" Padding="8,7">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -50,6 +50,7 @@
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
                                                 <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

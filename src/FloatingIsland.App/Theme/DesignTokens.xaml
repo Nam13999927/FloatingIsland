@@ -43,7 +43,9 @@
     <Color x:Key="PrimaryActionBgColor">#FFFFFFFF</Color>
     <Color x:Key="PrimaryActionFgColor">#FF0C0C0F</Color>
     <Color x:Key="AccentPrimaryFgColor">#FFFFFFFF</Color>
+    <Color x:Key="SelectionFgColor">#FFFFFFFF</Color>
     <Color x:Key="FocusRingColor">#FFFFFFFF</Color>
+    <Color x:Key="FocusRingInnerColor">#FF0C0C0F</Color>
     <Color x:Key="ToggleTrackCheckedColor">#4F7CFF</Color>
     <Color x:Key="ToggleTrackUncheckedColor">#2A2C36</Color>
     <Color x:Key="ToggleThumbColor">#FFFFFFFF</Color>
@@ -93,7 +95,9 @@
     <SolidColorBrush x:Key="PrimaryActionBgBrush" Color="{StaticResource PrimaryActionBgColor}" />
     <SolidColorBrush x:Key="PrimaryActionFgBrush" Color="{StaticResource PrimaryActionFgColor}" />
     <SolidColorBrush x:Key="AccentPrimaryFgBrush" Color="{StaticResource AccentPrimaryFgColor}" />
+    <SolidColorBrush x:Key="SelectionFgBrush" Color="{StaticResource SelectionFgColor}" />
     <SolidColorBrush x:Key="FocusRingBrush" Color="{StaticResource FocusRingColor}" />
+    <SolidColorBrush x:Key="FocusRingInnerBrush" Color="{StaticResource FocusRingInnerColor}" />
     <SolidColorBrush x:Key="ToggleTrackCheckedBrush" Color="{StaticResource ToggleTrackCheckedColor}" />
     <SolidColorBrush x:Key="ToggleTrackUncheckedBrush" Color="{StaticResource ToggleTrackUncheckedColor}" />
     <SolidColorBrush x:Key="ToggleThumbBrush" Color="{StaticResource ToggleThumbColor}" />

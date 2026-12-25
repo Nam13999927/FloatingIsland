@@ -20,7 +20,7 @@ public sealed class IslandThemeService : IDisposable
     private bool? _lastReduceTransparency;
     private HighContrastSystemColors? _lastHcColors;
     private Windows.UI.ViewManagement.UISettings? _uiSettings;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public IslandThemeService()
     {
@@ -39,6 +39,16 @@ public sealed class IslandThemeService : IDisposable
 
     public void Apply(IslandTheme theme, Color? tintOverride = null)
     {
+        var app = Application.Current;
+        if (app is null || _disposed)
+            return;
+
+        if (!app.Dispatcher.CheckAccess())
+        {
+            app.Dispatcher.BeginInvoke(() => Apply(theme, tintOverride));
+            return;
+        }
+
         _requestedTheme = theme;
         _requestedTintOverride = tintOverride;
         ApplyInternal(force: false);
@@ -158,8 +168,10 @@ public sealed class IslandThemeService : IDisposable
         SetBrush(res, "TextPrimaryBrush", palette.TextPrimary);
         SetBrush(res, "TextSecondaryBrush", palette.TextSecondary);
         SetBrush(res, "TextMutedBrush", palette.TextMuted);
+        SetBrush(res, "SelectionFgBrush", palette.SelectionFg);
         SetBrush(res, "AccentPrimaryBrush", palette.AccentPrimary);
         SetBrush(res, "FocusRingBrush", palette.FocusRing);
+        SetBrush(res, "FocusRingInnerBrush", palette.FocusRingInner);
         SetBrush(res, "PrimaryActionBgBrush", palette.PrimaryActionBg);
         SetBrush(res, "PrimaryActionFgBrush", palette.PrimaryActionFg);
         SetBrush(res, "AccentPrimaryFgBrush", palette.AccentPrimaryFg);
@@ -170,21 +182,25 @@ public sealed class IslandThemeService : IDisposable
 
     private bool IsTransparencyEnabled()
     {
+        bool regDisabled = false;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(PersonalizeRegPath);
-            if (key?.GetValue(EnableTransparencyValueName) is int regVal)
-                return regVal != 0;
+            if (key?.GetValue(EnableTransparencyValueName) is int regVal && regVal == 0)
+                regDisabled = true;
         }
         catch
         {
             // Fall through to UISettings
         }
 
+        if (regDisabled)
+            return false;
+
         try
         {
-            if (_uiSettings is not null)
-                return _uiSettings.AdvancedEffectsEnabled;
+            if (_uiSettings is not null && !_uiSettings.AdvancedEffectsEnabled)
+                return false;
         }
         catch
         {
@@ -198,7 +214,6 @@ public sealed class IslandThemeService : IDisposable
         Window: ToArgb(SystemColors.WindowColor),
         WindowText: ToArgb(SystemColors.WindowTextColor),
         Control: ToArgb(SystemColors.ControlColor),
-        ControlText: ToArgb(SystemColors.ControlTextColor),
         Highlight: ToArgb(SystemColors.HighlightColor),
         HighlightText: ToArgb(SystemColors.HighlightTextColor),
         GrayText: ToArgb(SystemColors.GrayTextColor),

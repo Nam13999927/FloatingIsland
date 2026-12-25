@@ -2,18 +2,23 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:FloatingIsland.App.Controls">
 
-    <!-- Keyboard-only Focus Visuals (rendered on AdornerLayer; never shown on mouse click) -->
+    <!-- Keyboard-only Dual-Stroke Focus Visuals (rendered on AdornerLayer; never shown on mouse click) -->
     <Style x:Key="PillFocusVisualStyle">
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Rectangle Margin="1"
-                               RadiusX="16"
-                               RadiusY="16"
-                               Stroke="{DynamicResource FocusRingBrush}"
-                               StrokeThickness="2"
-                               SnapsToDevicePixels="True"
-                               IsHitTestVisible="False" />
+                    <Grid IsHitTestVisible="False" SnapsToDevicePixels="True">
+                        <Rectangle Margin="0"
+                                   RadiusX="16"
+                                   RadiusY="16"
+                                   Stroke="{DynamicResource FocusRingBrush}"
+                                   StrokeThickness="2" />
+                        <Rectangle Margin="2"
+                                   RadiusX="14"
+                                   RadiusY="14"
+                                   Stroke="{DynamicResource FocusRingInnerBrush}"
+                                   StrokeThickness="1.5" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -23,13 +28,18 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Rectangle Margin="1"
-                               RadiusX="12"
-                               RadiusY="12"
-                               Stroke="{DynamicResource FocusRingBrush}"
-                               StrokeThickness="2"
-                               SnapsToDevicePixels="True"
-                               IsHitTestVisible="False" />
+                    <Grid IsHitTestVisible="False" SnapsToDevicePixels="True">
+                        <Rectangle Margin="0"
+                                   RadiusX="12"
+                                   RadiusY="12"
+                                   Stroke="{DynamicResource FocusRingBrush}"
+                                   StrokeThickness="2" />
+                        <Rectangle Margin="2"
+                                   RadiusX="10"
+                                   RadiusY="10"
+                                   Stroke="{DynamicResource FocusRingInnerBrush}"
+                                   StrokeThickness="1.5" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -39,13 +49,18 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Rectangle Margin="1"
-                               RadiusX="0"
-                               RadiusY="0"
-                               Stroke="{DynamicResource FocusRingBrush}"
-                               StrokeThickness="2"
-                               SnapsToDevicePixels="True"
-                               IsHitTestVisible="False" />
+                    <Grid IsHitTestVisible="False" SnapsToDevicePixels="True">
+                        <Rectangle Margin="0"
+                                   RadiusX="0"
+                                   RadiusY="0"
+                                   Stroke="{DynamicResource FocusRingBrush}"
+                                   StrokeThickness="2" />
+                        <Rectangle Margin="2"
+                                   RadiusX="0"
+                                   RadiusY="0"
+                                   Stroke="{DynamicResource FocusRingInnerBrush}"
+                                   StrokeThickness="1.5" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -214,7 +229,7 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="8,4" />
-        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="MinHeight" Value="28" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocusVisualStyle}" />
         <Setter Property="Template">
@@ -266,6 +281,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
@@ -343,7 +359,7 @@
                             <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#28FFFFFF" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ToolTipBorderBrush}" />
                         </Trigger>
                         <Trigger Property="IsFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
@@ -418,7 +434,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#28FFFFFF" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ToolTipBorderBrush}" />
                         </Trigger>
                         <Trigger Property="IsFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
@@ -448,7 +464,8 @@
                             <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                            <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -465,6 +482,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource DarkComboBoxItemStyle}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocusVisualStyle}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
@@ -522,8 +540,8 @@
                             <Border Margin="0,4,0,0"
                                     MinWidth="{TemplateBinding ActualWidth}"
                                     MaxHeight="220"
-                                    Background="{DynamicResource SidebarBgBrush}"
-                                    BorderBrush="#24FFFFFF"
+                                    Background="{DynamicResource ToolTipBgBrush}"
+                                    BorderBrush="{DynamicResource ToolTipBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="12"
                                     Padding="0,4">
@@ -547,10 +565,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid VerticalAlignment="Center">
-                        <Border Height="4" CornerRadius="2" Background="#26FFFFFF" VerticalAlignment="Center" />
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource HairlineBrush}" VerticalAlignment="Center" />
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="Slider.DecreaseLarge">
+                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
                                             <Border Height="4" CornerRadius="2" Background="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
@@ -559,7 +577,7 @@
                                 </RepeatButton>
                             </Track.DecreaseRepeatButton>
                             <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="Slider.IncreaseLarge">
+                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" IsTabStop="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
                                             <Border Height="4" Background="Transparent" />
@@ -571,7 +589,7 @@
                                 <Thumb Width="16" Height="16">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Ellipse Fill="#FFFFFFFF" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="1.75" />
+                                            <Ellipse Fill="{DynamicResource ToggleThumbBrush}" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="1.75" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -664,7 +682,7 @@
                                         VerticalAlignment="Center">
                                     <Path x:Name="ItemIcon"
                                           Data="{Binding Path=(controls:MenuItemAssist.IconData), RelativeSource={RelativeSource TemplatedParent}}"
-                                          Stroke="#A6FFFFFF"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
                                           StrokeThickness="1.65"
                                           StrokeStartLineCap="Round"
                                           StrokeEndLineCap="Round"
@@ -764,7 +782,7 @@
                             <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                             <Setter TargetName="ItemIcon" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
                             <Setter TargetName="SubmenuArrow" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
@@ -878,6 +896,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource UtilityCircleHoverBgBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
@@ -891,8 +910,8 @@
     <!-- Rounded Pill ProgressBar (4px height, half-height radius 2) -->
     <Style x:Key="RoundedProgressBarStyle" TargetType="ProgressBar">
         <Setter Property="Height" Value="4" />
-        <Setter Property="Background" Value="#26FFFFFF" />
-        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Background" Value="{DynamicResource HairlineBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Template">
             <Setter.Value>
