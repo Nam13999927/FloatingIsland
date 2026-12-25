@@ -316,7 +316,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         });
     }
 
-    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, int timeoutMs = 0)
+    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0)
     {
         Direct3D11CaptureFrame? frame;
         lock (_sync)
@@ -328,14 +328,14 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         }
 
         if (frame is null)
-            return new BackdropAcquireResult(true, false, false, false, false, _uiLatestTexture);
+            return new BackdropAcquireResult(true, false, false, false, false, _uiLatestTexture, TextureOffsetX: 0, TextureOffsetY: 0);
 
         try
         {
             using (frame)
             {
                 bool copied = CopyFrameSurfaceToUiTexture(frame);
-                return new BackdropAcquireResult(true, copied, copied, false, false, _uiLatestTexture);
+                return new BackdropAcquireResult(true, copied, copied, false, false, _uiLatestTexture, TextureOffsetX: 0, TextureOffsetY: 0);
             }
         }
         catch (Exception ex)

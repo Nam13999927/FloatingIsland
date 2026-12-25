@@ -9,6 +9,8 @@ namespace FloatingIsland.Platform.LiquidGlass;
 /// </summary>
 public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
 {
+    public const int BufferCount = 2;
+
     private const uint D3DSdkVersion = 32;
     private const uint D3DAdapterDefault = 0;
     private const uint D3DDevTypeHal = 1;
@@ -55,11 +57,12 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
 
     private IntPtr _d3d9Ex;
     private IntPtr _device9Ex;
-    private IntPtr _sharedTexture9;
-    private IntPtr _surface9;
+    private readonly IntPtr[] _sharedTextures9 = new IntPtr[BufferCount];
+    private readonly IntPtr[] _surfaces9 = new IntPtr[BufferCount];
     private bool _disposed;
 
-    public IntPtr Surface9Pointer => _surface9;
+    public IntPtr Surface9Pointer => _surfaces9[0];
+    public IntPtr GetSurface9Pointer(int slot) => (uint)slot < BufferCount ? _surfaces9[slot] : IntPtr.Zero;
     public int Width { get; private set; }
     public int Height { get; private set; }
 
@@ -130,11 +133,13 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
         return D3DAdapterDefault;
     }
 
-    public bool BindSharedHandle(IntPtr sharedHandle, int width, int height)
+    public bool BindSharedHandles(IntPtr handle0, IntPtr handle1, int width, int height)
     {
-        ReleaseSharedSurface();
+        ReleaseSharedSurfaces();
 
-        if (_disposed || _device9Ex == IntPtr.Zero || sharedHandle == IntPtr.Zero || width <= 0 || height <= 0)
+        if (_disposed || _device9Ex == IntPtr.Zero ||
+            handle0 == IntPtr.Zero || handle1 == IntPtr.Zero ||
+            width <= 0 || height <= 0)
             return false;
 
         try
@@ -144,32 +149,39 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
             var createTexture = (delegate* unmanaged[Stdcall]<
                 IntPtr, uint, uint, uint, uint, uint, uint, out IntPtr, IntPtr*, int>)devVtbl[23];
 
-            IntPtr handle = sharedHandle;
-            int hr = createTexture(
-                _device9Ex,
-                (uint)width,
-                (uint)height,
-                1,
-                D3DUsageRenderTarget,
-                D3DFmtA8R8G8B8,
-                D3DPoolDefault,
-                out _sharedTexture9,
-                &handle);
+            IntPtr* handles = stackalloc IntPtr[BufferCount];
+            handles[0] = handle0;
+            handles[1] = handle1;
 
-            if (hr < 0 || _sharedTexture9 == IntPtr.Zero)
+            for (int i = 0; i < BufferCount; i++)
             {
-                ReleaseSharedSurface();
-                return false;
-            }
+                IntPtr handle = handles[i];
+                int hr = createTexture(
+                    _device9Ex,
+                    (uint)width,
+                    (uint)height,
+                    1,
+                    D3DUsageRenderTarget,
+                    D3DFmtA8R8G8B8,
+                    D3DPoolDefault,
+                    out _sharedTextures9[i],
+                    &handle);
 
-            var texVtbl = *(IntPtr**)_sharedTexture9;
-            // IDirect3DTexture9::GetSurfaceLevel is slot 18
-            var getSurfaceLevel = (delegate* unmanaged[Stdcall]<IntPtr, uint, out IntPtr, int>)texVtbl[18];
-            hr = getSurfaceLevel(_sharedTexture9, 0, out _surface9);
-            if (hr < 0 || _surface9 == IntPtr.Zero)
-            {
-                ReleaseSharedSurface();
-                return false;
+                if (hr < 0 || _sharedTextures9[i] == IntPtr.Zero)
+                {
+                    ReleaseSharedSurfaces();
+                    return false;
+                }
+
+                var texVtbl = *(IntPtr**)_sharedTextures9[i];
+                // IDirect3DTexture9::GetSurfaceLevel is slot 18
+                var getSurfaceLevel = (delegate* unmanaged[Stdcall]<IntPtr, uint, out IntPtr, int>)texVtbl[18];
+                hr = getSurfaceLevel(_sharedTextures9[i], 0, out _surfaces9[i]);
+                if (hr < 0 || _surfaces9[i] == IntPtr.Zero)
+                {
+                    ReleaseSharedSurfaces();
+                    return false;
+                }
             }
 
             Width = width;
@@ -178,22 +190,25 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
         }
         catch
         {
-            ReleaseSharedSurface();
+            ReleaseSharedSurfaces();
             return false;
         }
     }
 
-    public void ReleaseSharedSurface()
+    public void ReleaseSharedSurfaces()
     {
-        if (_surface9 != IntPtr.Zero)
+        for (int i = 0; i < BufferCount; i++)
         {
-            Marshal.Release(_surface9);
-            _surface9 = IntPtr.Zero;
-        }
-        if (_sharedTexture9 != IntPtr.Zero)
-        {
-            Marshal.Release(_sharedTexture9);
-            _sharedTexture9 = IntPtr.Zero;
+            if (_surfaces9[i] != IntPtr.Zero)
+            {
+                Marshal.Release(_surfaces9[i]);
+                _surfaces9[i] = IntPtr.Zero;
+            }
+            if (_sharedTextures9[i] != IntPtr.Zero)
+            {
+                Marshal.Release(_sharedTextures9[i]);
+                _sharedTextures9[i] = IntPtr.Zero;
+            }
         }
         Width = 0;
         Height = 0;
@@ -205,7 +220,7 @@ public sealed unsafe class D3D9ExSharedSurfaceBridge : IDisposable
             return;
         _disposed = true;
 
-        ReleaseSharedSurface();
+        ReleaseSharedSurfaces();
 
         if (_device9Ex != IntPtr.Zero)
         {

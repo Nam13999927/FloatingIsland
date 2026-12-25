@@ -75,4 +75,67 @@ public sealed class BackdropCaptureCircuitBreakerTests
 
         Assert.Equal(13, tripped); // calls 4..16 all return true
     }
+
+    [Fact]
+    public void RecoveryTracker_ThrottlesRetriesDuringCooldown()
+    {
+        var tracker = new CaptureRecoveryTracker(
+            maxFailures: 3,
+            window: TimeSpan.FromSeconds(10),
+            retryCooldown: TimeSpan.FromMilliseconds(500));
+        var t0 = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.True(tracker.CanAttemptRebuild(t0));
+        Assert.True(tracker.RecordRebuildAttempt(t0, out bool tripped));
+        Assert.False(tripped);
+        Assert.True(tracker.NeedsRebuild);
+
+        Assert.False(tracker.CanAttemptRebuild(t0.AddMilliseconds(499)));
+        Assert.True(tracker.CanAttemptRebuild(t0.AddMilliseconds(500)));
+    }
+
+    [Fact]
+    public void RecoveryTracker_TransientFailure_RecoversAndResetsFailures()
+    {
+        var tracker = new CaptureRecoveryTracker(
+            maxFailures: 3,
+            window: TimeSpan.FromSeconds(10),
+            retryCooldown: TimeSpan.FromMilliseconds(500));
+        var t0 = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.True(tracker.RecordRebuildAttempt(t0, out _));
+        Assert.True(tracker.RecordRebuildAttempt(t0.AddMilliseconds(500), out _));
+        tracker.MarkRebuildSucceeded();
+        Assert.False(tracker.NeedsRebuild);
+        Assert.True(tracker.CanAttemptRebuild(t0.AddMilliseconds(501)));
+
+        tracker.RecordFrameSuccess();
+        // After a real frame succeeds, failures are reset so another transient burst does not immediately trip
+        Assert.True(tracker.RecordRebuildAttempt(t0.AddSeconds(1), out bool tripped1));
+        Assert.False(tripped1);
+        Assert.True(tracker.RecordRebuildAttempt(t0.AddSeconds(2), out bool tripped2));
+        Assert.False(tripped2);
+    }
+
+    [Fact]
+    public void RecoveryTracker_PersistentFailures_TripsCleanly()
+    {
+        var tracker = new CaptureRecoveryTracker(
+            maxFailures: 3,
+            window: TimeSpan.FromSeconds(10),
+            retryCooldown: TimeSpan.FromMilliseconds(500));
+        var t0 = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.True(tracker.RecordRebuildAttempt(t0, out bool tripped1));
+        Assert.False(tripped1);
+        Assert.True(tracker.RecordRebuildAttempt(t0.AddSeconds(1), out bool tripped2));
+        Assert.False(tripped2);
+        Assert.True(tracker.RecordRebuildAttempt(t0.AddSeconds(2), out bool tripped3));
+        Assert.False(tripped3);
+
+        // 4th failure within 10s exceeds maxFailures=3 and trips circuit
+        Assert.False(tracker.RecordRebuildAttempt(t0.AddSeconds(3), out bool tripped4));
+        Assert.True(tripped4);
+        Assert.False(tracker.NeedsRebuild);
+    }
 }

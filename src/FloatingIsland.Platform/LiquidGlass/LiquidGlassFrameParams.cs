@@ -5,7 +5,7 @@ using FloatingIsland.Core.Theme;
 namespace FloatingIsland.Platform.LiquidGlass;
 
 /// <summary>
-/// Exact 128-byte HLSL cbuffer GlassParams layout (16-byte aligned rows).
+/// Exact 144-byte HLSL cbuffer GlassParams layout (16-byte aligned rows).
 /// Mirrors src/FloatingIsland.Platform/Shaders/LiquidGlassComposite.ps.hlsl.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -51,13 +51,19 @@ public struct LiquidGlassGpuConstants
     public float CursorPosX;
     public float CursorPosY;
     public float HoverIntensity;
-    public float Pad0;
+    public float ShadowOpacity;
 
     // Row 7 (offset 112..127)
     public float RoiOriginX;
     public float RoiOriginY;
     public float RoiSizeW;
     public float RoiSizeH;
+
+    // Row 8 (offset 128..143)
+    public float SharpUvScaleX;
+    public float SharpUvScaleY;
+    public float BlurUvScaleX;
+    public float BlurUvScaleY;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -69,12 +75,23 @@ internal struct DualKawaseBlurConstants
     public float Mode;       // 0 = downsample, 1 = upsample
     public float Saturation; // <= 0 means unchanged
     public float Pad0;
-    public float Pad1;
-    public float Pad2;
+    public float ActiveUvScaleX;
+    public float ActiveUvScaleY;
 }
 
-public sealed class LiquidGlassFrameInput
+[StructLayout(LayoutKind.Sequential)]
+internal struct LuminanceReduceConstants
 {
+    public float ActiveUvScaleX;
+    public float ActiveUvScaleY;
+    public float Pad0;
+    public float Pad1;
+}
+
+public readonly struct LiquidGlassFrameInput
+{
+    public LiquidGlassFrameInput() { }
+
     public int CanvasWidthPx { get; init; }
     public int CanvasHeightPx { get; init; }
     public double DpiScale { get; init; } = 1.0;
@@ -108,5 +125,6 @@ public sealed class LiquidGlassFrameInput
     public float CursorPosPxX { get; init; }
     public float CursorPosPxY { get; init; }
     public float HoverIntensity { get; init; }
+    public float ShadowOpacity { get; init; } = 1.0f;
     public float TimeSec { get; init; }
 }

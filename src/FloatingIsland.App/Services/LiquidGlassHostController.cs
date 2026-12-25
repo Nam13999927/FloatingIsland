@@ -29,6 +29,7 @@ public sealed class LiquidGlassHostController : IDisposable
     private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
     private bool _forceNextFrame;
     private RectPx _pendingPresentRect = RectPx.Empty;
+    private IntPtr _pendingPresentSurface;
     private bool _hasPendingPresent;
 
     public bool IsLiveActive => _renderer?.IsActive == true && _d3dImage is not null && !_paused;
@@ -83,6 +84,7 @@ public sealed class LiquidGlassHostController : IDisposable
         _forceNextFrame = true;
         _hasPendingPresent = false;
         _pendingPresentRect = RectPx.Empty;
+        _pendingPresentSurface = IntPtr.Zero;
         HookRendering();
 
         FallbackReason = null;
@@ -181,14 +183,16 @@ public sealed class LiquidGlassHostController : IDisposable
         if (!_d3dImage.IsFrontBufferAvailable)
             return;
 
-        // Present previously submitted GPU frame once event query signals completion
+        // Present previously submitted GPU frame once event query signals completion.
+        // Double-buffering lets D3D11 write the next frame into the opposite slot while WPF reads this one.
         if (_hasPendingPresent)
         {
             if (!_renderer.IsLastFrameComplete())
                 return;
-            PresentDirtyRect(_pendingPresentRect);
+            PresentDirtyRect(_pendingPresentSurface, _pendingPresentRect);
             _hasPendingPresent = false;
             _pendingPresentRect = RectPx.Empty;
+            _pendingPresentSurface = IntPtr.Zero;
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -206,46 +210,47 @@ public sealed class LiquidGlassHostController : IDisposable
         }
 
         var input = _frameInputProvider();
-        if (input is null)
+        if (input is not { } frameInput)
             return;
 
         double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
         _lastTickUtc = now;
 
-        if (_renderer.SharedD3D9Surface != _boundSurfacePtr)
-            BindD3DSurface();
-
         // Always update scheduler timestamp so idle polling stays capped at <= 30 Hz
         _scheduler.MarkRendered(now);
 
-        bool rendered = _renderer.RenderFrame(in input, dtSeconds, forceRedraw: activeRender, out var dirtyRect);
+        bool rendered = _renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: activeRender, out var dirtyRect);
         if (!rendered)
             return;
 
         _forceNextFrame = false;
 
-        if (_renderer.SharedD3D9Surface != _boundSurfacePtr)
-            BindD3DSurface();
-
+        IntPtr renderedSurface = _renderer.ActiveD3D9Surface;
         if (_renderer.IsLastFrameComplete())
         {
-            PresentDirtyRect(dirtyRect);
+            PresentDirtyRect(renderedSurface, dirtyRect);
         }
         else
         {
+            _pendingPresentSurface = renderedSurface;
             _pendingPresentRect = dirtyRect;
             _hasPendingPresent = true;
         }
     }
 
-    private void PresentDirtyRect(RectPx dirtyRect)
+    private void PresentDirtyRect(IntPtr surfacePtr, RectPx dirtyRect)
     {
-        if (_d3dImage is null || !_d3dImage.IsFrontBufferAvailable || _boundSurfacePtr == IntPtr.Zero)
+        if (_d3dImage is null || !_d3dImage.IsFrontBufferAvailable || surfacePtr == IntPtr.Zero)
             return;
 
         try
         {
             _d3dImage.Lock();
+            if (surfacePtr != _boundSurfacePtr)
+            {
+                _d3dImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surfacePtr, enableSoftwareFallback: false);
+                _boundSurfacePtr = surfacePtr;
+            }
             int x = Math.Clamp(dirtyRect.Left, 0, Math.Max(0, _d3dImage.PixelWidth));
             int y = Math.Clamp(dirtyRect.Top, 0, Math.Max(0, _d3dImage.PixelHeight));
             int w = Math.Clamp(dirtyRect.Width, 0, Math.Max(0, _d3dImage.PixelWidth - x));
@@ -266,7 +271,7 @@ public sealed class LiquidGlassHostController : IDisposable
         if (_d3dImage is null || _renderer is null)
             return;
 
-        var surfacePtr = _renderer.SharedD3D9Surface;
+        var surfacePtr = _renderer.ActiveD3D9Surface;
         if (surfacePtr == IntPtr.Zero)
             return;
 
@@ -287,6 +292,7 @@ public sealed class LiquidGlassHostController : IDisposable
         UnhookRendering();
         _hasPendingPresent = false;
         _pendingPresentRect = RectPx.Empty;
+        _pendingPresentSurface = IntPtr.Zero;
         _targetImage.Visibility = Visibility.Collapsed;
         _targetImage.Source = null;
 

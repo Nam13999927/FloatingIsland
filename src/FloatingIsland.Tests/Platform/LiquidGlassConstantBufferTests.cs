@@ -9,7 +9,7 @@ public sealed class LiquidGlassConstantBufferTests
     public void LiquidGlassGpuConstants_HasExact16ByteAlignedHlslLayout()
     {
         int size = Marshal.SizeOf<LiquidGlassGpuConstants>();
-        Assert.Equal(128, size);
+        Assert.Equal(144, size);
         Assert.Equal(0, size % 16);
 
         Assert.Equal(0, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.CanvasSizeX)));
@@ -21,6 +21,23 @@ public sealed class LiquidGlassConstantBufferTests
         Assert.Equal(64, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.SatCornerPx)));
         Assert.Equal(80, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.BlurAmount)));
         Assert.Equal(96, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.CursorPosX)));
+        Assert.Equal(108, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.ShadowOpacity)));
         Assert.Equal(112, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.RoiOriginX)));
+        Assert.Equal(128, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.SharpUvScaleX)));
+        Assert.Equal(136, (int)Marshal.OffsetOf<LiquidGlassGpuConstants>(nameof(LiquidGlassGpuConstants.BlurUvScaleX)));
+    }
+
+    [Fact]
+    public void AuxiliaryConstantBuffers_HaveExact16ByteAlignedHlslLayout()
+    {
+        int blurSize = Marshal.SizeOf<DualKawaseBlurConstants>();
+        Assert.Equal(32, blurSize);
+        Assert.Equal(0, blurSize % 16);
+        Assert.Equal(24, (int)Marshal.OffsetOf<DualKawaseBlurConstants>(nameof(DualKawaseBlurConstants.ActiveUvScaleX)));
+
+        int lumaSize = Marshal.SizeOf<LuminanceReduceConstants>();
+        Assert.Equal(16, lumaSize);
+        Assert.Equal(0, lumaSize % 16);
+        Assert.Equal(0, (int)Marshal.OffsetOf<LuminanceReduceConstants>(nameof(LuminanceReduceConstants.ActiveUvScaleX)));
     }
 }

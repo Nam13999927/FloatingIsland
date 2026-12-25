@@ -116,6 +116,9 @@ public partial class NotchWindow : Window
     private bool _isReduceTransparencyActive;
     private bool _liquidGlassChromeOverridden;
     private bool _liquidGlassFallbackLatched;
+    private string? _liquidGlassBoundMonitorDevice;
+    private FloatingIsland.Core.Theme.RectPx _liquidGlassBoundMonitorBounds;
+    private (int WidthPx, int HeightPx) _liquidGlassBoundCanvasPx;
     private string? _liquidGlassFallbackReason;
     private double _lastCursorCanvasDipX = FixedCanvasWidth / 2.0;
     private double _lastCursorCanvasDipY = 18.0;
@@ -504,7 +507,7 @@ public partial class NotchWindow : Window
         _animator.SnapTo("SatWidth", _pendingSatTargetW);
         _animator.SnapTo("SatHeight", _pendingSatTargetH);
         _animator.SnapTo("SatCorner", _pendingSatTargetCorner);
-        _animator.SnapTo("SatScale", 0.96);
+        _animator.SnapTo("SatScale", ShouldUseDropletMorph() ? 0.88 : 0.96);
 
         _animator.AnimateTo("SatX", _pendingSatTargetX);
         _animator.AnimateTo("SatTop", _pendingSatTargetTop);
@@ -697,6 +700,7 @@ public partial class NotchWindow : Window
     }
 
     private bool ShouldUseDropletMorph() =>
+        IsLiquidGlassLiveActive &&
         LiquidGlassMath.ShouldUseDropletMorphTrajectory(
             _settings.Theme,
             _settings.LiquidGlassMorphingEnabled,
@@ -715,6 +719,9 @@ public partial class NotchWindow : Window
         if (!wantsLive)
         {
             _liquidGlassFallbackLatched = false;
+            _liquidGlassBoundMonitorDevice = null;
+            _liquidGlassBoundMonitorBounds = FloatingIsland.Core.Theme.RectPx.Empty;
+            _liquidGlassBoundCanvasPx = default;
             if (_liquidGlassHost is not null)
             {
                 _liquidGlassHost.StateChanged -= OnLiquidGlassHostStateChanged;
@@ -736,12 +743,33 @@ public partial class NotchWindow : Window
             return;
         }
 
+        var (scaleX, scaleY) = GetEffectiveDpiScale();
+        int canvasWPx = Math.Max(16, (int)Math.Round(FixedCanvasWidth * scaleX));
+        int canvasHPx = Math.Max(16, (int)Math.Round(FixedCanvasHeight * scaleY));
+        var monBounds = new FloatingIsland.Core.Theme.RectPx(
+            _cachedMonitor.Bounds.Left,
+            _cachedMonitor.Bounds.Top,
+            _cachedMonitor.Bounds.Width,
+            _cachedMonitor.Bounds.Height);
+
+        bool targetChanged =
+            !string.Equals(_liquidGlassBoundMonitorDevice, _cachedMonitor.DeviceName, StringComparison.OrdinalIgnoreCase) ||
+            _liquidGlassBoundMonitorBounds != monBounds ||
+            _liquidGlassBoundCanvasPx != (canvasWPx, canvasHPx);
+
+        if (targetChanged)
+            rebuildIfRunning = true;
+
         if (rebuildIfRunning)
             _liquidGlassFallbackLatched = false;
 
-        // Avoid re-initializing GPU & toggling affinity on every slider drag while in latched fallback mode
+        // Avoid re-initializing GPU on every slider drag while in latched fallback mode,
+        // but still honor HideIslandFromCapture toggles in Settings.
         if (_liquidGlassFallbackLatched)
+        {
+            WindowAffinityHelper.Apply(_hwnd, _settings.HideIslandFromCapture);
             return;
+        }
 
         // Enforce self-capture exclusion strictly before starting live backdrop capture
         WindowAffinityHelper.Apply(_hwnd, true);
@@ -756,17 +784,12 @@ public partial class NotchWindow : Window
             _liquidGlassHost.PowerResumed += OnLiquidGlassPowerResumed;
         }
 
-        var (scaleX, scaleY) = GetEffectiveDpiScale();
-        int canvasWPx = Math.Max(16, (int)Math.Round(FixedCanvasWidth * scaleX));
-        int canvasHPx = Math.Max(16, (int)Math.Round(FixedCanvasHeight * scaleY));
-        var monBounds = new FloatingIsland.Core.Theme.RectPx(
-            _cachedMonitor.Bounds.Left,
-            _cachedMonitor.Bounds.Top,
-            _cachedMonitor.Bounds.Width,
-            _cachedMonitor.Bounds.Height);
-
         if (!_liquidGlassHost.IsLiveActive || rebuildIfRunning)
         {
+            _liquidGlassBoundMonitorDevice = _cachedMonitor.DeviceName;
+            _liquidGlassBoundMonitorBounds = monBounds;
+            _liquidGlassBoundCanvasPx = (canvasWPx, canvasHPx);
+
             bool started = _liquidGlassHost.Start(_cachedMonitor.DeviceName, monBounds, canvasWPx, canvasHPx);
             ApplyLiquidGlassChromeOverride(started);
             if (!started)
@@ -940,6 +963,10 @@ public partial class NotchWindow : Window
             CursorPosPxX = (float)(_lastCursorCanvasDipX * scaleX),
             CursorPosPxY = (float)(_lastCursorCanvasDipY * scaleY),
             HoverIntensity = (float)_liquidGlassHoverIntensity,
+            ShadowOpacity = (float)Math.Clamp(
+                Math.Max(ShadowLayer.Opacity, SatelliteContainer.Visibility == Visibility.Visible ? SatelliteShadowLayer.Opacity : 0.0),
+                0.0,
+                1.0),
             TimeSec = (float)_glassClock.Elapsed.TotalSeconds
         };
     }
@@ -1040,6 +1067,8 @@ public partial class NotchWindow : Window
             {
                 RefreshMonitorAndScaleProfile();
                 PositionFixedCanvasOnMonitor();
+                if (_settings.Theme == IslandTheme.LiquidGlass)
+                    SyncLiquidGlassHost(rebuildIfRunning: true);
             }
             finally
             {
@@ -1930,8 +1959,12 @@ public partial class NotchWindow : Window
             {
                 _satExiting = true;
                 _animator.AnimateTo("SatOpacity", 0.0);
-                _animator.AnimateTo("SatScale", 0.96);
-                _animator.AnimateTo("SatX", _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip);
+                bool useDropletMorph = ShouldUseDropletMorph();
+                _animator.AnimateTo("SatScale", useDropletMorph ? 0.88 : 0.96);
+                double exitX = useDropletMorph
+                    ? LiquidGlassMath.ComputeSatelliteMorphExitX(BaseLayoutWidth / 2.0 + _curW / 2.0, _curSatW)
+                    : _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip;
+                _animator.AnimateTo("SatX", exitX);
             }
             _satWasVisible = false;
             return;

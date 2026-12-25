@@ -29,9 +29,12 @@ cbuffer GlassParams : register(b0)
 
     float2 CursorPosPx;      // offset 96
     float  HoverIntensity;   // offset 104
-    float  _pad0;            // offset 108
+    float  ShadowOpacity;    // offset 108
 
     float4 RoiOriginSizePx;  // offset 112 (roiX, roiY, roiW, roiH in canvas-relative px)
+
+    float2 SharpUvScale;     // offset 128 (roiW / sharpAllocW, roiH / sharpAllocH)
+    float2 BlurUvScale;      // offset 136 (halfW / blurAllocW, halfH / blurAllocH)
 };
 
 struct PSInput
@@ -126,10 +129,23 @@ float EvalCombinedSdf(float2 px)
     return min(dMain, dSat);
 }
 
-float2 CanvasPxToRoiUv(float2 canvasPx)
+float2 CanvasPxToSharpUv(float2 canvasPx)
 {
     float2 roiSize = max(RoiOriginSizePx.zw, float2(1.0, 1.0));
-    return clamp((canvasPx - RoiOriginSizePx.xy) / roiSize, float2(0.001, 0.001), float2(0.999, 0.999));
+    float2 norm = (canvasPx - RoiOriginSizePx.xy) / roiSize;
+    float2 minUv = 0.5 * SharpUvScale / roiSize;
+    float2 maxUv = max(minUv, SharpUvScale - minUv);
+    return clamp(norm * SharpUvScale, minUv, maxUv);
+}
+
+float2 CanvasPxToBlurUv(float2 canvasPx)
+{
+    float2 roiSize = max(RoiOriginSizePx.zw, float2(1.0, 1.0));
+    float2 blurActive = max(floor(roiSize * 0.5), float2(1.0, 1.0));
+    float2 norm = (canvasPx - RoiOriginSizePx.xy) / roiSize;
+    float2 minUv = 0.5 * BlurUvScale / blurActive;
+    float2 maxUv = max(minUv, BlurUvScale - minUv);
+    return clamp(norm * BlurUvScale, minUv, maxUv);
 }
 
 float4 main(PSInput input) : SV_Target
@@ -146,7 +162,7 @@ float4 main(PSInput input) : SV_Target
     float2 shadowOffsetPx = float2(0.0, 4.5 * DpiScale);
     float dShadow = EvalCombinedSdf(px - shadowOffsetPx);
     float shadowAlpha = exp(-max(dShadow, 0.0) / (7.5 * DpiScale)) * 0.34;
-    shadowAlpha *= saturate(max(MainOpacity, SatOpacity));
+    shadowAlpha *= saturate(ShadowOpacity) * saturate(max(MainOpacity, SatOpacity));
 
     // AA edge coverage for the glass shell
     float aa = max(1.0, DpiScale * 0.75);
@@ -184,19 +200,23 @@ float4 main(PSInput input) : SV_Target
     float dispersionPx = edgeCurve * saturate(Refraction) * 2.1 * DpiScale;
     float2 dispDir = n2 * dispersionPx;
 
-    float2 uvBase = CanvasPxToRoiUv(px + displacePx);
-    float2 uvR = CanvasPxToRoiUv(px + displacePx - dispDir * 0.85);
-    float2 uvB = CanvasPxToRoiUv(px + displacePx + dispDir * 1.15);
+    float2 sharpBase = CanvasPxToSharpUv(px + displacePx);
+    float2 sharpR = CanvasPxToSharpUv(px + displacePx - dispDir * 0.85);
+    float2 sharpB = CanvasPxToSharpUv(px + displacePx + dispDir * 1.15);
+
+    float2 blurBase = CanvasPxToBlurUv(px + displacePx);
+    float2 blurR = CanvasPxToBlurUv(px + displacePx - dispDir * 0.85);
+    float2 blurB = CanvasPxToBlurUv(px + displacePx + dispDir * 1.15);
 
     float3 sharpCol = float3(
-        SharpBackdrop.Sample(LinearClamp, uvR).r,
-        SharpBackdrop.Sample(LinearClamp, uvBase).g,
-        SharpBackdrop.Sample(LinearClamp, uvB).b);
+        SharpBackdrop.Sample(LinearClamp, sharpR).r,
+        SharpBackdrop.Sample(LinearClamp, sharpBase).g,
+        SharpBackdrop.Sample(LinearClamp, sharpB).b);
 
     float3 blurCol = float3(
-        BlurBackdrop.Sample(LinearClamp, uvR).r,
-        BlurBackdrop.Sample(LinearClamp, uvBase).g,
-        BlurBackdrop.Sample(LinearClamp, uvB).b);
+        BlurBackdrop.Sample(LinearClamp, blurR).r,
+        BlurBackdrop.Sample(LinearClamp, blurBase).g,
+        BlurBackdrop.Sample(LinearClamp, blurB).b);
 
     // Rim stays crisper to reveal optical bending; interior blends toward Dual Kawase blur for legibility
     float interiorBlurFactor = lerp(0.18, 0.92, saturate(BlurAmount));
@@ -224,7 +244,7 @@ float4 main(PSInput input) : SV_Target
     float rimHighlight = (fresnel * lerp(0.32, 0.72, topBias) + rimMask * (0.28 * topBias + 0.10 * bottomBounce));
 
     // Keep top edge of Notch cleaner at Y=0 so ear bevel matches monitor frame
-    if (MainShape < 0.5 && px.y < 1.5 * DpiScale)
+    if (MainShape < 0.5 && (px.y - MainRectPx.y) < 1.5 * DpiScale)
         rimHighlight *= 0.25;
 
     // Cursor-tracking specular sweep concentrated on bevel rim so interior text keeps WCAG AA contrast

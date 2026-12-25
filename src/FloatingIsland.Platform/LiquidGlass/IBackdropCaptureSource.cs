@@ -16,12 +16,14 @@ public readonly record struct BackdropAcquireResult(
     bool HasIntersectingDirtyRect,
     bool ShouldFallbackToWgc,
     bool AccessLost,
-    ID3D11Texture2D? Texture);
+    ID3D11Texture2D? Texture,
+    int TextureOffsetX = 0,
+    int TextureOffsetY = 0);
 
 public interface IBackdropCaptureSource : IDisposable
 {
     CaptureBackendKind BackendKind { get; }
     RectPx MonitorBoundsPx { get; }
-    BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, int timeoutMs = 0);
+    BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0);
     event Action<string>? CaptureDegraded;
 }
