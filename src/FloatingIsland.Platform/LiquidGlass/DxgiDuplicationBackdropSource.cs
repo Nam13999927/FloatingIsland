@@ -1,0 +1,349 @@
+using FloatingIsland.Core.Theme;
+using SharpGen.Runtime;
+using Vortice;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+
+namespace FloatingIsland.Platform.LiquidGlass;
+
+public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
+{
+    private static readonly Result DxgiErrorWaitTimeout = new(unchecked((int)0x887A0027));
+    private static readonly Result DxgiErrorAccessLost = new(unchecked((int)0x887A0026));
+    private static readonly Result DxgiErrorUnsupported = new(unchecked((int)0x887A0004));
+    private static readonly Result DxgiErrorAccessDenied = new(unchecked((int)0x887A002B));
+    private static readonly Result DxgiErrorNotCurrentlyAvailable = new(unchecked((int)0x887A0022));
+    private static readonly Result EAccessDenied = new(unchecked((int)0x80070005));
+
+    private readonly ID3D11Device _device;
+    private IDXGIOutputDuplication? _duplication;
+    private ID3D11Texture2D? _cachedFrameTex;
+    private bool _frameAcquired;
+    private bool _disposed;
+    private OutduplMoveRect[] _moveBuffer = new OutduplMoveRect[32];
+    private RawRect[] _dirtyBuffer = new RawRect[64];
+
+    public CaptureBackendKind BackendKind => CaptureBackendKind.DxgiDuplication;
+    public RectPx MonitorBoundsPx { get; }
+
+    public event Action<string>? CaptureDegraded;
+
+    private DxgiDuplicationBackdropSource(ID3D11Device device, IDXGIOutputDuplication duplication, RectPx monitorBoundsPx)
+    {
+        _device = device;
+        _duplication = duplication;
+        MonitorBoundsPx = monitorBoundsPx;
+    }
+
+    public static DxgiDuplicationBackdropSource? TryCreate(
+        ID3D11Device device,
+        string? monitorDeviceName,
+        RectPx expectedBoundsPx,
+        out bool shouldFallbackToWgc,
+        out string? reason)
+    {
+        shouldFallbackToWgc = false;
+        reason = null;
+
+        try
+        {
+            using var dxgiDevice = device.QueryInterface<IDXGIDevice>();
+            using var adapter = dxgiDevice.GetParent<IDXGIAdapter>();
+
+            IDXGIOutput? matchedOutput = null;
+            OutputDescription matchedDesc = default;
+
+            for (uint i = 0; adapter.EnumOutputs(i, out var output).Success; i++)
+            {
+                if (output is null)
+                    continue;
+
+                var desc = output.Description;
+                if (!string.IsNullOrWhiteSpace(monitorDeviceName) &&
+                    string.Equals(desc.DeviceName, monitorDeviceName, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchedOutput = output;
+                    matchedDesc = desc;
+                    break;
+                }
+
+                if (matchedOutput is null && string.IsNullOrWhiteSpace(monitorDeviceName))
+                {
+                    var coords = desc.DesktopCoordinates;
+                    if (coords.Left == 0 && coords.Top == 0)
+                    {
+                        matchedOutput = output;
+                        matchedDesc = desc;
+                        break;
+                    }
+                    matchedOutput = output;
+                    matchedDesc = desc;
+                    continue;
+                }
+
+                output.Dispose();
+            }
+
+            if (matchedOutput is null)
+            {
+                shouldFallbackToWgc = true;
+                reason = "Không tìm thấy màn hình tương thích DXGI.";
+                return null;
+            }
+
+            using (matchedOutput)
+            using (var output1 = matchedOutput.QueryInterface<IDXGIOutput1>())
+            {
+                // Detect HDR output via IDXGIOutput6 when available; v1 is SDR BGRA8 only
+                if (TryIsHdrOutput(matchedOutput))
+                {
+                    shouldFallbackToWgc = true;
+                    reason = "Màn hình đang bật HDR; chuyển sang chế độ dự phòng.";
+                    return null;
+                }
+
+                var dup = output1.DuplicateOutput(device);
+                var dupDesc = dup.Description;
+                if (dupDesc.ModeDescription.Format != Format.B8G8R8A8_UNorm)
+                {
+                    dup.Dispose();
+                    shouldFallbackToWgc = true;
+                    reason = "Định dạng màn hình không phải SDR BGRA8.";
+                    return null;
+                }
+
+                var bounds = new RectPx(
+                    matchedDesc.DesktopCoordinates.Left,
+                    matchedDesc.DesktopCoordinates.Top,
+                    Math.Max(1, matchedDesc.DesktopCoordinates.Right - matchedDesc.DesktopCoordinates.Left),
+                    Math.Max(1, matchedDesc.DesktopCoordinates.Bottom - matchedDesc.DesktopCoordinates.Top));
+                if (bounds.IsEmpty)
+                    bounds = expectedBoundsPx;
+
+                return new DxgiDuplicationBackdropSource(device, dup, bounds);
+            }
+        }
+        catch (SharpGenException ex)
+        {
+            var code = ex.ResultCode;
+            if (code == DxgiErrorUnsupported || code == DxgiErrorAccessDenied || code == EAccessDenied || code == DxgiErrorNotCurrentlyAvailable)
+            {
+                shouldFallbackToWgc = true;
+                reason = $"DXGI không khả dụng (0x{code.Code:X8}).";
+                return null;
+            }
+
+            shouldFallbackToWgc = true;
+            reason = $"Không thể khởi tạo DXGI Duplication (0x{code.Code:X8}).";
+            return null;
+        }
+        catch (Exception ex)
+        {
+            shouldFallbackToWgc = true;
+            reason = $"Lỗi DXGI: {ex.Message}";
+            return null;
+        }
+    }
+
+    private static bool TryIsHdrOutput(IDXGIOutput output)
+    {
+        try
+        {
+            using var output6 = output.QueryInterfaceOrNull<IDXGIOutput6>();
+            if (output6 is null)
+                return false;
+
+            var desc1 = output6.Description1;
+            return desc1.ColorSpace == ColorSpaceType.RgbFullG2084NoneP2020 ||
+                   desc1.ColorSpace == ColorSpaceType.RgbFullG10NoneP709;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, int timeoutMs = 0)
+    {
+        if (_disposed || _duplication is null)
+            return new BackdropAcquireResult(false, false, false, false, true, null);
+
+        ReleaseCurrentFrame();
+
+        try
+        {
+            var res = _duplication.AcquireNextFrame((uint)Math.Max(0, timeoutMs), out var frameInfo, out var desktopResource);
+            if (res == DxgiErrorWaitTimeout)
+            {
+                return new BackdropAcquireResult(true, false, false, false, false, _cachedFrameTex);
+            }
+
+            if (res == DxgiErrorAccessLost)
+            {
+                return new BackdropAcquireResult(false, false, false, false, true, null);
+            }
+
+            if (res == DxgiErrorUnsupported || res == DxgiErrorAccessDenied || res == EAccessDenied)
+            {
+                return new BackdropAcquireResult(false, false, false, true, false, null);
+            }
+
+            if (res.Failure || desktopResource is null)
+            {
+                return new BackdropAcquireResult(false, false, false, false, true, null);
+            }
+
+            _frameAcquired = true;
+            bool dirtyHit = true;
+
+            using (desktopResource)
+            using (var frameTex = desktopResource.QueryInterface<ID3D11Texture2D>())
+            {
+                if (frameInfo.AccumulatedFrames == 0 && frameInfo.TotalMetadataBufferSize == 0)
+                {
+                    dirtyHit = false;
+                }
+                else if (frameInfo.TotalMetadataBufferSize > 0 && !monitorLocalRoiPx.IsEmpty)
+                {
+                    dirtyHit = DoesMetadataIntersectRoi(frameInfo.TotalMetadataBufferSize, monitorLocalRoiPx);
+                }
+
+                if (dirtyHit || _cachedFrameTex is null)
+                {
+                    EnsureCachedTexture(frameTex.Description);
+                    if (_cachedFrameTex is not null)
+                        _device.ImmediateContext.CopyResource(_cachedFrameTex, frameTex);
+                    dirtyHit = true;
+                }
+            }
+
+            ReleaseCurrentFrame();
+            return new BackdropAcquireResult(true, true, dirtyHit, false, false, _cachedFrameTex);
+        }
+        catch (SharpGenException ex)
+        {
+            ReleaseCurrentFrame();
+            var code = ex.ResultCode;
+            if (code == DxgiErrorAccessLost)
+                return new BackdropAcquireResult(false, false, false, false, true, null);
+            if (code == DxgiErrorUnsupported || code == DxgiErrorAccessDenied || code == EAccessDenied)
+                return new BackdropAcquireResult(false, false, false, true, false, null);
+
+            CaptureDegraded?.Invoke($"DXGI lỗi: 0x{code.Code:X8}");
+            return new BackdropAcquireResult(false, false, false, false, true, null);
+        }
+    }
+
+    private bool DoesMetadataIntersectRoi(uint totalMetadataBytes, RectPx roi)
+    {
+        if (_duplication is null)
+            return true;
+
+        try
+        {
+            uint moveBufBytes = (uint)(_moveBuffer.Length * System.Runtime.InteropServices.Marshal.SizeOf<OutduplMoveRect>());
+            if (totalMetadataBytes > moveBufBytes)
+            {
+                int needed = Math.Max(_moveBuffer.Length * 2, (int)(totalMetadataBytes / 24) + 8);
+                _moveBuffer = new OutduplMoveRect[needed];
+                moveBufBytes = (uint)(_moveBuffer.Length * System.Runtime.InteropServices.Marshal.SizeOf<OutduplMoveRect>());
+            }
+
+            var moveRes = _duplication.GetFrameMoveRects(moveBufBytes, _moveBuffer, out uint moveBytes);
+            if (moveRes.Success && moveBytes > 0)
+            {
+                int count = Math.Min(_moveBuffer.Length, (int)(moveBytes / System.Runtime.InteropServices.Marshal.SizeOf<OutduplMoveRect>()));
+                for (int i = 0; i < count; i++)
+                {
+                    var dst = _moveBuffer[i].DestinationRect;
+                    var moveRect = new RectPx(dst.Left, dst.Top, dst.Right - dst.Left, dst.Bottom - dst.Top);
+                    if (moveRect.Intersects(roi))
+                        return true;
+                }
+            }
+
+            uint dirtyBufBytes = (uint)(_dirtyBuffer.Length * System.Runtime.InteropServices.Marshal.SizeOf<RawRect>());
+            if (totalMetadataBytes > dirtyBufBytes)
+            {
+                int needed = Math.Max(_dirtyBuffer.Length * 2, (int)(totalMetadataBytes / 16) + 8);
+                _dirtyBuffer = new RawRect[needed];
+                dirtyBufBytes = (uint)(_dirtyBuffer.Length * System.Runtime.InteropServices.Marshal.SizeOf<RawRect>());
+            }
+
+            var dirtyRes = _duplication.GetFrameDirtyRects(dirtyBufBytes, _dirtyBuffer, out uint dirtyBytes);
+            if (dirtyRes.Success && dirtyBytes > 0)
+            {
+                int count = Math.Min(_dirtyBuffer.Length, (int)(dirtyBytes / System.Runtime.InteropServices.Marshal.SizeOf<RawRect>()));
+                for (int i = 0; i < count; i++)
+                {
+                    var r = _dirtyBuffer[i];
+                    var dirtyRect = new RectPx(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+                    if (dirtyRect.Intersects(roi))
+                        return true;
+                }
+            }
+
+            return moveBytes == 0 && dirtyBytes == 0;
+        }
+        catch
+        {
+            // Conservative fallback: assume dirty on metadata query error
+            return true;
+        }
+    }
+
+    private void EnsureCachedTexture(Texture2DDescription sourceDesc)
+    {
+        if (_cachedFrameTex is not null)
+        {
+            var cur = _cachedFrameTex.Description;
+            if (cur.Width == sourceDesc.Width && cur.Height == sourceDesc.Height && cur.Format == sourceDesc.Format)
+                return;
+            _cachedFrameTex.Dispose();
+            _cachedFrameTex = null;
+        }
+
+        var copyDesc = new Texture2DDescription
+        {
+            Width = sourceDesc.Width,
+            Height = sourceDesc.Height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = Format.B8G8R8A8_UNorm,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Default,
+            BindFlags = BindFlags.ShaderResource,
+            CPUAccessFlags = CpuAccessFlags.None,
+            MiscFlags = ResourceOptionFlags.None
+        };
+        _cachedFrameTex = _device.CreateTexture2D(copyDesc);
+    }
+
+    private void ReleaseCurrentFrame()
+    {
+        if (!_frameAcquired || _duplication is null)
+            return;
+
+        _frameAcquired = false;
+        try
+        {
+            _duplication.ReleaseFrame();
+        }
+        catch
+        {
+            // Ignore release error during teardown/access-lost
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        ReleaseCurrentFrame();
+        _duplication?.Dispose();
+        _duplication = null;
+        _cachedFrameTex?.Dispose();
+        _cachedFrameTex = null;
+    }
+}
