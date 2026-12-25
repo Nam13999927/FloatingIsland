@@ -9,7 +9,7 @@
     <AssemblyName>FloatingIsland</AssemblyName>
     <RootNamespace>FloatingIsland.App</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>2.1.1</Version>
+    <Version>2.1.2</Version>
     <ApplicationIcon>Assets\Logo\floatingisland.ico</ApplicationIcon>
   </PropertyGroup>
 
