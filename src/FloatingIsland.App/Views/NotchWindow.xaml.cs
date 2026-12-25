@@ -1643,19 +1643,19 @@ public partial class NotchWindow : Window
         kind switch
         {
             SatelliteActivityKind.FocusTimer => Math.Clamp(
-                PillWidthMeasurer.MeasureTextWidth(_viewModel.FocusRemainingText, isUltraThin ? 10.5 : 12.0, FontWeights.SemiBold, dpi) + (isUltraThin ? 36.0 : 46.0),
+                PillWidthMeasurer.MeasureTextWidth(_viewModel.FocusRemainingText, isUltraThin ? 11.0 : 12.0, FontWeights.SemiBold, dpi) + (isUltraThin ? 36.0 : 46.0),
                 isUltraThin ? 76.0 : 96.0, 112.0),
             SatelliteActivityKind.AgentWorking => Math.Clamp(
-                PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.PrimaryAgentSession?.ElapsedPillText ?? "00:00", isUltraThin ? 10.0 : 11.0, FontWeights.Medium, dpi) + (isUltraThin ? 34.0 : 48.0),
+                PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.PrimaryAgentSession?.ElapsedPillText ?? "00:00", 11.0, FontWeights.Medium, dpi) + (isUltraThin ? 34.0 : 48.0),
                 isUltraThin ? 72.0 : 96.0, isUltraThin ? 92.0 : 116.0),
             SatelliteActivityKind.AgentWaitingApproval => isUltraThin ? 84.0 : 104.0,
             SatelliteActivityKind.Media => _settings.EnableMusicSpectrum ? 76.0 : (isUltraThin ? 28.0 : 36.0),
             SatelliteActivityKind.Meeting => Math.Clamp(
-                PillWidthMeasurer.MeasureTextWidth(_viewModel.MeetingElapsedText, isUltraThin ? 10.0 : 11.0, FontWeights.SemiBold, dpi) + (isUltraThin ? 32.0 : 42.0),
+                PillWidthMeasurer.MeasureTextWidth(_viewModel.MeetingElapsedText, 11.0, FontWeights.SemiBold, dpi) + (isUltraThin ? 32.0 : 42.0),
                 isUltraThin ? 68.0 : 76.0, 92.0),
             SatelliteActivityKind.CameraMic => PillLayoutMath.GetCameraMicSatelliteWidth(_viewModel.HasDualPrivacyDots, isUltraThin),
             SatelliteActivityKind.Recording => Math.Clamp(
-                PillWidthMeasurer.MeasureTextWidth(_viewModel.CaptureTab?.RecordingElapsedText ?? "00:00", isUltraThin ? 10.0 : 11.0, FontWeights.SemiBold, dpi) + (isUltraThin ? 32.0 : 42.0),
+                PillWidthMeasurer.MeasureTextWidth(_viewModel.CaptureTab?.RecordingElapsedText ?? "00:00", 11.0, FontWeights.SemiBold, dpi) + (isUltraThin ? 32.0 : 42.0),
                 isUltraThin ? 72.0 : 88.0, isUltraThin ? 90.0 : 104.0),
             SatelliteActivityKind.ActiveTransfer => isUltraThin ? 66.0 : 82.0,
             _ => 0.0

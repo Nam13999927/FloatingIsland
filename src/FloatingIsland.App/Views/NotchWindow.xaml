@@ -224,7 +224,7 @@
                                             <Setter Property="Foreground" Value="{StaticResource AccentAmberBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
-                                            <Setter Property="FontSize" Value="10.5" />
+                                            <Setter Property="FontSize" Value="11" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -319,7 +319,7 @@
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
-                                            <Setter Property="FontSize" Value="10" />
+                                            <Setter Property="FontSize" Value="11" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -356,7 +356,7 @@
                                         <Setter Property="FontSize" Value="11" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
-                                                <Setter Property="FontSize" Value="10" />
+                                                <Setter Property="FontSize" Value="11" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -452,7 +452,7 @@
                                     <Setter Property="FontSize" Value="11" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
-                                            <Setter Property="FontSize" Value="10" />
+                                            <Setter Property="FontSize" Value="11" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -519,7 +519,7 @@
                                     <Setter Property="FontSize" Value="11" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
-                                            <Setter Property="FontSize" Value="10" />
+                                            <Setter Property="FontSize" Value="11" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -563,7 +563,7 @@
                                     <Setter Property="FontSize" Value="11" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
-                                            <Setter Property="FontSize" Value="10" />
+                                            <Setter Property="FontSize" Value="11" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -694,7 +694,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                        <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                        <Button Width="18" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 AutomationProperties.Name="{Binding MicTooltip}"
                                 ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                             <Button.Style>
@@ -732,7 +732,7 @@
                                 </Path.Style>
                             </Path>
                         </Button>
-                        <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                        <Button Width="18" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 AutomationProperties.Name="{Binding CameraTooltip}"
                                 ToolTip="{Binding CameraTooltip}" Command="{Binding OpenCameraPrivacySettingsCommand}">
                             <Button.Style>
@@ -781,7 +781,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <!-- Slot 1: Single inline activity icon -->
-                            <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                            <Button Width="18" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="{Binding InlineActivityTooltip}"
                                     ToolTip="{Binding InlineActivityTooltip}"
                                     Click="NotchInlineActivityButton_Click"
@@ -792,8 +792,11 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="9">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Border Background="Transparent">
+                                                        <Border x:Name="Bd" Width="18" Height="18" Background="Transparent" CornerRadius="9"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
@@ -950,18 +953,21 @@
                                 </Grid>
                             </Button>
                             <!-- Slot 2: Single Apple Privacy Dot (6px) -->
-                            <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                            <Button Width="18" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="{Binding CombinedPrivacyTooltip}"
                                     ToolTip="{Binding CombinedPrivacyTooltip}" Click="NotchPrivacyDotButton_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Visibility" Value="Collapsed" />
-                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="Margin" Value="-2,0,-2,0" />
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="7">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Border Background="Transparent">
+                                                        <Border x:Name="Bd" Width="14" Height="18" Background="Transparent" CornerRadius="7"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
@@ -976,7 +982,7 @@
                                                 <Setter Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HasInlineActivity}" Value="True">
-                                                <Setter Property="Margin" Value="4,0,0,0" />
+                                                <Setter Property="Margin" Value="2,0,-2,0" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -1226,7 +1232,7 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <!-- Dismiss button (×) shown on dismissible toasts (e.g. Update notification) -->
-                        <Button Grid.Column="3" Width="20" Height="20" Margin="8,0,0,0" Cursor="Hand"
+                        <Button Grid.Column="3" Width="28" Height="28" Margin="4,0,-4,0" Cursor="Hand"
                                 FocusVisualStyle="{StaticResource PillFocusVisualStyle}" ToolTip="Dismiss"
                                 AutomationProperties.Name="Dismiss notification"
                                 Click="DismissToastButton_Click" MouseLeftButtonUp="DismissToastButton_MouseLeftButtonUp">
@@ -1236,9 +1242,12 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="10">
-                                                    <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
-                                                          Width="12" Height="12" Stroke="{DynamicResource TextSecondaryBrush}" />
+                                                <Border Background="Transparent">
+                                                    <Border x:Name="Bd" Width="20" Height="20" Background="Transparent" CornerRadius="10"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
+                                                              Width="12" Height="12" Stroke="{DynamicResource TextSecondaryBrush}" />
+                                                    </Border>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
@@ -1347,7 +1356,7 @@
                                            FontSize="11" FontWeight="Medium" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding NowTab.ExtraActiveAgentCount, StringFormat=+{0}}"
                                            Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center">
+                                           FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -1575,13 +1584,16 @@
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="1" Height="16" Background="{DynamicResource ShellRimBrush}" Margin="8,0" />
-                            <Button Width="24" Height="24" Margin="0,0,4,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                            <Button Width="28" Height="32" Margin="-2,0,0,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="Pause or resume recording"
                                     ToolTip="Pause / Resume" Command="{Binding CaptureTab.ToggleRecordPauseCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="{DynamicResource UtilityCircleBgBrush}" CornerRadius="12">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Border Background="Transparent">
+                                            <Border x:Name="Bd" Width="24" Height="24" Background="{DynamicResource UtilityCircleBgBrush}" CornerRadius="12"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
@@ -1622,14 +1634,17 @@
                                     </Path>
                                 </Grid>
                             </Button>
-                            <Button Width="24" Height="24" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                            <Button Width="28" Height="32" Margin="0,0,-2,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="Stop recording"
                                     ToolTip="Stop recording" Command="{Binding CaptureTab.StopRecordingCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="12">
-                                            <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Border Background="Transparent">
+                                            <Border x:Name="Bd" Width="24" Height="24" Background="{StaticResource AccentRedBrush}" CornerRadius="12"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFFFFFFF"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
@@ -1796,7 +1811,7 @@
                     <!-- Trailing Indicators on FullPillView: Pill keeps 2-icon cluster; Notch uses 2 ultra-compact inline slots -->
                     <Grid Grid.Column="1" VerticalAlignment="Center">
                         <!-- Pill-only 2-icon Privacy Cluster -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,-2,0">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -1811,7 +1826,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                        <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                        <Button Width="22" Height="32" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 AutomationProperties.Name="{Binding MicTooltip}"
                                 ToolTip="{Binding MicTooltip}" Click="MicPrivacyButton_Click">
                             <Button.Style>
@@ -1820,8 +1835,11 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
-                                                <Border Background="Transparent" CornerRadius="10">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <Border Background="Transparent">
+                                                    <Border Width="20" Height="20" Background="Transparent" CornerRadius="10"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
                                                 </Border>
                                             </ControlTemplate>
                                         </Setter.Value>
@@ -1849,7 +1867,7 @@
                                 </Path.Style>
                             </Path>
                         </Button>
-                        <Button Width="20" Height="20" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                        <Button Width="22" Height="32" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                 AutomationProperties.Name="{Binding CameraTooltip}"
                                 ToolTip="{Binding CameraTooltip}" Command="{Binding OpenCameraPrivacySettingsCommand}">
                             <Button.Style>
@@ -1859,8 +1877,11 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="Button">
-                                                <Border Background="Transparent" CornerRadius="10">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <Border Background="Transparent">
+                                                    <Border Width="20" Height="20" Background="Transparent" CornerRadius="10"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
                                                 </Border>
                                             </ControlTemplate>
                                         </Setter.Value>
@@ -1868,9 +1889,6 @@
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsCameraInUse}" Value="True">
                                             <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding HasDualPrivacyDots}" Value="True">
-                                            <Setter Property="Margin" Value="4,0,0,0" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -1898,7 +1916,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <!-- Slot 1: Single inline activity icon -->
-                            <Button Width="18" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                            <Button Width="22" Height="32" Margin="-2,0,-2,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="{Binding InlineActivityTooltip}"
                                     ToolTip="{Binding InlineActivityTooltip}"
                                     Click="NotchInlineActivityButton_Click"
@@ -1909,8 +1927,11 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="9">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Border Background="Transparent">
+                                                        <Border x:Name="Bd" Width="18" Height="18" Background="Transparent" CornerRadius="9"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
@@ -2067,18 +2088,21 @@
                                 </Grid>
                             </Button>
                             <!-- Slot 2: Single Apple Privacy Dot (6px) -->
-                            <Button Width="14" Height="18" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                            <Button Width="18" Height="32" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="{Binding CombinedPrivacyTooltip}"
                                     ToolTip="{Binding CombinedPrivacyTooltip}" Click="NotchPrivacyDotButton_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Visibility" Value="Collapsed" />
-                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="Margin" Value="-2,0,-2,0" />
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="7">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Border Background="Transparent">
+                                                        <Border x:Name="Bd" Width="14" Height="18" Background="Transparent" CornerRadius="7"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
@@ -2093,7 +2117,7 @@
                                                 <Setter Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HasInlineActivity}" Value="True">
-                                                <Setter Property="Margin" Value="4,0,0,0" />
+                                                <Setter Property="Margin" Value="2,0,-2,0" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -2793,7 +2817,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding TrustBadgeText}" FontSize="10" FontWeight="SemiBold">
+                                    <TextBlock Text="{Binding TrustBadgeText}" FontSize="11" FontWeight="SemiBold">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextStyle}">
                                                 <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -2810,7 +2834,7 @@
                                     </TextBlock>
                                 </Border>
                                 <TextBlock Text="{Binding ShortFingerprint}" Style="{StaticResource CaptionTextStyle}"
-                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="10"
+                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                            Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,6,2" />
                                 <Border CornerRadius="6" Padding="5,1" Margin="0,0,4,2" Background="#2EFF9F0A" VerticalAlignment="Center">
                                     <Border.Style>
@@ -2823,7 +2847,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="Public Wi-Fi" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    <TextBlock Text="Public Wi-Fi" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentAmberBrush}" />
                                 </Border>
                                 <Border CornerRadius="6" Padding="5,1" Margin="0,0,0,2" Background="#2EFF9F0A" VerticalAlignment="Center">
                                     <Border.Style>
@@ -2836,7 +2860,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="Unverified TLS" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    <TextBlock Text="Unverified TLS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentAmberBrush}" />
                                 </Border>
                             </WrapPanel>
                             <TextBlock Text="{Binding SummarySubtitle}" Style="{StaticResource CaptionTextStyle}"
@@ -2844,7 +2868,7 @@
                                        Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top">
-                            <Button Padding="8,2" MinHeight="24" Margin="0,4,4,0" VerticalAlignment="Center"
+                            <Button Padding="8,2" MinHeight="28" Margin="0,4,4,0" VerticalAlignment="Center"
                                     Content="{Binding RevealToggleLabel}" Command="{Binding ToggleRevealPreviewCommand}">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource SubtleActionPillStyle}">

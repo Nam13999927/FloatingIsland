@@ -130,7 +130,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
                         <Button Content="15m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="15"
-                                AutomationProperties.Name="15 minutes"
+                                AutomationProperties.Name="15 minutes" MinHeight="28"
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -149,7 +149,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="25m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="25"
-                                AutomationProperties.Name="25 minutes"
+                                AutomationProperties.Name="25 minutes" MinHeight="28"
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -168,7 +168,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="45m" Command="{Binding SelectFocusPresetCommand}" CommandParameter="45"
-                                AutomationProperties.Name="45 minutes"
+                                AutomationProperties.Name="45 minutes" MinHeight="28"
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -189,13 +189,13 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
-                        <Button Style="{StaticResource SubtleActionPillStyle}" Content="−5" Padding="8,2" FontSize="11"
+                        <Button Style="{StaticResource SubtleActionPillStyle}" Content="−5" MinWidth="32" MinHeight="28" Padding="8,2" FontSize="11"
                                 AutomationProperties.Name="Decrease 5 minutes"
                                 Command="{Binding AdjustFocusMinutesCommand}" CommandParameter="-5" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding SelectedFocusPreviewText}" Style="{StaticResource ClockTextStyle}"
                                    FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                    Margin="14,0" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource SubtleActionPillStyle}" Content="+5" Padding="8,2" FontSize="11"
+                        <Button Style="{StaticResource SubtleActionPillStyle}" Content="+5" MinWidth="32" MinHeight="28" Padding="8,2" FontSize="11"
                                 AutomationProperties.Name="Increase 5 minutes"
                                 Command="{Binding AdjustFocusMinutesCommand}" CommandParameter="5" VerticalAlignment="Center" />
                     </StackPanel>
@@ -346,8 +346,8 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                        <TextBlock Text="{Binding SourceAppLabel}" FontSize="10" FontWeight="Medium"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="56"
+                                        <TextBlock Text="{Binding SourceAppLabel}" FontSize="11" FontWeight="Medium"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="64"
                                                    TextTrimming="CharacterEllipsis" />
                                     </Border>
                                 </Grid>
@@ -506,7 +506,7 @@
                                                     <TextBlock x:Name="Txt" Text="Agent" FontSize="11" FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center" />
-                                                    <TextBlock Text="· Review" FontSize="10" FontWeight="SemiBold"
+                                                    <TextBlock Text="· Review" FontSize="11" FontWeight="SemiBold"
                                                                Foreground="{StaticResource AccentAmberBrush}" Margin="4,0,0,0"
                                                                VerticalAlignment="Center">
                                                         <TextBlock.Style>
@@ -818,11 +818,11 @@
 
                                 <!-- Actions: Open / Review + Hide -->
                                 <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Style="{StaticResource SubtleActionPillStyle}" Padding="10,0" Height="26" Margin="0,0,6,0"
+                                    <Button Style="{StaticResource SubtleActionPillStyle}" Padding="10,0" Height="28" Margin="0,0,6,0"
                                             Content="Hide"
                                             Command="{Binding DataContext.DismissAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}" />
-                                    <Button Height="26" Padding="12,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                    <Button Height="28" Padding="12,0" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                             Content="{Binding PrimaryActionLabel}"
                                             Command="{Binding DataContext.FocusAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}">
@@ -831,7 +831,7 @@
                                                 <Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}" />
                                                 <Setter Property="BorderBrush" Value="Transparent" />
                                                 <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryFgBrush}" />
-                                                <Setter Property="MinHeight" Value="26" />
+                                                <Setter Property="MinHeight" Value="28" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsWaitingApproval}" Value="True">
                                                         <Setter Property="Background" Value="{StaticResource AccentAmberBrush}" />
@@ -1088,7 +1088,7 @@
                                                             Margin="6,0,4,0" Content="Hide" VerticalAlignment="Center"
                                                             Command="{Binding DataContext.DismissAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}" />
-                                                    <Button Grid.Column="3" Padding="10,2" MinHeight="24" VerticalAlignment="Center"
+                                                    <Button Grid.Column="3" Padding="10,2" MinHeight="28" VerticalAlignment="Center"
                                                             Content="{Binding PrimaryActionLabel}"
                                                             Command="{Binding DataContext.FocusAgentSessionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}">

@@ -828,18 +828,18 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="−" Command="{Binding DecreaseDeviceLyricsOffsetCommand}"
                                                 AutomationProperties.Name="Giảm độ lệch thiết bị đầu ra"
-                                                Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                Width="28" Height="28" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                 ToolTip="Giảm 0.1s (lời hiện muộn hơn)"
                                                 Style="{StaticResource SubtleActionPillStyle}" />
                                         <Button Content="{Binding DeviceLyricsOffsetLabel}" Command="{Binding ResetDeviceLyricsOffsetCommand}"
                                                 AutomationProperties.Name="Đặt lại độ lệch thiết bị đầu ra về 0 giây"
-                                                MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
+                                                MinWidth="46" Height="28" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                 Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                 Background="Transparent" BorderThickness="0"
                                                 Foreground="{DynamicResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                         <Button Content="+" Command="{Binding IncreaseDeviceLyricsOffsetCommand}"
                                                 AutomationProperties.Name="Tăng độ lệch thiết bị đầu ra"
-                                                Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                Width="28" Height="28" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                 ToolTip="Tăng 0.1s (lời hiện sớm hơn)"
                                                 Style="{StaticResource SubtleActionPillStyle}" />
                                     </StackPanel>
@@ -874,18 +874,18 @@
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Content="−" Command="{Binding DecreaseAppLyricsOffsetCommand}"
                                                     AutomationProperties.Name="Giảm độ lệch ứng dụng đang phát"
-                                                    Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                    Width="28" Height="28" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                     ToolTip="Giảm 0.1s cho ứng dụng này (lời muộn hơn)"
                                                     Style="{StaticResource SubtleActionPillStyle}" />
                                             <Button Content="{Binding AppLyricsOffsetLabel}" Command="{Binding ResetAppLyricsOffsetCommand}"
                                                     AutomationProperties.Name="Đặt lại độ lệch ứng dụng đang phát về 0 giây"
-                                                    MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
+                                                    MinWidth="46" Height="28" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                     Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                     Background="Transparent" BorderThickness="0"
                                                     Foreground="{DynamicResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                             <Button Content="+" Command="{Binding IncreaseAppLyricsOffsetCommand}"
                                                     AutomationProperties.Name="Tăng độ lệch ứng dụng đang phát"
-                                                    Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                    Width="28" Height="28" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                     ToolTip="Tăng 0.1s cho ứng dụng này (lời sớm hơn)"
                                                     Style="{StaticResource SubtleActionPillStyle}" />
                                         </StackPanel>
@@ -922,18 +922,18 @@
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Content="−" Command="{Binding DecreaseTrackLyricsOffsetCommand}"
                                                         AutomationProperties.Name="Giảm độ lệch bài đang phát"
-                                                        Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                        Width="28" Height="28" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                         ToolTip="Giảm 0.1s (lời hiện muộn hơn)"
                                                         Style="{StaticResource SubtleActionPillStyle}" />
                                                 <Button Content="{Binding TrackLyricsOffsetLabel}" Command="{Binding ResetTrackLyricsOffsetCommand}"
                                                         AutomationProperties.Name="Đặt lại độ lệch bài đang phát về 0 giây"
-                                                        MinWidth="46" Height="24" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
+                                                        MinWidth="46" Height="28" Padding="4,0" FontSize="11.5" FontWeight="SemiBold"
                                                         Typography.NumeralAlignment="Tabular" ToolTip="Bấm để đặt lại 0.0s"
                                                         Background="Transparent" BorderThickness="0"
                                                         Foreground="{DynamicResource TextPrimaryBrush}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" />
                                                 <Button Content="+" Command="{Binding IncreaseTrackLyricsOffsetCommand}"
                                                         AutomationProperties.Name="Tăng độ lệch bài đang phát"
-                                                        Width="26" Height="24" Padding="0" FontSize="13" FontWeight="SemiBold"
+                                                        Width="28" Height="28" Padding="0" FontSize="13" FontWeight="SemiBold"
                                                         ToolTip="Tăng 0.1s (lời hiện sớm hơn)"
                                                         Style="{StaticResource SubtleActionPillStyle}" />
                                             </StackPanel>
@@ -1115,7 +1115,7 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
+                                                <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
                                                            Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}" Content="Gỡ"
@@ -1156,7 +1156,7 @@
                                         Command="{Binding ConfirmAddMyDeviceCommand}" IsEnabled="{Binding HasCandidateDevices}" />
                             </Grid>
                             <TextBlock Text="{Binding SelectedCandidateFingerprintFull, StringFormat=Fingerprint: {0}}"
-                                       FontSize="10" TextWrapping="Wrap"
+                                       FontSize="11" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
@@ -1189,7 +1189,7 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding Alias}" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
+                                                <TextBlock Text="{Binding Fingerprint}" Style="{StaticResource CaptionTextStyle}" FontSize="11"
                                                            Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <Button Grid.Column="1" Style="{StaticResource SubtleActionPillStyle}" Content="Gỡ"

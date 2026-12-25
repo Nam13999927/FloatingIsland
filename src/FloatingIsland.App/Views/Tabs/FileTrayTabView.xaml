@@ -178,7 +178,7 @@
                                                 </Border>
                                                 <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
                                                         AutomationProperties.Name="Remove file"
-                                                        Style="{StaticResource NavIconButtonStyle}" Width="24" Height="24" Opacity="0" IsHitTestVisible="False"
+                                                        Style="{StaticResource NavIconButtonStyle}" Width="28" Height="28" Opacity="0" IsHitTestVisible="False"
                                                         Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}" ToolTip="Remove">
                                                     <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
