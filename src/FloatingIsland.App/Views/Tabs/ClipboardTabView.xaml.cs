@@ -137,6 +137,11 @@ public partial class ClipboardTabView : UserControl
 
     private void AnyContextMenu_Closed(object sender, RoutedEventArgs e)
     {
+        if (sender is ContextMenu cm)
+        {
+            cm.ClearValue(ContextMenu.PlacementProperty);
+            cm.ClearValue(ContextMenu.PlacementTargetProperty);
+        }
         PopupMenuStateChanged?.Invoke(false);
     }
 
@@ -239,6 +244,9 @@ public partial class ClipboardTabView : UserControl
 
         if (e.Key == Key.Enter)
         {
+            if (IsInsideButton(e.OriginalSource as DependencyObject))
+                return;
+
             vm.CopyItemCommand.Execute(item);
             e.Handled = true;
             return;
@@ -292,7 +300,7 @@ public partial class ClipboardTabView : UserControl
     {
         while (source is not null)
         {
-            if (source is Button)
+            if (source is System.Windows.Controls.Primitives.ButtonBase)
                 return true;
             source = VisualTreeHelper.GetParent(source);
         }

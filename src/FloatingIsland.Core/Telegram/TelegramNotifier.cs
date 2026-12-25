@@ -97,7 +97,7 @@ public sealed class TelegramNotifier : IDisposable
         const string text = "🔔 FloatingIsland kết nối Telegram Bot thành công!";
         var (ok, error) = await SendMessageInternalAsync(trimmedToken, trimmedChatId, text, ct).ConfigureAwait(false);
         return ok
-            ? (true, "Đã gửi tin nhắn test thành công tới Telegram!")
+            ? (true, "Đã gửi tin nhắn thử thành công tới Telegram!")
             : (false, $"Gửi thất bại: {error}");
     }
 

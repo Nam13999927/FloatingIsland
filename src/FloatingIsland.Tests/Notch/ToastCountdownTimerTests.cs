@@ -44,4 +44,17 @@ public sealed class ToastCountdownTimerTests
         Assert.Null(coalescer.TryPromotePending(t0.AddMilliseconds(3500), isUserInteracting: false));
         Assert.False(coalescer.HasPending);
     }
+
+    [Fact]
+    public void ShouldSuppressFullPillHoverExpand_SuppressesAllToastsInFullPillOnly()
+    {
+        Assert.True(PillLayoutMath.ShouldSuppressFullPillHoverExpand(
+            NotchVisualState.FullPill, OuterPillMode.TransientToast, isMicInUse: false, isCameraInUse: false));
+        Assert.True(PillLayoutMath.ShouldSuppressFullPillHoverExpand(
+            NotchVisualState.FullPill, OuterPillMode.Recording, isMicInUse: false, isCameraInUse: false));
+        Assert.False(PillLayoutMath.ShouldSuppressFullPillHoverExpand(
+            NotchVisualState.Expanded, OuterPillMode.TransientToast, isMicInUse: false, isCameraInUse: false));
+        Assert.False(PillLayoutMath.ShouldSuppressFullPillHoverExpand(
+            NotchVisualState.FullPill, OuterPillMode.Media, isMicInUse: false, isCameraInUse: false));
+    }
 }

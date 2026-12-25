@@ -13,6 +13,7 @@ using FloatingIsland.Core.Notch;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Core.Telegram;
 using FloatingIsland.Core.Updates;
+using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.Windowing;
 using Microsoft.Win32;
 
@@ -132,7 +133,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
 
     // Lyrics per-device, per-app & per-track offsets (live bound to NowTabViewModel)
-    public string CurrentOutputDeviceName => _nowTabVm?.CurrentDeviceName ?? "Thiết bị âm thanh mặc định";
+    public string CurrentOutputDeviceName
+    {
+        get
+        {
+            var raw = _nowTabVm?.CurrentDeviceName;
+            return string.IsNullOrWhiteSpace(raw) ||
+                   string.Equals(raw, AudioOutputDeviceMonitor.DefaultDeviceNameFallback, StringComparison.OrdinalIgnoreCase)
+                ? "Thiết bị âm thanh mặc định"
+                : raw;
+        }
+    }
     public string DeviceLyricsOffsetLabel => _nowTabVm?.CurrentDeviceOffsetLabel ?? "0.0s";
     public bool HasActiveAppForLyrics => _nowTabVm?.HasActiveAppForLyrics ?? false;
     public string CurrentAppLyricsLabel => _nowTabVm?.CurrentAppOffsetDisplayName ?? string.Empty;
@@ -660,12 +671,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public void RefreshServerStatus()
     {
         IsPortWarning = _localSendServer.Status is LocalSendServerStatus.PortInUse or LocalSendServerStatus.Error;
+        int port = _localSendServer.ConfiguredPort > 0 ? _localSendServer.ConfiguredPort : _settings.LocalSendPort;
         ServerStatusText = _localSendServer.Status switch
         {
             LocalSendServerStatus.Running => $"Đang chạy HTTPS trên cổng {_localSendServer.ActualPort}",
-            LocalSendServerStatus.PortInUse => _localSendServer.StatusMessage ?? "Cổng đang bị chiếm dụng",
+            LocalSendServerStatus.PortInUse => $"Cổng {port} đang bị ứng dụng khác chiếm dụng. Hãy đổi cổng hoặc tắt chế độ nhận.",
             LocalSendServerStatus.Stopped => "Đã tắt chế độ nhận LocalSend",
-            _ => _localSendServer.StatusMessage ?? "Lỗi khởi động LocalSend"
+            _ => string.IsNullOrWhiteSpace(_localSendServer.LastErrorDetail)
+                ? "Lỗi khởi động LocalSend"
+                : $"Không thể khởi động máy chủ LocalSend: {_localSendServer.LastErrorDetail}"
         };
     }
 

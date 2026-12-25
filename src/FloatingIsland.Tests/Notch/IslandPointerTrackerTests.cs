@@ -140,6 +140,38 @@ public sealed class IslandPointerTrackerTests
             t0));
     }
 
+    [Theory]
+    [InlineData(NotchVisualState.FullPill)]
+    [InlineData(NotchVisualState.UltraThinStrip)]
+    [InlineData(NotchVisualState.AutoHidden)]
+    public void Evaluate_KeepOpenLocked_ReturnsFalseInCollapsedStates(NotchVisualState state)
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var rect = new LogicalRect(240, 0, 220, 36);
+
+        Assert.False(tracker.Evaluate(
+            new IslandPointerInput(350, 18, 700, state, rect, rect, false, IsKeepOpenLocked: true),
+            t0));
+    }
+
+    [Theory]
+    [InlineData(NotchVisualState.Expanded)]
+    [InlineData(NotchVisualState.DropToSend)]
+    [InlineData(NotchVisualState.IncomingApproval)]
+    [InlineData(NotchVisualState.QrShare)]
+    [InlineData(NotchVisualState.CaptureResult)]
+    public void Evaluate_KeepOpenLocked_ReturnsTrueInOpenStates(NotchVisualState state)
+    {
+        var tracker = new IslandPointerTracker();
+        var t0 = DateTimeOffset.UtcNow;
+        var rect = new LogicalRect(70, 0, 560, 304);
+
+        Assert.True(tracker.Evaluate(
+            new IslandPointerInput(0, 400, 700, state, rect, rect, false, IsKeepOpenLocked: true),
+            t0));
+    }
+
     [Fact]
     public void Evaluate_NegativeMonitorLeftAndHighDpi_MapsCoordinatesAccurately()
     {

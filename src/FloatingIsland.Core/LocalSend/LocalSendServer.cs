@@ -62,6 +62,8 @@ public sealed class LocalSendServer : IAsyncDisposable
     public LocalSendServerStatus Status { get; private set; } = LocalSendServerStatus.Stopped;
     public string? StatusMessage { get; private set; }
     public int ActualPort { get; private set; }
+    public int ConfiguredPort { get; private set; }
+    public string? LastErrorDetail { get; private set; }
 
     public event Func<IncomingTransferRequest, Task<bool>>? IncomingTransferRequested;
     public event Action<LocalSendDeviceInfo, NetworkTrustLevel, bool>? IncomingTransferBlocked;
@@ -129,19 +131,25 @@ public sealed class LocalSendServer : IAsyncDisposable
                 : port;
 
             Status = LocalSendServerStatus.Running;
-            StatusMessage = $"Đang lắng nghe trên cổng {ActualPort} (HTTPS)";
+            ConfiguredPort = port;
+            LastErrorDetail = null;
+            StatusMessage = $"Listening on port {ActualPort} (HTTPS)";
             _sessionPruneTimer = new Timer(_ => PruneExpiredSessions(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(2));
         }
         catch (Exception ex) when (IsAddressInUse(ex))
         {
             Status = LocalSendServerStatus.PortInUse;
-            StatusMessage = $"Cổng {port} đang bị ứng dụng khác (có thể là LocalSend) chiếm dụng. Hãy đổi cổng hoặc tắt chế độ nhận trong Cài đặt.";
+            ConfiguredPort = port;
+            LastErrorDetail = ex.Message;
+            StatusMessage = $"Port {port} is already in use by another app. Change port or disable receiving in Settings.";
             ActualPort = 0;
         }
         catch (Exception ex)
         {
             Status = LocalSendServerStatus.Error;
-            StatusMessage = $"Không thể khởi động máy chủ LocalSend: {ex.Message}";
+            ConfiguredPort = port;
+            LastErrorDetail = ex.Message;
+            StatusMessage = $"Could not start LocalSend server: {ex.Message}";
             ActualPort = 0;
         }
     }

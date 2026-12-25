@@ -158,7 +158,15 @@ public partial class LocalSendTabView : UserControl
         PopupMenuStateChanged?.Invoke(true);
     }
 
-    private void PeerContextMenu_Closed(object sender, RoutedEventArgs e) => PopupMenuStateChanged?.Invoke(false);
+    private void PeerContextMenu_Closed(object sender, RoutedEventArgs e)
+    {
+        if (sender is ContextMenu cm)
+        {
+            cm.ClearValue(ContextMenu.PlacementProperty);
+            cm.ClearValue(ContextMenu.PlacementTargetProperty);
+        }
+        PopupMenuStateChanged?.Invoke(false);
+    }
 
     private void ContextSendTray_Click(object sender, RoutedEventArgs e)
     {
@@ -228,7 +236,7 @@ public partial class LocalSendTabView : UserControl
     {
         while (source is not null)
         {
-            if (source is Button)
+            if (source is System.Windows.Controls.Primitives.ButtonBase)
                 return true;
             source = VisualTreeHelper.GetParent(source);
         }
@@ -245,6 +253,9 @@ public partial class LocalSendTabView : UserControl
 
         if (e.Key == Key.Enter)
         {
+            if (IsInsideButton(e.OriginalSource as DependencyObject))
+                return;
+
             vm.SelectPeerCommand.Execute(peer);
             InternalDragStateChanged?.Invoke(false);
             e.Handled = true;

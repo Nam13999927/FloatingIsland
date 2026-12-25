@@ -230,4 +230,13 @@ public static class PillLayoutMath
         int xPx = monitorLeftPx + (monitorWidthPx - widthPx) / 2;
         return (xPx, monitorTopPx, widthPx, heightPx);
     }
+
+    public static bool ShouldSuppressFullPillHoverExpand(
+        NotchVisualState visualState,
+        OuterPillMode outerMode,
+        bool isMicInUse,
+        bool isCameraInUse) =>
+        visualState == NotchVisualState.FullPill &&
+        (outerMode is OuterPillMode.Recording or OuterPillMode.TransientToast ||
+         (outerMode is OuterPillMode.Meeting or OuterPillMode.CameraMic && (isMicInUse || isCameraInUse)));
 }

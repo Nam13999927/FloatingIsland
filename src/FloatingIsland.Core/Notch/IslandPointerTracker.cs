@@ -69,7 +69,11 @@ public sealed class IslandPointerTracker
             _autoHiddenEnterUtc = null;
             _pillHoverEnterUtc = null;
             _suppressHoverUntilExit = false;
-            return true;
+            return input.CurrentState is NotchVisualState.Expanded
+                or NotchVisualState.DropToSend
+                or NotchVisualState.IncomingApproval
+                or NotchVisualState.QrShare
+                or NotchVisualState.CaptureResult;
         }
 
         double x = input.CursorCanvasDipX;

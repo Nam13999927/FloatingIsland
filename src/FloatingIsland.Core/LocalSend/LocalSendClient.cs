@@ -129,18 +129,18 @@ public sealed class LocalSendClient : IDisposable
         while (cur is not null)
         {
             if (cur is AuthenticationException)
-                return "Chứng chỉ TLS không khớp với thiết bị nhận.";
+                return "TLS certificate mismatch with receiver.";
             if (cur is Win32Exception w32 && w32.NativeErrorCode == unchecked((int)0x80090326))
-                return "Lỗi bắt tay TLS/mTLS với thiết bị nhận (thiết bị yêu cầu chứng chỉ hợp lệ).";
+                return "TLS handshake failed with receiver (valid certificate required).";
             if (cur is SocketException se)
-                return $"Không kết nối được tới thiết bị (kiểm tra LocalSend đang mở & cùng Wi-Fi): {se.SocketErrorCode}.";
+                return $"Could not connect to device (ensure LocalSend is open on the same Wi-Fi): {se.SocketErrorCode}.";
             if (cur is TimeoutException)
-                return "Hết thời gian kết nối tới thiết bị.";
+                return "Connection timed out.";
             cur = cur.InnerException;
         }
 
         if (ex is TaskCanceledException)
-            return "Hết thời gian kết nối tới thiết bị.";
+            return "Connection timed out.";
 
         var innermost = ex;
         while (innermost.InnerException is not null)
@@ -175,7 +175,7 @@ public sealed class LocalSendClient : IDisposable
                 0,
                 0,
                 TransferStatus.Failed,
-                ErrorMessage: "Không có tệp hợp lệ để gửi.");
+                ErrorMessage: "No valid files to send.");
         }
 
         var filesMap = new Dictionary<string, LocalSendFileMetadata>(entries.Count);

@@ -204,9 +204,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.DynamicIsland}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -232,9 +232,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.LocalSend}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -260,9 +260,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Clipboard}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -288,9 +288,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.AiAgents}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -316,9 +316,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Telegram}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -344,9 +344,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Capture}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -372,9 +372,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.SystemFlyouts}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -414,9 +414,9 @@
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.About}">
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Ico" Property="Stroke" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </ControlTemplate.Triggers>
@@ -701,7 +701,7 @@
                                     <TextBlock Text="Ẩn hoàn toàn thanh đảo, chặn mọi thông báo và cửa sổ LocalSend (có thể bật nhanh từ khay hệ thống)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             AutomationProperties.Name="Chế độ Game"
+                                                             AutomationProperties.Name="Chế độ chơi game"
                                                              IsChecked="{Binding GameModeManualEnabled, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{DynamicResource HairlineBrush}" />
@@ -1675,7 +1675,7 @@
                                     <TextBlock Text="Hiện chấm cam cạnh phải thanh đảo khi có ứng dụng dùng micro. Bấm để tắt/bật nhanh micro." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             AutomationProperties.Name="Chấm cảnh báo Micro"
+                                                             AutomationProperties.Name="Chỉ báo Micro"
                                                              IsChecked="{Binding EnableMicPrivacyIndicator, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{DynamicResource HairlineBrush}" />
@@ -1687,7 +1687,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Chỉ báo Camera" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Hiện chấm xanh lá khi có app dùng camera. Độc lập với chỉ báo micro và nhận diện cuộc họp." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Hiện chấm xanh lá khi có ứng dụng dùng camera. Độc lập với chỉ báo micro và nhận diện cuộc họp." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Chỉ báo Camera"

@@ -100,6 +100,18 @@ public partial class NotchWindow : Window
     private bool _wasInsideWhilePinned;
     private bool _isApplyingVisualState;
     private string? _lastAnnouncedToastKey;
+    private int _openPopupCount;
+    private ContextMenu? _activeFocusContextMenu;
+
+    private void SetPopupOpen(bool isOpen)
+    {
+        if (isOpen)
+            _openPopupCount++;
+        else if (_openPopupCount > 0)
+            _openPopupCount--;
+
+        _viewModel.IsPopupOpen = _openPopupCount > 0;
+    }
 
     public bool IsInternalDragActive { get; set; }
     public double CurrentNotchHeight => Math.Max(0, _curH);
@@ -131,16 +143,16 @@ public partial class NotchWindow : Window
         _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
         _fileTrayTabView = new FileTrayTabView { DataContext = _viewModel.LocalSendTab };
         _fileTrayTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
-        _fileTrayTabView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
+        _fileTrayTabView.PopupMenuStateChanged += SetPopupOpen;
         _localSendTabView = new LocalSendTabView { DataContext = _viewModel.LocalSendTab };
         _localSendTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
-        _localSendTabView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
+        _localSendTabView.PopupMenuStateChanged += SetPopupOpen;
 
         if (_viewModel.ClipboardTab is not null)
         {
             var clipView = new ClipboardTabView { DataContext = _viewModel.ClipboardTab };
             clipView.InternalDragStateChanged += active => IsInternalDragActive = active;
-            clipView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
+            clipView.PopupMenuStateChanged += SetPopupOpen;
             _clipboardTabView = clipView;
         }
         else
@@ -151,7 +163,7 @@ public partial class NotchWindow : Window
         if (_viewModel.NotesTab is not null)
         {
             var notesView = new NotesTabView { DataContext = _viewModel.NotesTab };
-            notesView.PopupMenuStateChanged += open => _viewModel.IsPopupOpen = open;
+            notesView.PopupMenuStateChanged += SetPopupOpen;
             _notesTabView = notesView;
         }
         else
@@ -822,23 +834,34 @@ public partial class NotchWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
-            if (_viewModel.HasActiveToast)
-            {
-                var announcement = _viewModel.ToastLiveAnnouncement;
-                if (!string.IsNullOrWhiteSpace(announcement) &&
-                    !string.Equals(announcement, _lastAnnouncedToastKey, StringComparison.Ordinal))
-                {
-                    _lastAnnouncedToastKey = announcement;
-                    var peer = UIElementAutomationPeer.FromElement(ToastTitleText)
-                               ?? UIElementAutomationPeer.CreatePeerForElement(ToastTitleText);
-                    peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-                }
-            }
-            else
-            {
-                _lastAnnouncedToastKey = null;
-            }
+            TryAnnounceActiveToast();
         });
+    }
+
+    private void TryAnnounceActiveToast()
+    {
+        if (!_viewModel.HasActiveToast)
+        {
+            _lastAnnouncedToastKey = null;
+            return;
+        }
+
+        if (_viewModel.VisualState != NotchVisualState.FullPill ||
+            _viewModel.ActiveOuterMode != OuterPillMode.TransientToast ||
+            !ToastTitleText.IsVisible)
+        {
+            return;
+        }
+
+        var announcement = _viewModel.ToastLiveAnnouncement;
+        if (!string.IsNullOrWhiteSpace(announcement) &&
+            !string.Equals(announcement, _lastAnnouncedToastKey, StringComparison.Ordinal))
+        {
+            _lastAnnouncedToastKey = announcement;
+            var peer = UIElementAutomationPeer.FromElement(ToastTitleText)
+                       ?? UIElementAutomationPeer.CreatePeerForElement(ToastTitleText);
+            peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
     }
 
     private void OnIncomingStateChanged()
@@ -1163,10 +1186,11 @@ public partial class NotchWindow : Window
             _viewModel.CaptureTab.IsResultCardHovering = isInside && _viewModel.VisualState == NotchVisualState.CaptureResult;
 
         bool isInteractiveToast = _viewModel.HasActionableToast || _viewModel.HasDismissibleToast;
-        bool suppressFullPillHoverExpand = _viewModel.VisualState == NotchVisualState.FullPill &&
-            (_viewModel.ActiveOuterMode == OuterPillMode.Recording ||
-             (_viewModel.ActiveOuterMode == OuterPillMode.TransientToast && isInteractiveToast) ||
-             (_viewModel.ActiveOuterMode is OuterPillMode.Meeting or OuterPillMode.CameraMic && (_viewModel.IsMicInUse || _viewModel.IsCameraInUse)));
+        bool suppressFullPillHoverExpand = PillLayoutMath.ShouldSuppressFullPillHoverExpand(
+            _viewModel.VisualState,
+            _viewModel.ActiveOuterMode,
+            _viewModel.IsMicInUse,
+            _viewModel.IsCameraInUse);
 
         bool isPointerOverToastShell = _viewModel.VisualState == NotchVisualState.FullPill &&
             _viewModel.ActiveOuterMode == OuterPillMode.TransientToast &&
@@ -1494,6 +1518,8 @@ public partial class NotchWindow : Window
         }
 
         ApplySatelliteState(state, snap, dpi);
+        if (state == NotchVisualState.FullPill && _viewModel.HasActiveToast)
+            TryAnnounceActiveToast();
     }
 
     private void ApplySatelliteState(NotchVisualState state, bool snap, double dpi)
@@ -1886,8 +1912,6 @@ public partial class NotchWindow : Window
                     int delta = (mods & ModifierKeys.Shift) != 0 ? -1 : 1;
                     int next = (current + delta + OrderedTabs.Length) % OrderedTabs.Length;
                     _viewModel.SelectTabCommand.Execute(OrderedTabs[next]);
-                    UpdateActiveTabContent();
-                    ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
                     e.Handled = true;
                     return;
                 }
@@ -1907,8 +1931,6 @@ public partial class NotchWindow : Window
                     if (tabIndex >= 0 && tabIndex < OrderedTabs.Length)
                     {
                         _viewModel.SelectTabCommand.Execute(OrderedTabs[tabIndex]);
-                        UpdateActiveTabContent();
-                        ApplyVisualState(NotchVisualState.Expanded, snap: false, forceTargetUpdate: true);
                         e.Handled = true;
                         return;
                     }
@@ -2139,15 +2161,36 @@ public partial class NotchWindow : Window
 
     private void ShowFocusContextMenu(FrameworkElement target)
     {
+        if (_activeFocusContextMenu is { IsOpen: true } previousMenu)
+            previousMenu.IsOpen = false;
+
         var menu = new ContextMenu();
-        menu.Opened += (_, _) => _viewModel.IsPopupOpen = true;
-        menu.Closed += (_, _) => _viewModel.IsPopupOpen = false;
+        bool countedOpen = false;
+        menu.Opened += (_, _) =>
+        {
+            if (!countedOpen)
+            {
+                countedOpen = true;
+                SetPopupOpen(true);
+            }
+        };
+        menu.Closed += (_, _) =>
+        {
+            if (countedOpen)
+            {
+                countedOpen = false;
+                SetPopupOpen(false);
+            }
+            if (ReferenceEquals(_activeFocusContextMenu, menu))
+                _activeFocusContextMenu = null;
+        };
 
         var openItem = new MenuItem { Header = "Open Focus" };
         if (TryFindResource("IconTimer") is Geometry timerGeo)
             MenuItemAssist.SetIconData(openItem, timerGeo);
         openItem.Click += (_, _) =>
         {
+            _wasInsideWhilePinned = false;
             _viewModel.OpenFocusPane();
             UpdateActiveTabContent();
             ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
@@ -2179,12 +2222,14 @@ public partial class NotchWindow : Window
 
         menu.PlacementTarget = target;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        _activeFocusContextMenu = menu;
         menu.IsOpen = true;
     }
 
     private void HeaderActivityChip_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_viewModel.HeaderActivityKind == SatelliteActivityKind.FocusTimer && sender is FrameworkElement target)
+        if (ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.HeaderChip, _viewModel.HeaderActivityKind) == ActivityClickOutcome.OpenFocusContextMenu &&
+            sender is FrameworkElement target)
         {
             ShowFocusContextMenu(target);
             e.Handled = true;
@@ -2200,7 +2245,7 @@ public partial class NotchWindow : Window
     private void HeaderActivityChip_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if ((e.Key == Key.Apps || (e.Key == Key.F10 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)) &&
-            _viewModel.HeaderActivityKind == SatelliteActivityKind.FocusTimer &&
+            ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.HeaderChip, _viewModel.HeaderActivityKind) == ActivityClickOutcome.OpenFocusContextMenu &&
             sender is FrameworkElement target)
         {
             ShowFocusContextMenu(target);
@@ -2239,7 +2284,8 @@ public partial class NotchWindow : Window
 
     private void SatelliteContainer_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_viewModel.ActiveSatelliteKind == SatelliteActivityKind.FocusTimer && sender is FrameworkElement target)
+        if (ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.Satellite, _viewModel.ActiveSatelliteKind) == ActivityClickOutcome.OpenFocusContextMenu &&
+            sender is FrameworkElement target)
         {
             ShowFocusContextMenu(target);
             e.Handled = true;
@@ -2268,7 +2314,8 @@ public partial class NotchWindow : Window
 
     private void NotchInlineActivityButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_viewModel.InlineActivityKind == SatelliteActivityKind.FocusTimer && sender is FrameworkElement target)
+        if (ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.NotchInline, _viewModel.InlineActivityKind) == ActivityClickOutcome.OpenFocusContextMenu &&
+            sender is FrameworkElement target)
         {
             ShowFocusContextMenu(target);
             e.Handled = true;

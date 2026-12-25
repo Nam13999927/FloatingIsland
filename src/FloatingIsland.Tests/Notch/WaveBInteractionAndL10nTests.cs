@@ -1,4 +1,5 @@
 using FloatingIsland.Core.Capture;
+using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Notch;
 using Xunit;
 
@@ -62,5 +63,26 @@ public sealed class WaveBInteractionAndL10nTests
         Assert.Equal("Unassigned", CaptureUiLabels.FormatHotkeyHint(null));
         Assert.Equal("Unassigned", CaptureUiLabels.FormatHotkeyHint("   "));
         Assert.Equal("Ctrl+Shift+S", CaptureUiLabels.FormatHotkeyHint("Ctrl+Shift+S"));
+    }
+
+    [Fact]
+    public async Task LocalSendClient_EmptyFilesError_UsesEnglishWithoutVietnameseDiacritics()
+    {
+        var peer = new LocalSendPeer(
+            IpAddress: "127.0.0.1",
+            Port: 53317,
+            Protocol: "https",
+            Alias: "Pixel",
+            Version: "2.1",
+            DeviceModel: "Android",
+            DeviceType: "mobile",
+            Fingerprint: "fp-test",
+            LastSeen: DateTimeOffset.UtcNow);
+        var self = new LocalSendDeviceInfo("PC", "2.1", "Windows", "desktop", "self-fp", 53317, "https", Download: false);
+        var client = new LocalSendClient(() => self);
+
+        var result = await client.SendFilesAsync(peer, Array.Empty<string>());
+        Assert.Equal(TransferStatus.Failed, result.Status);
+        Assert.Equal("No valid files to send.", result.ErrorMessage);
     }
 }
