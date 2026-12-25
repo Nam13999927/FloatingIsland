@@ -561,13 +561,144 @@
 
                             <StackPanel Margin="0,12">
                                 <TextBlock Text="Chất liệu đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                <TextBlock Text="Obsidian (đen tuyền), Midnight Glass (trong mờ nhẹ), Adaptive Tint (pha màu ảnh bìa bài hát hoặc màu nhấn)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="Obsidian (đen tuyền), Midnight Glass (trong mờ nhẹ), Adaptive Tint (pha màu ảnh bìa bài hát hoặc màu nhấn), Liquid Glass (kính lỏng khúc xạ nền thật theo thời gian thực)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <controls:SegmentedControl HorizontalAlignment="Left"
                                                            AutomationProperties.Name="Chất liệu đảo"
-                                                           Width="360"
+                                                           Width="440"
                                                            Margin="0,10,0,0"
                                                            Options="{Binding ThemeOptions}"
                                                            SelectedValue="{Binding SelectedTheme, Mode=TwoWay}" />
+
+                                <Border Margin="0,12,0,0"
+                                        Padding="14,12"
+                                        CornerRadius="10"
+                                        Background="{DynamicResource InputBgBrush}"
+                                        BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsLiquidGlassSelected}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Phong cách kính" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                                <TextBlock Text="Crystal trong sáng, Smoky trầm hơn và dịu mắt." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <controls:SegmentedControl Grid.Column="1"
+                                                                       HorizontalAlignment="Right"
+                                                                       VerticalAlignment="Center"
+                                                                       AutomationProperties.Name="Phong cách kính"
+                                                                       Width="172"
+                                                                       Options="{Binding LiquidGlassStyleOptions}"
+                                                                       SelectedValue="{Binding SelectedLiquidGlassStyle, Mode=TwoWay}" />
+                                        </Grid>
+
+                                        <Grid Margin="0,6,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="168" />
+                                                <ColumnDefinition Width="48" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Độ khúc xạ" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
+                                            <Slider Grid.Column="1"
+                                                    Style="{StaticResource DarkSliderStyle}"
+                                                    AutomationProperties.Name="Độ khúc xạ kính lỏng"
+                                                    Minimum="0" Maximum="1"
+                                                    SmallChange="0.05" LargeChange="0.1"
+                                                    TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                    Value="{Binding LiquidGlassRefraction, Mode=TwoWay}"
+                                                    VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding LiquidGlassRefraction, StringFormat={}{0:P0}}"
+                                                       Style="{StaticResource SubtitleTextStyle}"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <Grid Margin="0,6,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="168" />
+                                                <ColumnDefinition Width="48" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Độ mờ kính" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
+                                            <Slider Grid.Column="1"
+                                                    Style="{StaticResource DarkSliderStyle}"
+                                                    AutomationProperties.Name="Độ mờ kính lỏng"
+                                                    Minimum="0" Maximum="1"
+                                                    SmallChange="0.05" LargeChange="0.1"
+                                                    TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                    Value="{Binding LiquidGlassBlur, Mode=TwoWay}"
+                                                    VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding LiquidGlassBlur, StringFormat={}{0:P0}}"
+                                                       Style="{StaticResource SubtitleTextStyle}"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <Grid Margin="0,2,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                                <TextBlock Text="Hiệu ứng giọt nước" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                                <TextBlock Text="Tách và hút dính mềm mượt giữa Đảo chính và viên Satellite ở chế độ Pill." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <controls:ModernToggleSwitch Grid.Column="1"
+                                                                         AutomationProperties.Name="Hiệu ứng giọt nước"
+                                                                         VerticalAlignment="Center"
+                                                                         IsChecked="{Binding LiquidGlassMorphingEnabled, Mode=TwoWay}" />
+                                        </Grid>
+
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding LiquidGlassStatusNotice}"
+                                                       TextWrapping="Wrap"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,12,0"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasLiquidGlassStatusNotice}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <Button Grid.Column="1"
+                                                    Content="Đặt lại mặc định"
+                                                    Style="{StaticResource PillActionButtonStyle}"
+                                                    AutomationProperties.Name="Đặt lại mặc định Liquid Glass"
+                                                    Padding="12,5"
+                                                    FontSize="11"
+                                                    Command="{Binding ResetLiquidGlassDefaultsCommand}"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                             <Separator Background="{DynamicResource HairlineBrush}" />
 

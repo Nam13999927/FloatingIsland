@@ -65,7 +65,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         new SegmentOption("Obsidian", IslandTheme.Obsidian),
         new SegmentOption("Midnight Glass", IslandTheme.MidnightGlass),
-        new SegmentOption("Adaptive Tint", IslandTheme.AdaptiveTint)
+        new SegmentOption("Adaptive Tint", IslandTheme.AdaptiveTint),
+        new SegmentOption("Liquid Glass", IslandTheme.LiquidGlass)
+    };
+
+    public IReadOnlyList<SegmentOption> LiquidGlassStyleOptions { get; } = new[]
+    {
+        new SegmentOption("Crystal", LiquidGlassStyle.Crystal),
+        new SegmentOption("Smoky", LiquidGlassStyle.Smoky)
     };
 
     public IReadOnlyList<SegmentOption> DisplayModeOptions { get; } = new[]
@@ -99,6 +106,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     // Live Visual Settings
     [ObservableProperty] private object _selectedIslandShape = IslandShape.Notch;
     [ObservableProperty] private object _selectedTheme = IslandTheme.Obsidian;
+    [ObservableProperty] private object _selectedLiquidGlassStyle = LiquidGlassStyle.Crystal;
+    [ObservableProperty] private double _liquidGlassRefraction = LiquidGlassSettingsClamp.DefaultRefraction;
+    [ObservableProperty] private double _liquidGlassBlur = LiquidGlassSettingsClamp.DefaultBlur;
+    [ObservableProperty] private bool _liquidGlassMorphingEnabled = true;
+    [ObservableProperty] private string _liquidGlassFallbackReason = string.Empty;
     [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
     [ObservableProperty] private bool _gameModeManualEnabled;
     [ObservableProperty] private bool _hideOnExclusiveFullscreen;
@@ -116,6 +128,33 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string? _selectedMonitorDeviceName;
 
     public bool IsManualScaleSelected => !Equals(SelectedScaleMode, true);
+    public bool IsLiquidGlassSelected => Equals(SelectedTheme, IslandTheme.LiquidGlass);
+
+    public string LiquidGlassStatusNotice
+    {
+        get
+        {
+            if (!IsLiquidGlassSelected)
+                return string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(LiquidGlassFallbackReason))
+                return LiquidGlassFallbackReason;
+
+            if (!_settings.HideIslandFromCapture)
+                return "Lưu ý: Khi bật Liquid Glass, đảo sẽ tự động ẩn khỏi ảnh chụp và quay màn hình để tránh lặp hình.";
+
+            return string.Empty;
+        }
+    }
+
+    public bool HasLiquidGlassStatusNotice => !string.IsNullOrWhiteSpace(LiquidGlassStatusNotice);
+
+    public void SetLiquidGlassFallbackReason(string? reason)
+    {
+        LiquidGlassFallbackReason = reason ?? string.Empty;
+        OnPropertyChanged(nameof(LiquidGlassStatusNotice));
+        OnPropertyChanged(nameof(HasLiquidGlassStatusNotice));
+    }
 
     public string ScaleStatusCaption
     {
@@ -321,6 +360,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         SelectedIslandShape = _settings.IslandShape;
         SelectedTheme = _settings.Theme;
+        SelectedLiquidGlassStyle = _settings.LiquidGlassStyle;
+        LiquidGlassRefraction = LiquidGlassSettingsClamp.ClampUnit(_settings.LiquidGlassRefraction, LiquidGlassSettingsClamp.DefaultRefraction);
+        LiquidGlassBlur = LiquidGlassSettingsClamp.ClampUnit(_settings.LiquidGlassBlur, LiquidGlassSettingsClamp.DefaultBlur);
+        LiquidGlassMorphingEnabled = _settings.LiquidGlassMorphingEnabled;
         SelectedDisplayMode = _settings.DisplayMode;
         GameModeManualEnabled = _settings.GameModeManualEnabled;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
@@ -405,7 +448,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _claudeCodeHookModified = true;
     }
 
-    partial void OnSelectedThemeChanged(object value) => ApplyVisualLive();
+    partial void OnSelectedThemeChanged(object value)
+    {
+        OnPropertyChanged(nameof(IsLiquidGlassSelected));
+        OnPropertyChanged(nameof(LiquidGlassStatusNotice));
+        OnPropertyChanged(nameof(HasLiquidGlassStatusNotice));
+        ApplyVisualLive();
+    }
+    partial void OnSelectedLiquidGlassStyleChanged(object value) => ApplyVisualLive();
+    partial void OnLiquidGlassRefractionChanged(double value) => ApplyVisualLive();
+    partial void OnLiquidGlassBlurChanged(double value) => ApplyVisualLive();
+    partial void OnLiquidGlassMorphingEnabledChanged(bool value) => ApplyVisualLive();
+    partial void OnLiquidGlassFallbackReasonChanged(string value)
+    {
+        OnPropertyChanged(nameof(LiquidGlassStatusNotice));
+        OnPropertyChanged(nameof(HasLiquidGlassStatusNotice));
+    }
     partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
     partial void OnGameModeManualEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnHideOnExclusiveFullscreenChanged(bool value) => ApplyVisualLive();
@@ -437,7 +495,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         WindowsStartupService.SetEnabled(value);
         _settingsStore.Save(_settings);
     }
-    partial void OnHideIslandFromCaptureChanged(bool value) => ApplyStage3Live();
+    partial void OnHideIslandFromCaptureChanged(bool value)
+    {
+        ApplyStage3Live();
+        OnPropertyChanged(nameof(LiquidGlassStatusNotice));
+        OnPropertyChanged(nameof(HasLiquidGlassStatusNotice));
+    }
     partial void OnAutoSaveScreenshotPngChanged(bool value) => ApplyStage3Live();
     partial void OnSelectedRecordingFpsChanged(object value) => ApplyStage3Live();
     partial void OnSelectedRecordingQualityChanged(object value) => ApplyStage3Live();
@@ -493,6 +556,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch { }
     }
 
+    [RelayCommand]
+    private void ResetLiquidGlassDefaults()
+    {
+        bool wasLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            LiquidGlassSettingsClamp.ResetToDefaults(_settings);
+            SelectedLiquidGlassStyle = _settings.LiquidGlassStyle;
+            LiquidGlassRefraction = _settings.LiquidGlassRefraction;
+            LiquidGlassBlur = _settings.LiquidGlassBlur;
+            LiquidGlassMorphingEnabled = _settings.LiquidGlassMorphingEnabled;
+        }
+        finally
+        {
+            _isLoading = wasLoading;
+        }
+        ApplyVisualLive();
+    }
+
     private void ApplyVisualLive()
     {
         if (_isLoading)
@@ -502,6 +585,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _settings.IslandShape = shape;
         if (SelectedTheme is IslandTheme theme)
             _settings.Theme = theme;
+        if (SelectedLiquidGlassStyle is LiquidGlassStyle glassStyle)
+            _settings.LiquidGlassStyle = glassStyle;
+        _settings.LiquidGlassRefraction = Math.Round(LiquidGlassSettingsClamp.ClampUnit(LiquidGlassRefraction, LiquidGlassSettingsClamp.DefaultRefraction) * 20.0) / 20.0;
+        _settings.LiquidGlassBlur = Math.Round(LiquidGlassSettingsClamp.ClampUnit(LiquidGlassBlur, LiquidGlassSettingsClamp.DefaultBlur) * 20.0) / 20.0;
+        _settings.LiquidGlassMorphingEnabled = LiquidGlassMorphingEnabled;
         if (SelectedDisplayMode is NotchDisplayMode mode)
             _settings.DisplayMode = mode;
 
@@ -525,6 +613,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.MonitorSelectionVersion = 2;
 
         OnPropertyChanged(nameof(ScaleStatusCaption));
+        OnPropertyChanged(nameof(IsLiquidGlassSelected));
+        OnPropertyChanged(nameof(LiquidGlassStatusNotice));
+        OnPropertyChanged(nameof(HasLiquidGlassStatusNotice));
         VisualSettingsChanged?.Invoke();
 
         _visualSaveTimer.Stop();

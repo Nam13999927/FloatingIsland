@@ -473,6 +473,12 @@ public partial class App : Application
                 settingsVm.ActiveSection = targetSection.Value;
 
             settingsVm.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
+            settingsVm.SetLiquidGlassFallbackReason(_notchWindow.LiquidGlassFallbackReason);
+            void OnNotchLiquidGlassStatusChanged(string? reason)
+            {
+                Dispatcher.BeginInvoke(() => _settingsVm?.SetLiquidGlassFallbackReason(reason));
+            }
+            _notchWindow.LiquidGlassStatusChanged += OnNotchLiquidGlassStatusChanged;
             settingsVm.VisualSettingsChanged += () =>
             {
                 ApplyCurrentTheme();
@@ -504,6 +510,7 @@ public partial class App : Application
             _settingsWindow = new SettingsWindow(settingsVm);
             _settingsWindow.Closed += (_, _) =>
             {
+                _notchWindow.LiquidGlassStatusChanged -= OnNotchLiquidGlassStatusChanged;
                 _settingsWindow = null;
                 _settingsVm = null;
             };
