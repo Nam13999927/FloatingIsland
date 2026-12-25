@@ -81,7 +81,9 @@ public sealed class ThemePaletteBuilderTests
             ThemePaletteBuilder.Build(IslandTheme.Obsidian),
             ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: false),
             ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: true),
-            ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, new ArgbColor(0xFF, 0xFF, 0x40, 0x80))
+            ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, new ArgbColor(0xFF, 0xFF, 0x40, 0x80)),
+            ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: false),
+            ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: true)
         };
 
         foreach (var p in palettes)
@@ -161,6 +163,37 @@ public sealed class ThemePaletteBuilderTests
 
         AssertDualStrokeFocusContrast(ThemePaletteBuilder.Build(IslandTheme.Obsidian), "Obsidian");
         AssertDualStrokeFocusContrast(ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: true), "MidnightGlassOpaque");
+        AssertDualStrokeFocusContrast(ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: false), "LiquidGlass");
+        AssertDualStrokeFocusContrast(ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: true), "LiquidGlassFallback");
+    }
+
+    [Fact]
+    public void LiquidGlass_TranslucentAndFallback_PreserveSharedStaticShellAndBrightTextTokens()
+    {
+        var active = ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: false);
+        Assert.True(active.NotchBg.A > 0);
+        Assert.True(active.ShellRim.A > 0);
+        Assert.Equal(new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF), active.TextPrimary);
+        Assert.Equal(new ArgbColor(0xCC, 0xFF, 0xFF, 0xFF), active.TextSecondary);
+        Assert.Equal(new ArgbColor(0xAD, 0xFF, 0xFF, 0xFF), active.TextMuted);
+        Assert.Equal(0xFF, active.SettingsBg.A);
+        Assert.Equal(0xFF, active.SettingsSidebar.A);
+        Assert.Equal(0xFF, active.SettingsCard.A);
+        Assert.Equal(0xFF, active.ToolTipBg.A);
+        Assert.True(active.CardBg.A < 0xFF);
+        Assert.True(active.NavTrackBg.A < 0xFF);
+
+        var fallback = ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: true);
+        Assert.Equal(0xFF, fallback.NotchBg.A);
+        Assert.Equal(0xFF, fallback.SidebarBg.A);
+        Assert.Equal(0xFF, fallback.CardBg.A);
+        Assert.Equal(0xFF, fallback.MediaCardBg.A);
+        Assert.Equal(0xFF, fallback.NavTrackBg.A);
+        Assert.Equal(0xFF, fallback.InputBg.A);
+        Assert.Equal(0xFF, fallback.ShadowLayerFill.A);
+        Assert.Equal(0xFF, fallback.ToolTipBg.A);
+        Assert.Equal((active.NotchBg.R, active.NotchBg.G, active.NotchBg.B),
+            (fallback.NotchBg.R, fallback.NotchBg.G, fallback.NotchBg.B));
     }
 
     private static void AssertHighContrastReadability(IslandThemePalette palette, string name)

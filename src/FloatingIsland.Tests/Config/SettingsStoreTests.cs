@@ -242,6 +242,60 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(0.85, loaded.IslandScale);
     }
 
+    [Fact]
+    public void LiquidGlass_DefaultsAndRoundTrip_SerializeProperly()
+    {
+        var store = new SettingsStore(_settingsPath);
+        var defaults = new AppSettings();
+        Assert.Equal(LiquidGlassStyle.Crystal, defaults.LiquidGlassStyle);
+        Assert.Equal(0.70, defaults.LiquidGlassRefraction);
+        Assert.Equal(0.45, defaults.LiquidGlassBlur);
+        Assert.True(defaults.LiquidGlassMorphingEnabled);
+
+        defaults.Theme = IslandTheme.LiquidGlass;
+        defaults.LiquidGlassStyle = LiquidGlassStyle.Smoky;
+        defaults.LiquidGlassRefraction = 0.85;
+        defaults.LiquidGlassBlur = 0.30;
+        defaults.LiquidGlassMorphingEnabled = false;
+        store.Save(defaults);
+
+        var rawJson = File.ReadAllText(_settingsPath);
+        Assert.Contains("\"LiquidGlass\"", rawJson);
+        Assert.Contains("\"Smoky\"", rawJson);
+
+        var loaded = store.Load();
+        Assert.Equal(IslandTheme.LiquidGlass, loaded.Theme);
+        Assert.Equal(LiquidGlassStyle.Smoky, loaded.LiquidGlassStyle);
+        Assert.Equal(0.85, loaded.LiquidGlassRefraction);
+        Assert.Equal(0.30, loaded.LiquidGlassBlur);
+        Assert.False(loaded.LiquidGlassMorphingEnabled);
+    }
+
+    [Fact]
+    public void Load_InvalidLiquidGlassValues_ClampsToSafeDefaults()
+    {
+        File.WriteAllText(_settingsPath, """{"theme":"LiquidGlass","liquidGlassRefraction":-5.0,"liquidGlassBlur":999.0}""");
+        var store = new SettingsStore(_settingsPath);
+        var loaded = store.Load();
+
+        Assert.Equal(0.0, loaded.LiquidGlassRefraction);
+        Assert.Equal(1.0, loaded.LiquidGlassBlur);
+
+        loaded.LiquidGlassRefraction = double.NaN;
+        loaded.LiquidGlassBlur = double.PositiveInfinity;
+        LiquidGlassSettingsClamp.Normalize(loaded);
+
+        Assert.Equal(0.70, loaded.LiquidGlassRefraction);
+        Assert.Equal(0.45, loaded.LiquidGlassBlur);
+
+        loaded.LiquidGlassRefraction = double.NegativeInfinity;
+        loaded.LiquidGlassBlur = -0.1;
+        LiquidGlassSettingsClamp.Normalize(loaded);
+
+        Assert.Equal(0.70, loaded.LiquidGlassRefraction);
+        Assert.Equal(0.0, loaded.LiquidGlassBlur);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

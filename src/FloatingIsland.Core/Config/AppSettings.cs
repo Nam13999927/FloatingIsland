@@ -19,7 +19,45 @@ public enum IslandTheme
 {
     Obsidian,
     MidnightGlass,
-    AdaptiveTint
+    AdaptiveTint,
+    LiquidGlass
+}
+
+public enum LiquidGlassStyle
+{
+    Crystal,
+    Smoky
+}
+
+public static class LiquidGlassSettingsClamp
+{
+    public const double DefaultRefraction = 0.70;
+    public const double DefaultBlur = 0.45;
+
+    public static double ClampUnit(double value, double fallback)
+    {
+        if (!double.IsFinite(value))
+            return fallback;
+        return Math.Clamp(value, 0.0, 1.0);
+    }
+
+    public static void Normalize(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Enum.IsDefined(settings.LiquidGlassStyle))
+            settings.LiquidGlassStyle = LiquidGlassStyle.Crystal;
+        settings.LiquidGlassRefraction = ClampUnit(settings.LiquidGlassRefraction, DefaultRefraction);
+        settings.LiquidGlassBlur = ClampUnit(settings.LiquidGlassBlur, DefaultBlur);
+    }
+
+    public static void ResetToDefaults(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.LiquidGlassStyle = LiquidGlassStyle.Crystal;
+        settings.LiquidGlassRefraction = DefaultRefraction;
+        settings.LiquidGlassBlur = DefaultBlur;
+        settings.LiquidGlassMorphingEnabled = true;
+    }
 }
 
 public sealed class AppSettings
@@ -27,6 +65,10 @@ public sealed class AppSettings
     public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.AutoSlim;
     public IslandShape IslandShape { get; set; } = IslandShape.Notch;
     public IslandTheme Theme { get; set; } = IslandTheme.Obsidian;
+    public LiquidGlassStyle LiquidGlassStyle { get; set; } = LiquidGlassStyle.Crystal;
+    public double LiquidGlassRefraction { get; set; } = LiquidGlassSettingsClamp.DefaultRefraction;
+    public double LiquidGlassBlur { get; set; } = LiquidGlassSettingsClamp.DefaultBlur;
+    public bool LiquidGlassMorphingEnabled { get; set; } = true;
     public bool AutoIslandScale { get; set; } = true;
     public double IslandScale { get; set; } = 1.0;
     public bool ShowCopyToastOnIsland { get; set; } = true;

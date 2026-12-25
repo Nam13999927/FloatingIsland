@@ -57,6 +57,7 @@ public sealed class SettingsStore
                 settings.SelectedMonitorDeviceName = null;
                 settings.MonitorSelectionVersion = 2;
             }
+            LiquidGlassSettingsClamp.Normalize(settings);
             return settings;
         }
         catch
@@ -68,6 +69,7 @@ public sealed class SettingsStore
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        LiquidGlassSettingsClamp.Normalize(settings);
 
         var dir = Path.GetDirectoryName(SettingsPath);
         if (!string.IsNullOrEmpty(dir))
