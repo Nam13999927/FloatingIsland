@@ -561,7 +561,7 @@
 
                             <StackPanel Margin="0,12">
                                 <TextBlock Text="Chất liệu đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                <TextBlock Text="Obsidian (đen phần cứng), Midnight Glass (trong mờ nhẹ), Adaptive Tint (pha màu ảnh bìa hoặc accent)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="Obsidian (đen tuyền), Midnight Glass (trong mờ nhẹ), Adaptive Tint (pha màu ảnh bìa bài hát hoặc màu nhấn)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <controls:SegmentedControl HorizontalAlignment="Left"
                                                            AutomationProperties.Name="Chất liệu đảo"
                                                            Width="360"
@@ -578,7 +578,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Chế độ khi phóng to ứng dụng" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Dải mỏng hiện đồng hồ / sóng nhạc; thông báo nhanh vẫn trồi lên ở cả 3 chế độ (trừ Game Mode)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Dải mỏng hiện đồng hồ hoặc sóng nhạc; thông báo nhanh vẫn trồi lên ở cả 3 chế độ (trừ chế độ chơi game)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:SegmentedControl Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                            AutomationProperties.Name="Chế độ khi phóng to ứng dụng"
@@ -596,7 +596,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Tốc độ lò xo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Điều chỉnh độ nhanh khi bung/thu Island." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Điều chỉnh độ nhanh khi mở hoặc thu gọn thanh đảo." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <Slider Grid.Column="1" Style="{StaticResource DarkSliderStyle}" Minimum="0.6" Maximum="1.6"
                                         AutomationProperties.Name="Tốc độ lò xo"
@@ -697,8 +697,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Chế độ Game (Ẩn hoàn toàn)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Ẩn sạch đảo, chặn mọi thông báo và popup LocalSend (có thể bật nhanh từ khay hệ thống)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Chế độ chơi game (ẩn hoàn toàn)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Ẩn hoàn toàn thanh đảo, chặn mọi thông báo và cửa sổ LocalSend (có thể bật nhanh từ khay hệ thống)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Chế độ Game"
@@ -712,11 +712,11 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Tự bật Game Mode khi toàn màn hình / Borderless" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Tự ẩn tuyệt đối khi chơi game Exclusive Fullscreen hoặc Borderless phủ kín màn hình." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Tự ẩn khi toàn màn hình" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Tự ẩn hoàn toàn khi chơi game hoặc xem phim toàn màn hình (kể cả chế độ không viền)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             AutomationProperties.Name="Tự bật Game Mode khi toàn màn hình"
+                                                             AutomationProperties.Name="Tự ẩn khi toàn màn hình"
                                                              IsChecked="{Binding HideOnExclusiveFullscreen, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{DynamicResource HairlineBrush}" />
@@ -727,11 +727,11 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Hiện toast &quot;Đã copy&quot; ngoài vỏ" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Ưu tiên tầng 2 (~2.5s) khi không phát nhạc, tự peek khi Make room." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Hiện thông báo &quot;Đã sao chép&quot; trên thanh đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện khoảng 2,5 giây khi không phát nhạc; tự trồi lên khi thanh đảo đang tự ẩn." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             AutomationProperties.Name="Hiện toast Đã copy ngoài vỏ"
+                                                             AutomationProperties.Name="Hiện thông báo Đã sao chép trên thanh đảo"
                                                              IsChecked="{Binding ShowCopyToastOnIsland, Mode=TwoWay}" />
                             </Grid>
                             <Separator Background="{DynamicResource HairlineBrush}" />
@@ -758,7 +758,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Đồng bộ lời bài hát (lrc.red / LRCLIB)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Hỗ trợ từng từ khi nguồn có word-timing, tự rơi về từng dòng mượt. Chỉ gửi tên bài + nghệ sĩ + thời lượng." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Hỗ trợ chạy từng từ khi nguồn có mốc thời gian chi tiết, tự chuyển về theo dòng mượt. Chỉ gửi tên bài, nghệ sĩ và thời lượng." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Đồng bộ lời bài hát"
@@ -784,7 +784,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hiện lời bài hát trên mặt đảo" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Thay tên bài trên FullPill (36px) bằng lời chạy theo chữ khi đang phát nhạc" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Thay tên bài trên thanh đảo thu gọn bằng lời chạy theo chữ khi đang phát nhạc." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Hiện lời bài hát trên mặt đảo"
@@ -966,7 +966,7 @@
                             <Grid Margin="0,12">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hiển thị ngày cạnh giờ" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Mở rộng đồng hồ ngoài đảo lên 196×36 để hiện thêm ngày." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Mở rộng thanh đồng hồ ngoài đảo để hiện thêm ngày." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Hiển thị ngày cạnh giờ"
@@ -1058,7 +1058,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Tự động nhận từ Thiết bị của tôi" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Chỉ áp dụng cho tầng Thiết bị của tôi khi chứng chỉ mTLS khớp. Thiết bị tin cậy và máy lạ luôn hỏi xác nhận." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Chỉ áp dụng cho Thiết bị của tôi đã xác thực chứng chỉ. Thiết bị tin cậy và máy lạ luôn hỏi xác nhận." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Tự động nhận từ Thiết bị của tôi"
@@ -1088,7 +1088,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Ẩn nội dung gửi tới từ điện thoại" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Che chữ và tên tệp gửi tới trên cả 3 tầng (giữ nút Show để xem nhanh khi cần)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Che chữ và tên tệp gửi tới trên mọi loại thiết bị (dùng nút xem nhanh khi cần)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Ẩn nội dung gửi tới từ điện thoại"
@@ -1097,12 +1097,12 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Thiết bị của tôi (mTLS only, Settings-only promotion) -->
+                    <!-- Thiết bị của tôi -->
                     <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,12" Margin="0,0,0,16"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock Text="Thiết bị của tôi (My Device)" Style="{StaticResource TitleTextStyle}" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="Tự nhận trên cả Private &amp; Public Wi-Fi, tự copy chữ vào Clipboard, giữ nút Open cho file nhận về. Bắt buộc LocalSend hỗ trợ mTLS (v1.18+)."
+                            <TextBlock Text="Thiết bị của tôi" Style="{StaticResource TitleTextStyle}" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="Tự nhận trên cả Wi-Fi riêng tư và công cộng, tự sao chép chữ vào Clipboard và giữ nút mở tệp nhận về. Yêu cầu LocalSend phiên bản v1.18 trở lên (hỗ trợ xác thực chứng chỉ)."
                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,10" />
 
                             <ItemsControl ItemsSource="{Binding MyDevices}">
@@ -1155,7 +1155,7 @@
                                 <Button Grid.Column="1" Style="{StaticResource PillActionButtonStyle}" Content="Xác nhận &amp; Thêm"
                                         Command="{Binding ConfirmAddMyDeviceCommand}" IsEnabled="{Binding HasCandidateDevices}" />
                             </Grid>
-                            <TextBlock Text="{Binding SelectedCandidateFingerprintFull, StringFormat=Fingerprint: {0}}"
+                            <TextBlock Text="{Binding SelectedCandidateFingerprintFull, StringFormat=Mã định danh: {0}}"
                                        FontSize="11" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0">
                                 <TextBlock.Style>
@@ -1172,12 +1172,12 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Thiết bị tin cậy (Trusted) -->
+                    <!-- Thiết bị tin cậy -->
                     <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,12" Margin="0,0,0,16"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock Text="Thiết bị tin cậy (Trusted)" Style="{StaticResource TitleTextStyle}" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="Được phép gửi qua cả trên Wi-Fi công cộng nhưng luôn hỏi xác nhận trước khi nhận. File nhận về gắn Mark of the Web."
+                            <TextBlock Text="Thiết bị tin cậy" Style="{StaticResource TitleTextStyle}" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="Được phép gửi qua cả trên Wi-Fi công cộng nhưng luôn hỏi xác nhận trước khi nhận. Tệp nhận về được gắn cờ cảnh báo nguồn ngoài để an toàn."
                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,8" />
                             <ItemsControl ItemsSource="{Binding TrustedDevices}">
                                 <ItemsControl.ItemTemplate>
@@ -1221,7 +1221,7 @@
                                 Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
                         <Button Style="{StaticResource PillActionButtonStyle}" Content="Quét lại thiết bị LAN"
                                 Command="{Binding RefreshPeersCommand}" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource PillActionButtonStyle}" Content="Copy lệnh Firewall"
+                        <Button Style="{StaticResource PillActionButtonStyle}" Content="Sao chép lệnh mở tường lửa"
                                 Command="{Binding CopyFirewallCommand}" />
                     </StackPanel>
                 </StackPanel>
@@ -1310,7 +1310,7 @@
                     </StackPanel.Style>
 
                     <TextBlock Text="AI Agents &amp; Hooks" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
-                    <TextBlock Text="Theo dõi trạng thái Working / Done của Antigravity, Codex và Claude Code qua hook chính thức (không chặn lệnh)." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
+                    <TextBlock Text="Theo dõi trạng thái đang chạy và hoàn tất của Antigravity, Codex và Claude Code qua kết nối chính thức (không chặn lệnh)." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
                     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,12"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
@@ -1328,7 +1328,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hook chính thức Antigravity" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Ghi vào ~/.gemini/config/hooks.json (chỉ đọc metadata cục bộ)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Ghi vào ~/.gemini/config/hooks.json (chỉ đọc thông tin trạng thái cục bộ)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Hook chính thức Antigravity"
@@ -1343,7 +1343,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Hook chính thức Codex" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Sau khi bật, mở Codex và gõ /hooks để xác nhận tin cậy (trust)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Sau khi bật, mở Codex và gõ /hooks để xác nhận tin cậy." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Hook chính thức Codex"
@@ -1358,7 +1358,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Theo dõi dự phòng App Codex Windows" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Chỉ đọc file metadata phiên cục bộ trong ~/.codex/sessions." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Chỉ đọc thông tin phiên cục bộ trong ~/.codex/sessions." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Theo dõi dự phòng App Codex Windows"
@@ -1401,7 +1401,7 @@
                     </StackPanel.Style>
 
                     <TextBlock Text="Telegram Bot (1 chiều)" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
-                    <TextBlock Text="Kết nối internet tùy chọn duy nhất — gửi thông báo Working / Done về Telegram cá nhân." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
+                    <TextBlock Text="Kết nối internet tùy chọn duy nhất — gửi thông báo đang chạy và hoàn tất về Telegram cá nhân." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,16" />
 
                     <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16,4" Margin="0,0,0,16"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
@@ -1421,7 +1421,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Bot Token (DPAPI)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="Mã Bot Token" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                     <PasswordBox x:Name="TelegramTokenBox" Grid.Column="1" Style="{StaticResource DarkPasswordBoxStyle}"
                                                  AutomationProperties.Name="Telegram Bot Token"
                                                  PasswordChanged="TelegramTokenBox_PasswordChanged"
@@ -1429,7 +1429,7 @@
                                     <Button Grid.Column="2" Style="{StaticResource SubtleActionPillStyle}" Content="Xóa" Margin="8,0,0,0"
                                             Command="{Binding ClearTelegramTokenCommand}" />
                                 </Grid>
-                                <TextBlock Text="Đã mã hóa và lưu Bot Token an toàn bằng Windows DPAPI." Margin="180,4,0,0">
+                                <TextBlock Text="Đã mã hóa và lưu Bot Token an toàn trên máy." Margin="180,4,0,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
                                             <Setter Property="Foreground" Value="{StaticResource DoneFgBrush}" />
@@ -1468,7 +1468,7 @@
                             <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <TextBlock Text="Báo khi phiên hoàn tất (Done)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Text="Báo khi phiên hoàn tất" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Báo khi phiên hoàn tất"
                                                              IsChecked="{Binding TelegramNotifyOnDone, Mode=TwoWay}" />
@@ -1476,7 +1476,7 @@
                             <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
-                                <TextBlock Text="Báo khi bắt đầu chạy (Working)" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Text="Báo khi bắt đầu chạy" Style="{StaticResource TitleTextStyle}" FontSize="12" VerticalAlignment="Center" />
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Báo khi bắt đầu chạy"
                                                              IsChecked="{Binding TelegramNotifyOnWorking, Mode=TwoWay}" />
@@ -1488,7 +1488,7 @@
                         <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
                                 BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
                                 Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource PillActionButtonStyle}" Content="Gửi tin nhắn test"
+                        <Button Style="{StaticResource PillActionButtonStyle}" Content="Gửi tin nhắn thử"
                                 Command="{Binding SendTelegramTestCommand}" />
                         <TextBlock Text="{Binding TelegramStatusText}" Style="{StaticResource CaptionTextStyle}"
                                    VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
@@ -1534,7 +1534,7 @@
                             <Grid Margin="0,12">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Ẩn đảo khỏi ảnh chụp &amp; video quay" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Dùng WDA_EXCLUDEFROMCAPTURE. Tắt đi nếu bạn muốn quay/chụp thấy luôn thanh đảo." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Tự động loại thanh đảo khỏi ảnh chụp và video. Tắt tùy chọn này nếu bạn muốn quay hoặc chụp thấy cả thanh đảo." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Ẩn đảo khỏi ảnh chụp và video quay"
@@ -1545,7 +1545,7 @@
                             <Grid Margin="0,12">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Tự lưu thêm file PNG khi chụp" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Mặc định chụp xong copy thẳng vào Clipboard không hỏi." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Mặc định ảnh chụp được sao chép thẳng vào Clipboard ngay lập tức." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Tự lưu thêm file PNG khi chụp"
@@ -1641,8 +1641,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Thanh âm lượng (Volume Flyout)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Trượt hiện pill % trong 1.5 giây khi thay đổi âm lượng hệ thống." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Thanh âm lượng" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Trượt hiện mức phần trăm trong 1,5 giây khi thay đổi âm lượng hệ thống." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Thanh âm lượng"
@@ -1656,8 +1656,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Thanh độ sáng (Brightness Flyout)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Tự động bỏ qua êm trên màn hình rời không hỗ trợ WMI." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Thanh độ sáng" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Tự động bỏ qua trên màn hình rời không hỗ trợ chỉnh độ sáng phần mềm." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Thanh độ sáng"
@@ -1671,8 +1671,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Chấm cảnh báo Micro (Mic Privacy)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Hiện chấm cam cạnh phải pill khi có app dùng mic. Bấm để tắt/bật nhanh mic." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Chỉ báo Micro" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện chấm cam cạnh phải thanh đảo khi có ứng dụng dùng micro. Bấm để tắt/bật nhanh micro." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Chấm cảnh báo Micro"
@@ -1702,7 +1702,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Che nội dung nhạy cảm mặc định" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Ẩn chi tiết copy toast và tên tệp gửi đi để tránh lộ khi chia sẻ màn hình (riêng nội dung nhận từ điện thoại chỉnh trong mục LocalSend)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Ẩn chi tiết thông báo sao chép và tên tệp gửi đi để tránh lộ khi chia sẻ màn hình (riêng nội dung nhận từ điện thoại chỉnh trong mục LocalSend)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                              AutomationProperties.Name="Che nội dung nhạy cảm mặc định"
@@ -1982,9 +1982,9 @@
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Cam kết cục bộ" Style="{StaticResource TitleTextStyle}" Margin="0,0,0,8" />
-                            <TextBlock Text="• Tệp, Clipboard, File Tray và Ghi chú chỉ nằm trên máy tính và mạng LAN (LocalSend v2)." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
-                            <TextBlock Text="• Lời bài hát đồng bộ (tùy chọn) chỉ gọi chỉ-đọc API mở LRCLIB với cache cục bộ." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
-                            <TextBlock Text="• Không đăng nhập, không cloud lưu file, không telemetry." Style="{StaticResource SubtitleTextStyle}" />
+                            <TextBlock Text="• Tệp, Clipboard, Khay tệp và Ghi chú chỉ lưu trên máy tính và mạng LAN (LocalSend v2)." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
+                            <TextBlock Text="• Lời bài hát đồng bộ (tùy chọn) chỉ đọc từ hai nguồn mở lrc.red và LRCLIB rồi lưu đệm cục bộ." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
+                            <TextBlock Text="• Không đăng nhập, không lưu tệp lên đám mây, không thu thập dữ liệu sử dụng." Style="{StaticResource SubtitleTextStyle}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

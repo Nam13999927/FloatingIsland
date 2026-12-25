@@ -249,7 +249,7 @@ public partial class RegionSelectWindow : Window
 
         if (_mode == RegionSelectionMode.RecordRegion && _clampedToSingleMonitor)
         {
-            HintText.Text = "Giữ trong 1 màn hình";
+            HintText.Text = "Keep within one monitor";
             HintText.Visibility = Visibility.Visible;
         }
         else

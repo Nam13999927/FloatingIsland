@@ -145,7 +145,7 @@ public partial class NotchWindow : Window
         }
         else
         {
-            _clipboardTabView = new ComingSoonTabView("Lịch sử Clipboard", "Lưu văn bản, ảnh thumbnail và đường dẫn tệp cục bộ.");
+            _clipboardTabView = new ComingSoonTabView("Clipboard History", "Store copied text, image thumbnails, and file paths locally.");
         }
 
         if (_viewModel.NotesTab is not null)
@@ -2178,7 +2178,7 @@ public partial class NotchWindow : Window
         menu.Items.Add(resetItem);
 
         menu.PlacementTarget = target;
-        menu.Placement = PlacementMode.Bottom;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
     }
 

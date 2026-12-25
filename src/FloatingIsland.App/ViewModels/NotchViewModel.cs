@@ -734,22 +734,28 @@ public sealed partial class NotchViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void HandleSatellitePrimaryClick() => ExecuteActivityPrimaryAction(ActiveSatelliteKind);
+    private void HandleSatellitePrimaryClick() =>
+        ExecuteActivityOutcome(ActivityInteractionPolicy.ResolvePrimaryClick(ActivityClickSurface.Satellite, ActiveSatelliteKind));
 
     [RelayCommand]
-    private void HandleSatelliteSecondaryClick() => ExecuteActivitySecondaryAction(ActiveSatelliteKind);
+    private void HandleSatelliteSecondaryClick() =>
+        ExecuteActivityOutcome(ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.Satellite, ActiveSatelliteKind));
 
     [RelayCommand]
-    private void HandleHeaderActivityPrimaryClick() => ExecuteActivityPrimaryAction(HeaderActivityKind);
+    private void HandleHeaderActivityPrimaryClick() =>
+        ExecuteActivityOutcome(ActivityInteractionPolicy.ResolvePrimaryClick(ActivityClickSurface.HeaderChip, HeaderActivityKind));
 
     [RelayCommand]
-    private void HandleHeaderActivitySecondaryClick() => ExecuteActivitySecondaryAction(HeaderActivityKind);
+    private void HandleHeaderActivitySecondaryClick() =>
+        ExecuteActivityOutcome(ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.HeaderChip, HeaderActivityKind));
 
     [RelayCommand]
-    private void HandleInlineActivityPrimaryClick() => ExecuteActivityPrimaryAction(InlineActivityKind);
+    private void HandleInlineActivityPrimaryClick() =>
+        ExecuteActivityOutcome(ActivityInteractionPolicy.ResolvePrimaryClick(ActivityClickSurface.NotchInline, InlineActivityKind));
 
     [RelayCommand]
-    private void HandleInlineActivitySecondaryClick() => ExecuteActivitySecondaryAction(InlineActivityKind);
+    private void HandleInlineActivitySecondaryClick() =>
+        ExecuteActivityOutcome(ActivityInteractionPolicy.ResolveSecondaryClick(ActivityClickSurface.NotchInline, InlineActivityKind));
 
     [RelayCommand]
     private void HandleNotchPrivacyDotClick()
@@ -769,7 +775,7 @@ public sealed partial class NotchViewModel : ObservableObject
             SatelliteActivityKind.AgentWaitingApproval =>
                 $"{NowTab.PrimaryAgentSession?.WorkspaceName ?? "Agent"} · Review needed — click to open",
             SatelliteActivityKind.FocusTimer =>
-                $"Focus {FocusRemainingText}{(IsFocusPaused ? " (Paused)" : string.Empty)} — click to {(IsFocusPaused ? "resume" : "pause")} · right-click for menu",
+                ActivityInteractionPolicy.FormatFocusInlineTooltip(FocusRemainingText, IsFocusPaused),
             SatelliteActivityKind.ActiveTransfer =>
                 $"Sending {LocalSendTab.ActiveProgressPercent:0}% — click to open LocalSend",
             SatelliteActivityKind.AgentWorking =>
@@ -801,49 +807,40 @@ public sealed partial class NotchViewModel : ObservableObject
         _ => string.Empty
     };
 
-    private void ExecuteActivityPrimaryAction(SatelliteActivityKind kind)
+    private void ExecuteActivityOutcome(ActivityClickOutcome outcome)
     {
-        switch (kind)
+        switch (outcome)
         {
-            case SatelliteActivityKind.FocusTimer:
+            case ActivityClickOutcome.ToggleFocusPause:
                 NowTab.ToggleFocusPauseCommand.Execute(null);
                 break;
-            case SatelliteActivityKind.AgentWorking:
-            case SatelliteActivityKind.AgentWaitingApproval:
+            case ActivityClickOutcome.OpenFocusContextMenu:
+                OpenFocusPane();
+                break;
+            case ActivityClickOutcome.OpenAgentPane:
                 OpenAgentPane();
                 break;
-            case SatelliteActivityKind.Media:
+            case ActivityClickOutcome.ToggleMediaPlayPause:
                 NowTab.PlayPauseCommand.Execute(null);
                 break;
-            case SatelliteActivityKind.Meeting:
-            case SatelliteActivityKind.CameraMic:
+            case ActivityClickOutcome.OpenMediaLyrics:
+                ActiveTab = NotchTabKind.Now;
+                NowTab.SelectLyricsPaneCommand.Execute(null);
+                IsPinnedOpen = true;
+                EvaluateState();
+                break;
+            case ActivityClickOutcome.ToggleMicMute:
                 ToggleMicMute();
                 break;
-            case SatelliteActivityKind.Recording:
+            case ActivityClickOutcome.OpenCaptureRecording:
                 if (CaptureTab is not null)
                     CaptureTab.ActiveCaptureMode = Core.Capture.CaptureModeHelper.RecordingTimerTargetMode;
                 ActiveTab = NotchTabKind.Capture;
                 IsPinnedOpen = true;
                 EvaluateState();
                 break;
-            case SatelliteActivityKind.ActiveTransfer:
+            case ActivityClickOutcome.OpenLocalSend:
                 ActiveTab = NotchTabKind.LocalSend;
-                IsPinnedOpen = true;
-                EvaluateState();
-                break;
-        }
-    }
-
-    private void ExecuteActivitySecondaryAction(SatelliteActivityKind kind)
-    {
-        switch (kind)
-        {
-            case SatelliteActivityKind.FocusTimer:
-                OpenFocusPane();
-                break;
-            case SatelliteActivityKind.Media:
-                ActiveTab = NotchTabKind.Now;
-                NowTab.SelectLyricsPaneCommand.Execute(null);
                 IsPinnedOpen = true;
                 EvaluateState();
                 break;

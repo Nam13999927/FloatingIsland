@@ -9,7 +9,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Sub-mode SegmentedControl (Chụp ảnh | Quay màn hình) -->
+        <!-- Sub-mode SegmentedControl (Screenshot | Record) -->
         <controls:SegmentedControl Grid.Row="0"
                                    AutomationProperties.Name="Capture mode"
                                    Width="240"
@@ -60,8 +60,8 @@
                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
                                     </DockPanel>
-                                    <TextBlock Text="Vùng chọn" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
-                                    <TextBlock Text="Kéo chọn &amp; copy ngay" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                    <TextBlock Text="Region" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                    <TextBlock Text="Drag to select &amp; copy" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -85,8 +85,8 @@
                                 <StackPanel>
                                     <Path Data="{StaticResource IconMonitor}" Style="{StaticResource LucideIconPathStyle}"
                                           Width="20" Height="20" Stroke="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="Toàn màn hình" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
-                                    <TextBlock Text="Màn hình đang neo đảo" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                    <TextBlock Text="Full Screen" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                    <TextBlock Text="Current island display" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -110,8 +110,8 @@
                                 <StackPanel>
                                     <Path Data="{StaticResource IconSquare}" Style="{StaticResource LucideIconPathStyle}"
                                           Width="20" Height="20" Stroke="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="Cửa sổ" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
-                                    <TextBlock Text="Rê chọn cửa sổ cần chụp" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                    <TextBlock Text="Window" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                    <TextBlock Text="Hover to pick a window" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -145,7 +145,7 @@
                         </StackPanel.Style>
                         <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}"
                               Width="20" Height="20" Stroke="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" />
-                        <TextBlock Text="Ảnh chụp gần nhất sẽ hiện ở đây."
+                        <TextBlock Text="Your latest screenshot will appear here."
                                    Style="{StaticResource CaptionTextStyle}" FontSize="11" VerticalAlignment="Center" />
                     </StackPanel>
 
@@ -173,7 +173,7 @@
                         </Border>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="Ảnh chụp gần nhất" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Text="Latest screenshot" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" />
                             <TextBlock Style="{StaticResource CaptionTextStyle}" FontSize="11" Margin="0,4,0,0"
                                        Typography.NumeralAlignment="Tabular">
                                 <Run Text="{Binding LastScreenshotDimensionsText, Mode=OneWay}" />
@@ -185,7 +185,7 @@
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Copy"
                                     Padding="12,0" Margin="0,0,8,0" Command="{Binding CopyLastScreenshotCommand}" />
-                            <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Lưu PNG"
+                            <Button Style="{StaticResource SecondaryDarkActionPillStyle}" Content="Save PNG"
                                     Padding="12,0" Margin="0,0,8,0" Command="{Binding SaveLastScreenshotCommand}" />
                             <Button Style="{StaticResource PrimaryLightActionPillStyle}" Content="LocalSend"
                                     Padding="12,0" Command="{Binding SendLastScreenshotCommand}" />
@@ -237,8 +237,8 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <Path Data="{StaticResource IconMonitor}" Style="{StaticResource LucideIconPathStyle}"
                                               Width="20" Height="20" Stroke="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Left" />
-                                        <TextBlock Text="Toàn màn hình" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
-                                        <TextBlock Text="Quay màn hình neo đảo" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                        <TextBlock Text="Full Screen" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                        <TextBlock Text="Current island display" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                     </StackPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -263,8 +263,8 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <Path Data="{StaticResource IconCrop}" Style="{StaticResource LucideIconPathStyle}"
                                               Width="20" Height="20" Stroke="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Left" />
-                                        <TextBlock Text="Vùng chọn" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
-                                        <TextBlock Text="Trong 1 màn hình" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                        <TextBlock Text="Region" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                        <TextBlock Text="Single monitor area" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                     </StackPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -289,7 +289,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Data="{StaticResource IconVolume}" Style="{StaticResource LucideIconPathStyle}"
                                       Width="16" Height="16" Stroke="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" />
-                                <TextBlock Text="Âm thanh hệ thống" Style="{StaticResource BaseTextStyle}" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Text="System audio" Style="{StaticResource BaseTextStyle}" FontSize="12" VerticalAlignment="Center" />
                             </StackPanel>
                             <controls:ModernToggleSwitch DockPanel.Dock="Right" HorizontalAlignment="Right"
                                                          AutomationProperties.Name="Record system audio"
@@ -346,10 +346,10 @@
                                 <TextBlock FontWeight="SemiBold" FontSize="12">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Tạm dừng" />
+                                            <Setter Property="Text" Value="Pause" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsRecordingPaused}" Value="True">
-                                                    <Setter Property="Text" Value="Tiếp tục" />
+                                                    <Setter Property="Text" Value="Resume" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -361,7 +361,7 @@
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
-                                            <TextBlock Text="Dừng" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFFFF"
+                                            <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFFFF"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -394,7 +394,7 @@
                                     <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="8" Height="8" Fill="#FFFFFFFF" Margin="0,0,8,0" />
-                                            <TextBlock Text="Bắt đầu quay" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFFFF" />
+                                            <TextBlock Text="Start recording" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFFFF" />
                                         </StackPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>

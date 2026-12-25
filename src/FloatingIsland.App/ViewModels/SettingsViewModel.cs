@@ -71,7 +71,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         new SegmentOption("Dải mỏng", NotchDisplayMode.AutoSlim),
         new SegmentOption("Luôn hiện", NotchDisplayMode.AlwaysFullPill),
-        new SegmentOption("Auto hide", NotchDisplayMode.MakeRoom)
+        new SegmentOption("Tự ẩn", NotchDisplayMode.MakeRoom)
     };
 
     public IReadOnlyList<SegmentOption> ScaleModeOptions { get; } = new[]
@@ -121,18 +121,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         get
         {
             if (IsManualScaleSelected)
-                return "Ghi đè chế độ Tự động — áp cố định cho cả đảo thu gọn và panel.";
+                return "Áp cố định một tỉ lệ cho cả thanh đảo thu gọn và bảng mở rộng.";
 
             var target = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
             var auto = IslandScaleCalculator.ComputeAutoScales(target.Bounds.Width, target.Bounds.Height, target.DpiScale);
-            return $"Đang áp dụng: Thu gọn {Math.Round(auto.CollapsedScale * 100.0):0}% · Panel {Math.Round(auto.PanelScale * 100.0):0}% (tự đổi theo từng màn hình).";
+            return $"Đang áp dụng: Thu gọn {Math.Round(auto.CollapsedScale * 100.0):0}% · Bảng mở rộng {Math.Round(auto.PanelScale * 100.0):0}% (tự điều chỉnh theo màn hình).";
         }
     }
 
     public bool IsPreviewPill => Equals(SelectedIslandShape, IslandShape.Pill);
 
     // Lyrics per-device, per-app & per-track offsets (live bound to NowTabViewModel)
-    public string CurrentOutputDeviceName => _nowTabVm?.CurrentDeviceName ?? "Default audio output";
+    public string CurrentOutputDeviceName => _nowTabVm?.CurrentDeviceName ?? "Thiết bị âm thanh mặc định";
     public string DeviceLyricsOffsetLabel => _nowTabVm?.CurrentDeviceOffsetLabel ?? "0.0s";
     public bool HasActiveAppForLyrics => _nowTabVm?.HasActiveAppForLyrics ?? false;
     public string CurrentAppLyricsLabel => _nowTabVm?.CurrentAppOffsetDisplayName ?? string.Empty;
@@ -680,7 +680,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         var ag = _hookConfigManager.IsAntigravityHookInstalled() ? "Đã gắn" : "Chưa gắn";
         var cdx = _hookConfigManager.IsCodexHookInstalled() ? "Đã gắn" : "Chưa gắn";
         var cc = _hookConfigManager.IsClaudeCodeHookInstalled() ? "Đã gắn" : "Chưa gắn";
-        HookStatusText = $"Antigravity: {ag} · Codex: {cdx} · Claude Code: {cc} (chỉ đọc metadata, không chặn lệnh)";
+        HookStatusText = $"Antigravity: {ag} · Codex: {cdx} · Claude Code: {cc} (chỉ đọc trạng thái phiên, không chặn lệnh)";
     }
 
     [RelayCommand]
@@ -720,7 +720,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             Clipboard.SetText(cmd);
-            ServerStatusText = "Đã copy lệnh mở Firewall (chỉ profile Private, gồm cổng QR) vào Clipboard.";
+            ServerStatusText = "Đã sao chép lệnh mở tường lửa Windows (chỉ mạng riêng tư, gồm cổng QR) vào Clipboard.";
         }
         catch
         {
@@ -744,7 +744,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         HasSavedTelegramToken = false;
         ClearTokenBoxRequested?.Invoke();
         _settingsStore.Save(_settings);
-        TelegramStatusText = "Đã xóa Bot Token khỏi DPAPI.";
+        TelegramStatusText = "Đã xóa mã Bot Token đã lưu.";
     }
 
     [RelayCommand]
@@ -762,11 +762,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         if (string.IsNullOrWhiteSpace(token))
         {
-            TelegramStatusText = "Vui lòng nhập Telegram Bot Token trước khi test.";
+            TelegramStatusText = "Vui lòng nhập mã Telegram Bot Token trước khi gửi thử.";
             return;
         }
 
-        TelegramStatusText = "Đang gửi tin nhắn test...";
+        TelegramStatusText = "Đang gửi tin nhắn thử...";
         var (_, message) = await _telegramNotifier.SendTestMessageAsync(token, TelegramChatId);
         TelegramStatusText = message;
     }
@@ -885,7 +885,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             TelegramTokenInput = string.Empty;
             HasSavedTelegramToken = true;
             ClearTokenBoxRequested?.Invoke();
-            TelegramStatusText = "Đã mã hóa Bot Token bằng DPAPI và lưu cấu hình.";
+            TelegramStatusText = "Đã mã hóa và lưu Bot Token an toàn.";
         }
 
         _settingsStore.Save(_settings);

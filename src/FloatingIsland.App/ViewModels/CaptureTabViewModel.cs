@@ -36,8 +36,8 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<SegmentOption> CaptureModeOptions { get; } = new[]
     {
-        new SegmentOption("Chụp ảnh", CaptureSubMode.Screenshot),
-        new SegmentOption("Quay màn hình", CaptureSubMode.Record)
+        new SegmentOption(CaptureUiLabels.ScreenshotModeLabel, CaptureSubMode.Screenshot),
+        new SegmentOption(CaptureUiLabels.RecordModeLabel, CaptureSubMode.Record)
     };
 
     [ObservableProperty]
@@ -66,7 +66,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _recordSystemAudio;
     [ObservableProperty] private bool _recordMicrophone;
     [ObservableProperty] private int _recordingFps = 30;
-    [ObservableProperty] private string _recordingQualityText = "Chuẩn";
+    [ObservableProperty] private string _recordingQualityText = "Standard";
 
     [ObservableProperty] private RecordingState _recordingState = RecordingState.Idle;
     [ObservableProperty] private bool _isRecordingActive;
@@ -164,14 +164,9 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         RecordSystemAudio = _settings.RecordSystemAudio;
         RecordMicrophone = _settings.RecordMicrophone;
         RecordingFps = _settings.RecordingFps >= 60 ? 60 : 30;
-        RecordingQualityText = _settings.RecordingQuality switch
-        {
-            "Compact" => "Nhẹ",
-            "High" => "Cao",
-            _ => "Chuẩn"
-        };
-        ScreenshotHotkeyHint = string.IsNullOrWhiteSpace(_settings.ScreenshotHotkey) ? "Chưa gán" : _settings.ScreenshotHotkey;
-        RecordHotkeyHint = string.IsNullOrWhiteSpace(_settings.RecordHotkey) ? "Chưa gán" : _settings.RecordHotkey;
+        RecordingQualityText = CaptureUiLabels.FormatQualityLabel(_settings.RecordingQuality);
+        ScreenshotHotkeyHint = CaptureUiLabels.FormatHotkeyHint(_settings.ScreenshotHotkey);
+        RecordHotkeyHint = CaptureUiLabels.FormatHotkeyHint(_settings.RecordHotkey);
         UpdateBorderAffinity();
     }
 
@@ -213,7 +208,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusToastRequested?.Invoke("Lỗi chụp màn hình", ex.Message, "Alert");
+            StatusToastRequested?.Invoke("Screenshot failed", ex.Message, "Alert");
         }
         finally
         {
@@ -244,7 +239,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusToastRequested?.Invoke("Lỗi chụp màn hình", ex.Message, "Alert");
+            StatusToastRequested?.Invoke("Screenshot failed", ex.Message, "Alert");
         }
         finally
         {
@@ -298,11 +293,11 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         try
         {
             var path = CapturedImageHelper.SavePng(LastScreenshot, _settings.CaptureSaveDir, "Screenshot");
-            StatusToastRequested?.Invoke("Đã lưu PNG", Path.GetFileName(path), "Check");
+            StatusToastRequested?.Invoke("PNG saved", Path.GetFileName(path), "Check");
         }
         catch (Exception ex)
         {
-            StatusToastRequested?.Invoke("Lỗi lưu ảnh", ex.Message, "Alert");
+            StatusToastRequested?.Invoke("Save failed", ex.Message, "Alert");
         }
     }
 
@@ -317,7 +312,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusToastRequested?.Invoke("Lỗi gửi LocalSend", ex.Message, "Alert");
+            StatusToastRequested?.Invoke("LocalSend failed", ex.Message, "Alert");
         }
     }
 
@@ -389,7 +384,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             CloseRegionBorder();
-            StatusToastRequested?.Invoke("Lỗi quay màn hình", ex.Message, "Alert");
+            StatusToastRequested?.Invoke("Recording failed", ex.Message, "Alert");
         }
         finally
         {
@@ -455,7 +450,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         _dispatcher.BeginInvoke(() =>
         {
             CloseRegionBorder();
-            StatusToastRequested?.Invoke("Lỗi quay màn hình", error, "Alert");
+            StatusToastRequested?.Invoke("Recording failed", error, "Alert");
             RecordingStateChanged?.Invoke();
         });
     }
@@ -464,7 +459,7 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
     {
         _dispatcher.BeginInvoke(() =>
         {
-            StatusToastRequested?.Invoke("Lưu ý ghi hình", warning, "Alert");
+            StatusToastRequested?.Invoke("Recording notice", warning, "Alert");
         });
     }
 
@@ -533,13 +528,13 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
         {
             var peer = _localSendTab.Peers[0];
             _ = _localSendTab.SendPathsInternalAsync(peer, new[] { filePath });
-            StatusToastRequested?.Invoke("Đang gửi LocalSend", Path.GetFileName(filePath), "Check");
+            StatusToastRequested?.Invoke("Sending via LocalSend", Path.GetFileName(filePath), "Check");
         }
         else
         {
             _localSendTab.AddPathsToTray(new[] { filePath });
             StatusToastRequested?.Invoke(
-                _localSendTab.Peers.Count == 0 ? "Đã giữ ở Khay file" : "Đã thêm vào Khay file",
+                _localSendTab.Peers.Count == 0 ? "Kept in File Tray" : "Added to File Tray",
                 Path.GetFileName(filePath),
                 "Check");
         }
