@@ -186,6 +186,9 @@ public partial class LocalSendTabView : UserControl
 
     private void PeerRow_Click(object sender, MouseButtonEventArgs e)
     {
+        if (IsInsideButton(e.OriginalSource as DependencyObject))
+            return;
+
         if (DataContext is LocalSendTabViewModel vm &&
             sender is FrameworkElement fe &&
             fe.Tag is LocalSendPeer peer)
@@ -193,6 +196,43 @@ public partial class LocalSendTabView : UserControl
             vm.SelectPeerCommand.Execute(peer);
             InternalDragStateChanged?.Invoke(false);
         }
+    }
+
+    private void PeerMoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn)
+            return;
+
+        DependencyObject? cur = btn;
+        Border? peerRow = null;
+        while (cur is not null)
+        {
+            if (cur is Border b && b.Name == "PeerRow")
+            {
+                peerRow = b;
+                break;
+            }
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+
+        if (peerRow?.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = btn;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+        e.Handled = true;
+    }
+
+    private static bool IsInsideButton(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is Button)
+                return true;
+            source = VisualTreeHelper.GetParent(source);
+        }
+        return false;
     }
 
     private void PeerRow_PreviewKeyDown(object sender, KeyEventArgs e)

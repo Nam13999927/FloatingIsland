@@ -33,50 +33,83 @@
                         <ItemsControl ItemsSource="{Binding Filters}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Command="{Binding DataContext.SelectFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" Margin="0,0,0,3" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Pill" Background="Transparent" CornerRadius="8" Padding="8,6">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock x:Name="Lbl" Grid.Column="0" Text="{Binding Label}"
-                                                                   Style="{StaticResource CaptionTextStyle}"
-                                                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
-                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                        <TextBlock x:Name="Cnt" Grid.Column="1" Text="{Binding Count}"
-                                                                   Style="{StaticResource CaptionTextStyle}"
-                                                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
-                                                                   Typography.NumeralAlignment="Tabular" Margin="6,0,0,0"
-                                                                   VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Pill" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
-                                                    </Trigger>
-                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter TargetName="Pill" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
-                                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                        <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
-                                                        <Setter TargetName="Cnt" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                                                    </DataTrigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                        <Button.ContextMenu>
-                                            <ContextMenu Opened="FolderContextMenu_Opened" Closed="AnyContextMenu_Closed">
-                                                <MenuItem Header="Delete folder"
-                                                          controls:MenuItemAssist.IsDestructive="True"
-                                                          IsEnabled="{Binding IsCustomFolder}"
-                                                          Click="DeleteFolderMenuItem_Click"
-                                                          Tag="{Binding Key}" />
-                                            </ContextMenu>
-                                        </Button.ContextMenu>
-                                    </Button>
+                                    <Border x:Name="FolderRow" Background="Transparent" CornerRadius="8" Margin="0,0,0,3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0"
+                                                    Command="{Binding DataContext.SelectFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                                                    AutomationProperties.Name="{Binding Label}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border Background="Transparent" CornerRadius="8" Padding="8,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock x:Name="Lbl" Grid.Column="0" Text="{Binding Label}"
+                                                                           Style="{StaticResource CaptionTextStyle}"
+                                                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
+                                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                <TextBlock x:Name="Cnt" Grid.Column="1" Text="{Binding Count}"
+                                                                           Style="{StaticResource CaptionTextStyle}"
+                                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
+                                                                           Typography.NumeralAlignment="Tabular" Margin="6,0,0,0"
+                                                                           VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                                <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
+                                                                <Setter TargetName="Cnt" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                            </DataTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <Button.ContextMenu>
+                                                    <ContextMenu Opened="FolderContextMenu_Opened" Closed="AnyContextMenu_Closed">
+                                                        <MenuItem Header="Delete folder"
+                                                                  controls:MenuItemAssist.IsDestructive="True"
+                                                                  IsEnabled="{Binding IsCustomFolder}"
+                                                                  Click="DeleteFolderMenuItem_Click"
+                                                                  Tag="{Binding Key}" />
+                                                    </ContextMenu>
+                                                </Button.ContextMenu>
+                                            </Button>
+                                            <Button x:Name="DeleteFolderBtn" Grid.Column="1"
+                                                    Width="24" Height="24" Margin="0,0,2,0"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource NavIconButtonStyle}"
+                                                    ToolTip="Delete folder"
+                                                    AutomationProperties.Name="{Binding Label, StringFormat='Delete folder {0}'}"
+                                                    Command="{Binding DataContext.DeleteFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding Key}"
+                                                    Opacity="0.6" Visibility="Collapsed">
+                                                <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}"
+                                                      Width="10" Height="10" Stroke="{DynamicResource TextSecondaryBrush}" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomFolder}" Value="True">
+                                            <Setter TargetName="DeleteFolderBtn" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter TargetName="FolderRow" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
+                                        </DataTrigger>
+                                        <Trigger SourceName="FolderRow" Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="FolderRow" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
+                                            <Setter TargetName="DeleteFolderBtn" Property="Opacity" Value="1.0" />
+                                        </Trigger>
+                                        <Trigger SourceName="FolderRow" Property="IsKeyboardFocusWithin" Value="True">
+                                            <Setter TargetName="DeleteFolderBtn" Property="Opacity" Value="1.0" />
+                                        </Trigger>
+                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -420,56 +453,76 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <!-- Right slot: persistent amber pin when pinned + hover-revealed Copy & Pin buttons -->
-                                    <Grid Grid.Column="3" VerticalAlignment="Center">
-                                        <Path x:Name="PinnedIndicator" Data="{StaticResource IconPin}" Width="12" Height="12"
-                                              Stroke="{StaticResource AccentAmberBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                              Margin="0,0,6,0" Visibility="Collapsed">
-                                            <Path.Style>
-                                                <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}" />
-                                            </Path.Style>
-                                        </Path>
+                                    <!-- Right slot: persistent Pin when pinned + hover/focus-revealed Copy/Pin + always-visible More button -->
+                                    <StackPanel x:Name="RowActions" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="RowCopyBtn" Width="28" Height="28" Style="{StaticResource NavIconButtonStyle}" ToolTip="Copy"
+                                                AutomationProperties.Name="Copy item"
+                                                Opacity="0" IsHitTestVisible="False"
+                                                Command="{Binding DataContext.CopyItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Path Data="{StaticResource IconCopy}" Style="{StaticResource LucideIconPathStyle}"
+                                                  Width="12" Height="12" Stroke="{DynamicResource TextSecondaryBrush}" />
+                                        </Button>
 
-                                        <StackPanel x:Name="RowActions" Orientation="Horizontal" VerticalAlignment="Center"
-                                                    Opacity="0" IsHitTestVisible="False">
-                                            <Button Width="28" Height="28" Style="{StaticResource NavIconButtonStyle}" ToolTip="Copy"
-                                                    AutomationProperties.Name="Copy item"
-                                                    Command="{Binding DataContext.CopyItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}">
-                                                <Path Data="{StaticResource IconCopy}" Style="{StaticResource LucideIconPathStyle}"
-                                                      Width="12" Height="12" Stroke="{DynamicResource TextSecondaryBrush}" />
-                                            </Button>
+                                        <Button x:Name="RowPinBtn" Width="28" Height="28" Margin="2,0,0,0" ToolTip="Pin"
+                                                Opacity="0" IsHitTestVisible="False"
+                                                Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource NavIconButtonStyle}">
+                                                    <Setter Property="AutomationProperties.Name" Value="Pin item" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                            <Setter Property="AutomationProperties.Name" Value="Unpin item" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <Path Data="{StaticResource IconPin}" Width="12" Height="12">
+                                                <Path.Style>
+                                                    <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+                                                        <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                        </Button>
 
-                                            <Button Width="28" Height="28" Style="{StaticResource NavIconButtonStyle}" Margin="2,0,0,0" ToolTip="Pin"
-                                                    AutomationProperties.Name="Pin item"
-                                                    Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}">
-                                                <Path Data="{StaticResource IconPin}" Width="12" Height="12">
-                                                    <Path.Style>
-                                                        <Style TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
-                                                            <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                                                    <Setter Property="Stroke" Value="{StaticResource AccentAmberBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Path.Style>
-                                                </Path>
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
+                                        <Button x:Name="RowMoreBtn" Width="28" Height="28" Margin="2,0,0,0"
+                                                Style="{StaticResource NavIconButtonStyle}" ToolTip="More actions"
+                                                AutomationProperties.Name="More actions"
+                                                Opacity="0.6"
+                                                Click="RowMoreButton_Click">
+                                            <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource LucideIconPathStyle}"
+                                                  Width="14" Height="14" Stroke="{DynamicResource TextSecondaryBrush}" />
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                    <Setter TargetName="PinnedIndicator" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="RowPinBtn" Property="Opacity" Value="1.0" />
+                                    <Setter TargetName="RowPinBtn" Property="IsHitTestVisible" Value="True" />
                                 </DataTrigger>
                                 <Trigger SourceName="RowCard" Property="IsMouseOver" Value="True">
                                     <Setter TargetName="RowCard" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
-                                    <Setter TargetName="PinnedIndicator" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="RowActions" Property="Opacity" Value="1.0" />
-                                    <Setter TargetName="RowActions" Property="IsHitTestVisible" Value="True" />
+                                    <Setter TargetName="RowCopyBtn" Property="Opacity" Value="1.0" />
+                                    <Setter TargetName="RowCopyBtn" Property="IsHitTestVisible" Value="True" />
+                                    <Setter TargetName="RowPinBtn" Property="Opacity" Value="1.0" />
+                                    <Setter TargetName="RowPinBtn" Property="IsHitTestVisible" Value="True" />
+                                    <Setter TargetName="RowMoreBtn" Property="Opacity" Value="1.0" />
+                                </Trigger>
+                                <Trigger SourceName="RowCard" Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter TargetName="RowCard" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
+                                    <Setter TargetName="RowCopyBtn" Property="Opacity" Value="1.0" />
+                                    <Setter TargetName="RowCopyBtn" Property="IsHitTestVisible" Value="True" />
+                                    <Setter TargetName="RowPinBtn" Property="Opacity" Value="1.0" />
+                                    <Setter TargetName="RowPinBtn" Property="IsHitTestVisible" Value="True" />
+                                    <Setter TargetName="RowMoreBtn" Property="Opacity" Value="1.0" />
                                 </Trigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

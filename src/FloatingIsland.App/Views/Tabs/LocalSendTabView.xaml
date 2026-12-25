@@ -272,11 +272,22 @@
                                         <TextBlock Text="LocalSend · Same Wi-Fi"
                                                    Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" Style="{StaticResource PillActionButtonStyle}" MinHeight="28" Padding="14,3"
-                                            Background="{DynamicResource AccentPrimaryBrush}" BorderBrush="Transparent"
-                                            Foreground="{DynamicResource AccentPrimaryFgBrush}" FontWeight="SemiBold" Content="Send"
-                                            Command="{Binding DataContext.SendFilesToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource PillActionButtonStyle}" MinHeight="28" Padding="14,3"
+                                                Background="{DynamicResource AccentPrimaryBrush}" BorderBrush="Transparent"
+                                                Foreground="{DynamicResource AccentPrimaryFgBrush}" FontWeight="SemiBold" Content="Send"
+                                                Command="{Binding DataContext.SendFilesToPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Width="28" Height="28" Margin="4,0,0,0"
+                                                Style="{StaticResource NavIconButtonStyle}"
+                                                Tag="{Binding}"
+                                                ToolTip="More actions"
+                                                AutomationProperties.Name="{Binding Alias, StringFormat='More actions for {0}'}"
+                                                Click="PeerMoreButton_Click">
+                                            <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource LucideIconPathStyle}"
+                                                  Width="14" Height="14" Stroke="{DynamicResource TextSecondaryBrush}" />
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                             <DataTemplate.Triggers>

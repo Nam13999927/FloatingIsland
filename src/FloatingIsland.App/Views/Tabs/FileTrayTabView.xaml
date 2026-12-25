@@ -177,8 +177,8 @@
                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                                 <Button x:Name="RemoveBtn" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                        AutomationProperties.Name="Remove file"
-                                                        Style="{StaticResource NavIconButtonStyle}" Width="28" Height="28" Opacity="0" IsHitTestVisible="False"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}"
+                                                        Style="{StaticResource NavIconButtonStyle}" Width="28" Height="28" Opacity="0.65"
                                                         Command="{Binding DataContext.RemoveTrayItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}" ToolTip="Remove">
                                                     <Path Data="{StaticResource IconX}" Style="{StaticResource LucideIconPathStyle}" Width="12" Height="12" />
@@ -194,7 +194,10 @@
                                         <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Tile" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                             <Setter TargetName="RemoveBtn" Property="Opacity" Value="1" />
-                                            <Setter TargetName="RemoveBtn" Property="IsHitTestVisible" Value="True" />
+                                        </Trigger>
+                                        <Trigger SourceName="Tile" Property="IsKeyboardFocusWithin" Value="True">
+                                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
+                                            <Setter TargetName="RemoveBtn" Property="Opacity" Value="1" />
                                         </Trigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>

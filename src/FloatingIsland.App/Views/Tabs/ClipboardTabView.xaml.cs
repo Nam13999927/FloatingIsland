@@ -203,6 +203,32 @@ public partial class ClipboardTabView : UserControl
             vm.DeleteItemCommand.Execute(item);
     }
 
+    private void RowMoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn)
+            return;
+
+        DependencyObject? cur = btn;
+        Border? rowCard = null;
+        while (cur is not null)
+        {
+            if (cur is Border b && b.Name == "RowCard")
+            {
+                rowCard = b;
+                break;
+            }
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+
+        if (rowCard?.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = btn;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+        e.Handled = true;
+    }
+
     private void Item_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (sender is not Border rowCard || rowCard.DataContext is not ClipboardItemViewModel item)

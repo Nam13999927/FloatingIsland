@@ -72,5 +72,6 @@
     <StreamGeometry x:Key="IconShield">M12 22s8-4 8-10V5l-8-3l-8 3v7c0 6 8 10 8 10z</StreamGeometry>
     <StreamGeometry x:Key="IconShieldCheck">M12 22s8-4 8-10V5l-8-3l-8 3v7c0 6 8 10 8 10z M9 12l2 2l4-4</StreamGeometry>
     <StreamGeometry x:Key="IconUserCheck">M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8a4 4 0 1 0 0 8z M16 11l2 2l4-4</StreamGeometry>
+    <StreamGeometry x:Key="IconMoreHorizontal">M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
 
 </ResourceDictionary>

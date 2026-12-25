@@ -746,20 +746,10 @@ public sealed partial class NotchViewModel : ObservableObject
     private void HandleHeaderActivitySecondaryClick() => ExecuteActivitySecondaryAction(HeaderActivityKind);
 
     [RelayCommand]
-    private void HandleInlineActivityPrimaryClick()
-    {
-        if (InlineActivityKind == SatelliteActivityKind.FocusTimer)
-            OpenFocusPane();
-        else
-            ExecuteActivityPrimaryAction(InlineActivityKind);
-    }
+    private void HandleInlineActivityPrimaryClick() => ExecuteActivityPrimaryAction(InlineActivityKind);
 
     [RelayCommand]
-    private void HandleInlineActivitySecondaryClick()
-    {
-        if (InlineActivityKind == SatelliteActivityKind.FocusTimer)
-            NowTab.ToggleFocusPauseCommand.Execute(null);
-    }
+    private void HandleInlineActivitySecondaryClick() => ExecuteActivitySecondaryAction(InlineActivityKind);
 
     [RelayCommand]
     private void HandleNotchPrivacyDotClick()
@@ -779,7 +769,7 @@ public sealed partial class NotchViewModel : ObservableObject
             SatelliteActivityKind.AgentWaitingApproval =>
                 $"{NowTab.PrimaryAgentSession?.WorkspaceName ?? "Agent"} · Review needed — click to open",
             SatelliteActivityKind.FocusTimer =>
-                $"Focus {FocusRemainingText}{(IsFocusPaused ? " (Paused)" : string.Empty)} — click to open · right-click to {(IsFocusPaused ? "resume" : "pause")}",
+                $"Focus {FocusRemainingText}{(IsFocusPaused ? " (Paused)" : string.Empty)} — click to {(IsFocusPaused ? "resume" : "pause")} · right-click for menu",
             SatelliteActivityKind.ActiveTransfer =>
                 $"Sending {LocalSendTab.ActiveProgressPercent:0}% — click to open LocalSend",
             SatelliteActivityKind.AgentWorking =>

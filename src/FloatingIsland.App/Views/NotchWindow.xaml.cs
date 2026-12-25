@@ -1003,7 +1003,7 @@ public partial class NotchWindow : Window
         if (_viewModel.LocalSendTab.Peers.Count < 2)
             return;
 
-        MultiPeerWrapPanel.Children.Add(CreateDropTile("File Tray", "IconBookmark", "AccentPrimaryBrush", null, DropToTray_Drop));
+        MultiPeerWrapPanel.Children.Add(CreateDropTile("File Tray", "IconInbox", "AccentPrimaryBrush", null, DropToTray_Drop));
         MultiPeerWrapPanel.Children.Add(CreateDropTile("Share QR", "IconQrCode", "AccentAmberBrush", null, DropToQr_Drop));
         foreach (var peer in _viewModel.LocalSendTab.Peers)
         {
@@ -2137,12 +2137,75 @@ public partial class NotchWindow : Window
         e.Handled = true;
     }
 
+    private void ShowFocusContextMenu(FrameworkElement target)
+    {
+        var menu = new ContextMenu();
+        menu.Opened += (_, _) => _viewModel.IsPopupOpen = true;
+        menu.Closed += (_, _) => _viewModel.IsPopupOpen = false;
+
+        var openItem = new MenuItem { Header = "Open Focus" };
+        if (TryFindResource("IconTimer") is Geometry timerGeo)
+            MenuItemAssist.SetIconData(openItem, timerGeo);
+        openItem.Click += (_, _) =>
+        {
+            _viewModel.OpenFocusPane();
+            UpdateActiveTabContent();
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+        };
+
+        var add5Item = new MenuItem { Header = "+5 min" };
+        if (TryFindResource("IconPlus") is Geometry plusGeo)
+            MenuItemAssist.SetIconData(add5Item, plusGeo);
+        add5Item.Click += (_, _) =>
+        {
+            _viewModel.NowTab.AddFocusFiveMinutesCommand.Execute(null);
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+        };
+
+        var resetItem = new MenuItem { Header = "Reset" };
+        MenuItemAssist.SetIsDestructive(resetItem, true);
+        if (TryFindResource("IconRefresh") is Geometry refreshGeo)
+            MenuItemAssist.SetIconData(resetItem, refreshGeo);
+        resetItem.Click += (_, _) =>
+        {
+            _viewModel.NowTab.ResetFocusCommand.Execute(null);
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+        };
+
+        menu.Items.Add(openItem);
+        menu.Items.Add(add5Item);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(resetItem);
+
+        menu.PlacementTarget = target;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     private void HeaderActivityChip_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_viewModel.HeaderActivityKind == SatelliteActivityKind.FocusTimer && sender is FrameworkElement target)
+        {
+            ShowFocusContextMenu(target);
+            e.Handled = true;
+            return;
+        }
+
         _viewModel.HandleHeaderActivitySecondaryClickCommand.Execute(null);
         UpdateActiveTabContent();
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         e.Handled = true;
+    }
+
+    private void HeaderActivityChip_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if ((e.Key == Key.Apps || (e.Key == Key.F10 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)) &&
+            _viewModel.HeaderActivityKind == SatelliteActivityKind.FocusTimer &&
+            sender is FrameworkElement target)
+        {
+            ShowFocusContextMenu(target);
+            e.Handled = true;
+        }
     }
 
     private void PillPrivacy_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -2176,6 +2239,13 @@ public partial class NotchWindow : Window
 
     private void SatelliteContainer_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_viewModel.ActiveSatelliteKind == SatelliteActivityKind.FocusTimer && sender is FrameworkElement target)
+        {
+            ShowFocusContextMenu(target);
+            e.Handled = true;
+            return;
+        }
+
         _wasInsideWhilePinned = false;
         _viewModel.HandleSatelliteSecondaryClickCommand.Execute(null);
         if (_viewModel.IsPinnedOpen)
@@ -2198,7 +2268,16 @@ public partial class NotchWindow : Window
 
     private void NotchInlineActivityButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_viewModel.InlineActivityKind == SatelliteActivityKind.FocusTimer && sender is FrameworkElement target)
+        {
+            ShowFocusContextMenu(target);
+            e.Handled = true;
+            return;
+        }
+
         _viewModel.HandleInlineActivitySecondaryClickCommand.Execute(null);
+        if (_viewModel.IsPinnedOpen)
+            UpdateActiveTabContent();
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
         e.Handled = true;
     }

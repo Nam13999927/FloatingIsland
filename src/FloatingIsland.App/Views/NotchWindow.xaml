@@ -182,7 +182,7 @@
                                 </Style>
                             </Grid.Style>
                         <!-- 1. FocusTimer -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="Click: Pause/Resume · Right-click: Open Focus">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="Click: Pause/Resume · Right-click: Focus menu">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -2243,7 +2243,7 @@
                                                                 Tag="FileTray"
                                                                 ToolTip="File Tray"
                                                                 Label="File Tray"
-                                                                IconData="{StaticResource IconBookmark}">
+                                                                IconData="{StaticResource IconInbox}">
                                     <controls:ExpandingNavTabButton.Style>
                                         <Style TargetType="{x:Type controls:ExpandingNavTabButton}"
                                                BasedOn="{StaticResource {x:Type controls:ExpandingNavTabButton}}">
@@ -2303,7 +2303,9 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button x:Name="HeaderActivityChip" Height="28" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                     AutomationProperties.Name="{Binding HeaderActivityAutomationName}"
-                                    Click="HeaderActivityChip_Click" MouseRightButtonUp="HeaderActivityChip_MouseRightButtonUp">
+                                    Click="HeaderActivityChip_Click"
+                                    MouseRightButtonUp="HeaderActivityChip_MouseRightButtonUp"
+                                    PreviewKeyDown="HeaderActivityChip_PreviewKeyDown">
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -2577,7 +2579,7 @@
                                                 <Setter Property="Margin" Value="0,0,4,0" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HeaderActivityKind}" Value="{x:Static notch:SatelliteActivityKind.FocusTimer}">
-                                                <Setter Property="ToolTip" Value="Click: Pause/Resume · Right-click: Open Focus" />
+                                                <Setter Property="ToolTip" Value="Click: Pause/Resume · Right-click: Focus menu" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HeaderActivityKind}" Value="{x:Static notch:SatelliteActivityKind.AgentWorking}">
                                                 <Setter Property="ToolTip" Value="Open Agent" />
@@ -2716,7 +2718,7 @@
                                            Stroke="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"
                                            StrokeThickness="1.5" StrokeDashArray="4 3" IsHitTestVisible="False" />
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <Path Data="{StaticResource IconBookmark}" Style="{StaticResource LucideIconPathStyle}"
+                                    <Path Data="{StaticResource IconInbox}" Style="{StaticResource LucideIconPathStyle}"
                                           Width="20" Height="20" Stroke="{DynamicResource AccentPrimaryBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="File Tray" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="Medium"
                                                Margin="0,8,0,0" HorizontalAlignment="Center" />
