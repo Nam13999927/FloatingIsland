@@ -103,6 +103,14 @@ public partial class NotchWindow : Window
     private int _displaySettlePass;
     private bool _contentRevealed = true;
     private FrameworkElement? _pendingRevealHost;
+    private int _revealGeneration;
+    private readonly RectangleGeometry _pillClipGeometry = new();
+    private double _lastNotchClipW = double.NaN;
+    private double _lastNotchClipH = double.NaN;
+    private double _lastNotchClipCorner = double.NaN;
+    private double _lastNotchClipEar = double.NaN;
+    private double _shadowTargetW = 132.0;
+    private double _shadowTargetH = 36.0;
     private bool _wasInsideWhilePinned;
     private bool _isApplyingVisualState;
     private string? _lastAnnouncedToastKey;
@@ -250,6 +258,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.PropertyChanged += OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged += OnPeersCollectionChanged;
         _animator.FrameStepped += OnAnimatorFrameStepped;
+        _animator.Settled += ClearTemporaryMorphCaches;
         Loaded += OnNotchWindowLoaded;
         PreviewMouseMove += OnNotchWindowPreviewMouseMove;
 
@@ -290,21 +299,23 @@ public partial class NotchWindow : Window
         _viewModel.IsReducedMotion = _animator.ReducedMotion;
         PillLyricStrip.ReducedMotion = _animator.ReducedMotion;
         if (_animator.ReducedMotion)
+        {
             _animator.SnapTo("SatScale", 1.0);
+            ClearTemporaryMorphCaches();
+        }
     }
 
     private void RegisterSpringChannels()
     {
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
 
-        // Shell geometry channels (never touch Window.Width/Height or SetWindowPos here!)
+        // Shell geometry channels (never touch Window.Width/Height, SetWindowPos, or ContentHost layout here!)
         // Mild 1-2% overshoot on main Width only; all other geometry channels are critically damped (0% overshoot).
         _animator.Register("Width", 132, v =>
         {
             _curW = Math.Max(4, v);
-            Chrome.Width = _curW;
-            ShadowLayer.Width = _curW;
-            ContentHost.Width = _curW;
+            Chrome.VisualWidth = _curW;
+            UpdateMainShadowGpuScale();
             _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandWidthDamping);
 
@@ -312,9 +323,8 @@ public partial class NotchWindow : Window
         {
             _curH = Math.Max(0, v);
             double renderH = Math.Max(0, _curH);
-            Chrome.Height = renderH;
-            ShadowLayer.Height = renderH;
-            ContentHost.Height = renderH;
+            Chrome.VisualHeight = renderH;
+            UpdateMainShadowGpuScale();
             _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
@@ -327,14 +337,16 @@ public partial class NotchWindow : Window
         _animator.Register("Corner", 18, v =>
         {
             Chrome.CornerRadius = v;
-            ShadowLayer.CornerRadius = v;
+            if (ShadowLayer.CacheMode is null)
+                ShadowLayer.CornerRadius = v;
             _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("Ear", PillLayoutMath.NotchEarRadius, v =>
         {
             Chrome.EarRadius = v;
-            ShadowLayer.EarRadius = v;
+            if (ShadowLayer.CacheMode is null)
+                ShadowLayer.EarRadius = v;
             _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
@@ -545,6 +557,8 @@ public partial class NotchWindow : Window
 
         if (snap)
         {
+            _revealGeneration++;
+            MorphCacheHelper.ResetElementCache(host);
             host.BeginAnimation(OpacityProperty, null);
             host.Opacity = 1.0;
             if (host == ExpandedView)
@@ -555,10 +569,30 @@ public partial class NotchWindow : Window
             return;
         }
 
+        int gen = ++_revealGeneration;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         bool reduced = _animator.ReducedMotion;
         var fadeDuration = TimeSpan.FromMilliseconds(reduced ? 80 : 140);
-        host.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, fadeDuration) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
+        if (host == ExpandedView && !reduced)
+        {
+            MorphCacheHelper.ApplyTemporaryElementCache(ExpandedView, GetEffectiveDpiScale().ScaleX, enableClearType: true);
+        }
+        else
+        {
+            MorphCacheHelper.ResetElementCache(host);
+        }
+
+        var fadeAnim = new DoubleAnimation(1.0, fadeDuration) { EasingFunction = ease };
+        if (host == ExpandedView && !reduced)
+        {
+            fadeAnim.Completed += (_, _) =>
+            {
+                if (_revealGeneration == gen)
+                    MorphCacheHelper.ResetElementCache(ExpandedView);
+            };
+        }
+
+        host.BeginAnimation(OpacityProperty, fadeAnim, HandoffBehavior.SnapshotAndReplace);
         if (host == ExpandedView)
         {
             if (reduced || !slideExpanded)
@@ -597,15 +631,102 @@ public partial class NotchWindow : Window
         _ => null
     };
 
+    private void UpdateMainShadowGpuScale()
+    {
+        if (ShadowLayer.CacheMode is null)
+            return;
+        double sx = _shadowTargetW > 1.0 ? Math.Max(0.01, _curW / _shadowTargetW) : 1.0;
+        double sy = _shadowTargetH > 1.0 ? Math.Max(0.01, _curH / _shadowTargetH) : 1.0;
+        MainShadowScaleTransform.ScaleX = sx;
+        MainShadowScaleTransform.ScaleY = sy;
+    }
+
+    private void BeginMainShadowMorphCache(double targetW, double targetH, double targetCorner, double targetEar, double dpi)
+    {
+        if (IsLiquidGlassLiveActive || _animator.ReducedMotion || targetW <= 4.0 || targetH <= 2.0)
+        {
+            MorphCacheHelper.ResetShadowCache(ShadowLayer, MainShadowScaleTransform, _curW, _curH);
+            ShadowLayer.CornerRadius = Chrome.CornerRadius;
+            ShadowLayer.EarRadius = Chrome.EarRadius;
+            return;
+        }
+
+        _shadowTargetW = targetW;
+        _shadowTargetH = targetH;
+        ShadowLayer.Width = targetW;
+        ShadowLayer.Height = targetH;
+        ShadowLayer.CornerRadius = targetCorner;
+        ShadowLayer.EarRadius = targetEar;
+        MainShadowScaleTransform.CenterX = targetW / 2.0;
+        MainShadowScaleTransform.CenterY = 0.0;
+        MorphCacheHelper.ApplyTemporaryElementCache(ShadowLayer, dpi, enableClearType: false);
+        UpdateMainShadowGpuScale();
+    }
+
+    internal void ClearTemporaryMorphCaches()
+    {
+        _revealGeneration++;
+        MorphCacheHelper.ResetElementCache(ExpandedView);
+        _shadowTargetW = _curW;
+        _shadowTargetH = _curH;
+        MainShadowScaleTransform.CenterX = _curW / 2.0;
+        MainShadowScaleTransform.CenterY = 0.0;
+        MorphCacheHelper.ResetShadowCache(ShadowLayer, MainShadowScaleTransform, _curW, _curH);
+        ShadowLayer.CornerRadius = Chrome.CornerRadius;
+        ShadowLayer.EarRadius = Chrome.EarRadius;
+    }
+
+    private void LockTargetContentSize(NotchVisualState state, double shellW, double shellH, double earInset)
+    {
+        var (view, marginX, marginY) = state switch
+        {
+            NotchVisualState.AutoHidden => ((FrameworkElement?)AutoHiddenStripView, 0.0, 0.0),
+            NotchVisualState.UltraThinStrip => (UltraThinView, 32.0, 0.0),
+            NotchVisualState.FullPill => (FullPillView, 32.0, 0.0),
+            NotchVisualState.Expanded => (ExpandedView, 32.0, 32.0),
+            NotchVisualState.DropToSend => (DropToSendView, 24.0, 24.0),
+            NotchVisualState.IncomingApproval => (IncomingApprovalView, 32.0, 24.0),
+            NotchVisualState.QrShare => (QrShareView, 32.0, 28.0),
+            NotchVisualState.CaptureResult => (CaptureResultView, 32.0, 24.0),
+            _ => (null, 0.0, 0.0)
+        };
+        if (view is null)
+            return;
+
+        var target = TargetContentSizeCalculator.Compute(shellW, shellH, earInset, marginX, marginY);
+        if (double.IsNaN(view.Width) || Math.Abs(view.Width - target.Width) > 0.1)
+            view.Width = target.Width;
+        if (double.IsNaN(view.Height) || Math.Abs(view.Height - target.Height) > 0.1)
+            view.Height = target.Height;
+    }
+
     private void UpdateContentClip()
     {
-        double inset = Chrome.Shape == IslandShape.Notch && _curW > 4.0 && _curH > 2.0
-            ? Math.Clamp(Chrome.EarRadius, 0.0, Math.Min(_curW * 0.15, _curH * 0.48))
-            : 0.0;
-        if (Math.Abs(ContentHost.Padding.Left - inset) > 0.05)
-            ContentHost.Padding = new Thickness(inset, 0, inset, 0);
+        if (Chrome.Shape == IslandShape.Pill)
+        {
+            NotchChrome.UpdatePillClipGeometry(_pillClipGeometry, BaseLayoutWidth, _curW, _curH, Chrome.CornerRadius);
+            if (!ReferenceEquals(ContentHost.Clip, _pillClipGeometry))
+                ContentHost.Clip = _pillClipGeometry;
+            _lastNotchClipW = double.NaN;
+            return;
+        }
 
-        ContentHost.Clip = Chrome.CreateClipGeometry(_curW, _curH);
+        double corner = Chrome.CornerRadius;
+        double ear = Chrome.EarRadius;
+        if (!double.IsNaN(_lastNotchClipW) &&
+            Math.Abs(_curW - _lastNotchClipW) <= 0.25 &&
+            Math.Abs(_curH - _lastNotchClipH) <= 0.25 &&
+            Math.Abs(corner - _lastNotchClipCorner) <= 0.25 &&
+            Math.Abs(ear - _lastNotchClipEar) <= 0.25)
+        {
+            return;
+        }
+
+        _lastNotchClipW = _curW;
+        _lastNotchClipH = _curH;
+        _lastNotchClipCorner = corner;
+        _lastNotchClipEar = ear;
+        ContentHost.Clip = Chrome.CreateCenteredClipGeometry(BaseLayoutWidth, _curW, _curH);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -1942,6 +2063,8 @@ public partial class NotchWindow : Window
         _targetEar = ear;
         _targetMainScale = IslandScaleCalculator.GetTargetScaleForState(state, _scaleProfile);
 
+        LockTargetContentSize(state, w, h, ear);
+
         bool stateOrModeChanged = previousState != state || (state == NotchVisualState.FullPill && previousOuterMode != _viewModel.ActiveOuterMode);
         double delta = Math.Max(Math.Abs(w - _curW), Math.Abs(h - _curH));
         var activeHost = GetActiveContentHost(state);
@@ -1964,6 +2087,7 @@ public partial class NotchWindow : Window
             _animator.SnapTo("ShellOpacity", shellOp);
             _animator.SnapTo("ShadowOpacity", shadowOp);
             _animator.SnapTo("MainScale", _targetMainScale);
+            ClearTemporaryMorphCaches();
             if (_contentClipDirty)
             {
                 _contentClipDirty = false;
@@ -1974,6 +2098,12 @@ public partial class NotchWindow : Window
         }
         else
         {
+            if (stateOrModeChanged)
+                ClearTemporaryMorphCaches();
+
+            if (delta >= PillLayoutMath.MicroMorphDeltaThreshold)
+                BeginMainShadowMorphCache(w, h, corner, ear, dpi);
+
             if (activeHost is not null && stateOrModeChanged && delta >= PillLayoutMath.MicroMorphDeltaThreshold)
             {
                 _morphStartW = _curW;
@@ -2934,6 +3064,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged -= OnPeersCollectionChanged;
         _animator.FrameStepped -= OnAnimatorFrameStepped;
+        _animator.Settled -= ClearTemporaryMorphCaches;
         PreviewMouseMove -= OnNotchWindowPreviewMouseMove;
         _hwndSource?.RemoveHook(WndProc);
         _clipboardMonitor?.Dispose();

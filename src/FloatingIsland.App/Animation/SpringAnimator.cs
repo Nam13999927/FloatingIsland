@@ -22,6 +22,7 @@ public sealed class SpringAnimator : IDisposable
     }
 
     public event Action? FrameStepped;
+    public event Action? Settled;
 
     public bool ReducedMotion { get; set; }
 
@@ -124,6 +125,7 @@ public sealed class SpringAnimator : IDisposable
         if (!anyActive)
         {
             StopSubscription();
+            Settled?.Invoke();
         }
     }
 
