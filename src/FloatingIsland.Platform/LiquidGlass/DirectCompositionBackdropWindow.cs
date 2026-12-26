@@ -21,6 +21,9 @@ public enum BackdropPresentStatus
 /// </summary>
 public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
 {
+    internal const uint SwapChainBufferCount = 3;
+    internal const uint PresentSyncInterval = 0;
+
     private const string WindowClassName = "FloatingIsland.LiquidGlassBackdrop";
     private const uint WsPopup = 0x80000000;
     private const uint WsExNoRedirectionBitmap = 0x00200000;
@@ -233,7 +236,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
                 Stereo = false,
                 SampleDescription = new SampleDescription(1, 0),
                 BufferUsage = Usage.RenderTargetOutput,
-                BufferCount = 2,
+                BufferCount = SwapChainBufferCount,
                 Scaling = Scaling.Stretch,
                 SwapEffect = SwapEffect.FlipDiscard,
                 AlphaMode = AlphaMode.Premultiplied,
@@ -330,7 +333,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             context.OMSetRenderTargets(null as ID3D11RenderTargetView ?? null!);
             context.Flush();
 
-            var res = _swapChain.ResizeBuffers(2, (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
+            var res = _swapChain.ResizeBuffers(SwapChainBufferCount, (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
             if (res.Failure)
                 return false;
 
@@ -433,7 +436,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
 
         try
         {
-            var res = _swapChain.Present(0, PresentFlags.None);
+            var res = _swapChain.Present(PresentSyncInterval, PresentFlags.None);
             if (res.Success)
                 return BackdropPresentStatus.Ok;
 

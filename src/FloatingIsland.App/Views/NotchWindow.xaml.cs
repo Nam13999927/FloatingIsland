@@ -251,6 +251,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.Peers.CollectionChanged += OnPeersCollectionChanged;
         _animator.FrameStepped += OnAnimatorFrameStepped;
         Loaded += OnNotchWindowLoaded;
+        PreviewMouseMove += OnNotchWindowPreviewMouseMove;
 
         RegisterSpringChannels();
 
@@ -834,6 +835,7 @@ public partial class NotchWindow : Window
             _liquidGlassHost.StateChanged += OnLiquidGlassHostStateChanged;
             _liquidGlassHost.PowerResumed += OnLiquidGlassPowerResumed;
         }
+        _liquidGlassHost.SetRefreshRate(_cachedMonitor.RefreshRateHz);
 
         var (canvasX, canvasY, resolvedCW, resolvedCH) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
             _cachedMonitor.Bounds.Left,
@@ -1049,6 +1051,8 @@ public partial class NotchWindow : Window
     private void RefreshMonitorAndScaleProfile()
     {
         _cachedMonitor = MonitorInfoHelper.GetMonitorOrPrimary(_settings.SelectedMonitorDeviceName);
+        _animator.TargetRefreshRateHz = _cachedMonitor.RefreshRateHz;
+        _liquidGlassHost?.SetRefreshRate(_cachedMonitor.RefreshRateHz);
         _scaleProfile = IslandScaleCalculator.ResolveScales(
             _settings.AutoIslandScale,
             _settings.IslandScale,
@@ -1555,6 +1559,21 @@ public partial class NotchWindow : Window
             _viewModel.EvaluateState();
         }
         ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
+    }
+
+    private void OnNotchWindowPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!IsLiquidGlassLiveActive || !_isPointerInsideForGlass || Visibility != Visibility.Visible)
+            return;
+
+        var pos = e.GetPosition(RootGrid);
+        if (Math.Abs(_lastCursorCanvasDipX - pos.X) > 0.5 || Math.Abs(_lastCursorCanvasDipY - pos.Y) > 0.5)
+        {
+            _lastCursorCanvasDipX = pos.X;
+            _lastCursorCanvasDipY = pos.Y;
+            _lastCursorMoveUtc = DateTimeOffset.UtcNow;
+            _liquidGlassHost?.Invalidate();
+        }
     }
 
     private void OnPointerTick(object? sender, EventArgs e)
@@ -2915,6 +2934,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged -= OnPeersCollectionChanged;
         _animator.FrameStepped -= OnAnimatorFrameStepped;
+        PreviewMouseMove -= OnNotchWindowPreviewMouseMove;
         _hwndSource?.RemoveHook(WndProc);
         _clipboardMonitor?.Dispose();
         _pointerTimer.Stop();
