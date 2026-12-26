@@ -31,7 +31,8 @@ public sealed record IslandPointerInput(
     bool IsWindowMovingOrResizing,
     bool IsKeepOpenLocked,
     LogicalRect? SatelliteHitRect = null,
-    LogicalRect? TopTriggerStripRect = null);
+    LogicalRect? TopTriggerStripRect = null,
+    LogicalRect? PopoverHitRect = null);
 
 public sealed class IslandPointerTracker
 {
@@ -110,6 +111,8 @@ public sealed class IslandPointerTracker
         {
             _pillHoverEnterUtc = null;
             var union = input.CurrentShellRect.Union(input.TargetShellRect);
+            if (input.PopoverHitRect is { Width: > 0, Height: > 0 } pop)
+                union = union.Union(pop);
             double left = union.Left - 14.0;
             double right = union.Right + 14.0;
             double bottom = union.Bottom + 14.0;
@@ -186,9 +189,13 @@ public sealed class IslandPointerTracker
         LogicalRect shellRect,
         LogicalRect? topDragStripRect,
         bool isWindowMovingOrResizing,
-        LogicalRect? satelliteRect = null)
+        LogicalRect? satelliteRect = null,
+        LogicalRect? popoverRect = null)
     {
         if (shellRect.Height > 1.0 && shellRect.Contains(canvasDipX, canvasDipY))
+            return true;
+
+        if (popoverRect is { Height: > 1.0, Width: > 1.0 } pop && pop.Contains(canvasDipX, canvasDipY))
             return true;
 
         if (satelliteRect is { Height: > 1.0, Width: > 1.0 } sat && sat.Contains(canvasDipX, canvasDipY))

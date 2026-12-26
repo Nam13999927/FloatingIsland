@@ -34,6 +34,7 @@ public sealed class SettingsStore
 
             var json = File.ReadAllText(SettingsPath);
             bool hasV2MonitorSelection = false;
+            bool hasEnableBatteryMonitor = false;
             using (var doc = JsonDocument.Parse(json))
             {
                 if (doc.RootElement.ValueKind == JsonValueKind.Object)
@@ -45,7 +46,10 @@ public sealed class SettingsStore
                             version >= 2)
                         {
                             hasV2MonitorSelection = true;
-                            break;
+                        }
+                        else if (string.Equals(prop.Name, "enableBatteryMonitor", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasEnableBatteryMonitor = true;
                         }
                     }
                 }
@@ -57,6 +61,13 @@ public sealed class SettingsStore
                 settings.SelectedMonitorDeviceName = null;
                 settings.MonitorSelectionVersion = 2;
             }
+            if (!hasEnableBatteryMonitor && !settings.EnableBluetoothBattery)
+            {
+                settings.EnableBatteryMonitor = false;
+            }
+            settings.BatteryDefaultLowThresholdPercent = Math.Clamp(settings.BatteryDefaultLowThresholdPercent, 5, 50);
+            settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(settings.BatteryDefaultCriticalThresholdPercent, 5, 30);
+            settings.BatteryDevicePreferences ??= new();
             LiquidGlassSettingsClamp.Normalize(settings);
             return settings;
         }

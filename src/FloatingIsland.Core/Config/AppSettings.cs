@@ -1,4 +1,5 @@
 using FloatingIsland.Core.LocalSend;
+using FloatingIsland.Core.SystemFlyouts;
 
 namespace FloatingIsland.Core.Config;
 
@@ -145,6 +146,12 @@ public sealed class AppSettings
     public bool EnableMicPrivacyIndicator { get; set; } = true;
     public bool EnableCameraPrivacyIndicator { get; set; } = true;
     public bool EnableBluetoothBattery { get; set; } = true;
+    public bool EnableBatteryMonitor { get; set; } = true;
+    public bool BatteryShowLaptop { get; set; } = true;
+    public bool EnableLowBatteryAlerts { get; set; } = true;
+    public int BatteryDefaultLowThresholdPercent { get; set; } = BatteryAlertTracker.DefaultLowThreshold;
+    public int BatteryDefaultCriticalThresholdPercent { get; set; } = BatteryAlertTracker.DefaultCriticalThreshold;
+    public List<BatteryDevicePreference> BatteryDevicePreferences { get; set; } = new();
     public bool StartWithWindows { get; set; } = false;
 
     // Wave 2: Privacy & Focus
