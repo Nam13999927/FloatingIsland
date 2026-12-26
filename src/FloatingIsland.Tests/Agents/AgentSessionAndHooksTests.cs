@@ -927,6 +927,65 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Equal("FloatingIsland", received.WorkspaceName);
     }
 
+    [Fact]
+    public void HookConfigManager_AntigravityInstallsPostInvocation_AndDetectsLegacyMissingPostInvocation()
+    {
+        var agPath = Path.Combine(_tempDir, "ag_post_inv.json");
+        var mgr = new HookConfigManager(
+            @"C:\Apps\FloatingIsland.Hook.exe",
+            antigravityHooksPath: agPath,
+            codexHooksPath: Path.Combine(_tempDir, "unused_codex.json"),
+            claudeCodeHooksPath: Path.Combine(_tempDir, "unused_claude.json"));
+
+        mgr.InstallAntigravityHook();
+        Assert.True(mgr.IsAntigravityHookCurrent());
+
+        var doc = JsonNode.Parse(File.ReadAllText(agPath))!.AsObject();
+        var fi = doc["floating-island"]!.AsObject();
+        var postInvArr = fi["PostInvocation"]!.AsArray();
+        Assert.IsType<JsonObject>(postInvArr[0]);
+        Assert.Contains("--event PostInvocation", postInvArr[0]!["command"]!.GetValue<string>());
+        Assert.Null(postInvArr[0]!["matcher"]);
+
+        fi.Remove("PostInvocation");
+        File.WriteAllText(agPath, doc.ToJsonString());
+        Assert.True(mgr.IsAntigravityHookInstalled());
+        Assert.False(mgr.IsAntigravityHookCurrent());
+    }
+
+    [Fact]
+    public void AgentHookDiagnosticLog_RotatesAtLimit_AndLogsSafeMetadataOnly()
+    {
+        var logPath = Path.Combine(_tempDir, "agent-hooks.log");
+        var log = new AgentHookDiagnosticLog(logPath, maxBytes: 400);
+        AgentHookDiagnosticEntry? lastFromEvent = null;
+        log.EntryLogged += e => lastFromEvent = e;
+
+        for (int i = 0; i < 12; i++)
+        {
+            log.LogEvent(
+                source: "store",
+                agent: AgentKind.Antigravity,
+                eventName: "PostInvocation",
+                sessionId: "ec33ebf9-0cba-4100-8142-c61503f6c587",
+                fullyIdle: i % 2 == 0,
+                outcome: "refresh:Working");
+        }
+
+        Assert.True(File.Exists(logPath));
+        Assert.True(File.Exists(logPath + ".1"));
+        Assert.NotNull(lastFromEvent);
+        Assert.Equal("ec33ebf9", lastFromEvent!.SessionIdShort);
+
+        var activeText = File.ReadAllText(logPath);
+        Assert.Contains("src=store", activeText);
+        Assert.Contains("agent=antigravity", activeText);
+        Assert.Contains("event=PostInvocation", activeText);
+        Assert.Contains("sid=ec33ebf9", activeText);
+        Assert.DoesNotContain("ec33ebf9-0cba-4100-8142-c61503f6c587", activeText);
+        Assert.Contains("outcome=refresh:Working", activeText);
+    }
+
     private static string? FindHookExecutable()
     {
 #if DEBUG

@@ -30,7 +30,18 @@ public sealed record AgentHookEvent(
     string? TerminationReason = null,
     string? ToolName = null,
     string? NotificationType = null,
-    string? Message = null);
+    string? Message = null,
+    bool? FullyIdle = null);
+
+public sealed record AgentHookDiagnosticEntry(
+    DateTimeOffset TimestampUtc,
+    string Source,
+    AgentKind Agent,
+    string EventName,
+    string SessionIdShort,
+    bool? FullyIdle,
+    string Outcome,
+    string? ErrorSummary = null);
 
 public sealed class AgentSessionInfo
 {

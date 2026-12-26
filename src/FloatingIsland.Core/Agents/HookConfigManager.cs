@@ -90,6 +90,7 @@ public sealed class HookConfigManager
 
         return HasEventWithCurrentExe("SessionStart", grouped: false) &&
                HasEventWithCurrentExe("PreInvocation", grouped: false) &&
+               HasEventWithCurrentExe("PostInvocation", grouped: false) &&
                HasEventWithCurrentExe("PreToolUse", grouped: true) &&
                HasEventWithCurrentExe("PostToolUse", grouped: true) &&
                HasEventWithCurrentExe("Stop", grouped: false);
@@ -109,6 +110,7 @@ public sealed class HookConfigManager
         {
             ["SessionStart"] = new JsonArray(MakeHandler("SessionStart")),
             ["PreInvocation"] = new JsonArray(MakeHandler("PreInvocation")),
+            ["PostInvocation"] = new JsonArray(MakeHandler("PostInvocation")),
             ["PreToolUse"] = new JsonArray(
                 new JsonObject
                 {
