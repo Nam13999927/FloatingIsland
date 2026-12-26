@@ -48,6 +48,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly DpapiSecretStore? _secretStore;
     private readonly UpdateCoordinator? _updateCoordinator;
     private readonly NowTabViewModel? _nowTabVm;
+    private readonly AgentSessionStore? _agentSessionStore;
     private readonly DispatcherTimer _visualSaveTimer;
     private bool _isLoading = true;
     private bool _initialAntigravityHookEnabled;
@@ -223,6 +224,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _codexSessionWatcherEnabled;
     [ObservableProperty] private bool _claudeCodeHookEnabled;
     [ObservableProperty] private string _hookStatusText = string.Empty;
+    [ObservableProperty] private string _lastHookEventText = "Sự kiện hook gần nhất: Chưa nhận sự kiện nào";
 
     // Telegram Bot
     [ObservableProperty] private bool _telegramEnabled;
@@ -314,7 +316,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         DpapiSecretStore? secretStore = null,
         UpdateCoordinator? updateCoordinator = null,
         TrustedDeviceStore? trustedDeviceStore = null,
-        NowTabViewModel? nowTabVm = null)
+        NowTabViewModel? nowTabVm = null,
+        AgentSessionStore? agentSessionStore = null)
     {
         _settings = settings;
         _settingsStore = settingsStore;
@@ -329,9 +332,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _secretStore = secretStore;
         _updateCoordinator = updateCoordinator;
         _nowTabVm = nowTabVm;
+        _agentSessionStore = agentSessionStore;
 
         if (_nowTabVm is not null)
             _nowTabVm.LyricsTimingSettingsChanged += OnLyricsTimingSettingsChanged;
+        if (_agentSessionStore is not null)
+            _agentSessionStore.LastHookEventChanged += OnLastHookEventChanged;
 
         _peerRegistry.PeersChanged += OnPeersChanged;
         if (_trustedDeviceStore is not null)
@@ -354,6 +360,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshMonitorsAndPeers();
         RefreshServerStatus();
         RefreshHookStatus();
+        RefreshLastHookEvent();
         _isLoading = false;
     }
 
@@ -792,6 +799,41 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         HookStatusText = $"Antigravity: {ag} · Codex: {cdx} · Claude Code: {cc} (chỉ đọc trạng thái phiên, không chặn lệnh)";
     }
 
+    public void RefreshLastHookEvent()
+    {
+        LastHookEventText = FormatLastHookEvent(_agentSessionStore?.LastHookEvent);
+    }
+
+    internal static string FormatLastHookEvent(AgentHookDiagnosticEntry? entry)
+    {
+        if (entry is null)
+            return "Sự kiện hook gần nhất: Chưa nhận sự kiện nào";
+
+        var agentLabel = entry.Agent switch
+        {
+            AgentKind.Codex => "Codex",
+            AgentKind.ClaudeCode => "Claude Code",
+            _ => "Antigravity"
+        };
+        var localTime = entry.TimestampUtc.ToLocalTime().ToString("HH:mm:ss");
+        var idlePart = entry.FullyIdle.HasValue
+            ? $" · fullyIdle={entry.FullyIdle.Value.ToString().ToLowerInvariant()}"
+            : string.Empty;
+        return $"Sự kiện hook gần nhất: {localTime} · {agentLabel} · {entry.EventName} ({entry.SessionIdShort}){idlePart} → {entry.Outcome}";
+    }
+
+    private void OnLastHookEventChanged(AgentHookDiagnosticEntry entry)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(() => LastHookEventText = FormatLastHookEvent(entry));
+            return;
+        }
+
+        LastHookEventText = FormatLastHookEvent(entry);
+    }
+
     [RelayCommand]
     private void SelectSection(SettingsSection section) => ActiveSection = section;
 
@@ -1137,6 +1179,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _peerRegistry.PeersChanged -= OnPeersChanged;
         if (_nowTabVm is not null)
             _nowTabVm.LyricsTimingSettingsChanged -= OnLyricsTimingSettingsChanged;
+        if (_agentSessionStore is not null)
+            _agentSessionStore.LastHookEventChanged -= OnLastHookEventChanged;
         if (_trustedDeviceStore is not null)
             _trustedDeviceStore.DevicesChanged -= OnTrustedDevicesChanged;
         if (_updateCoordinator is not null)

@@ -45,6 +45,7 @@ public partial class App : Application
     private ClipboardHistoryStore? _clipboardStore;
     private NotesStore? _notesStore;
     private NotesTabViewModel? _notesTabVm;
+    private AgentHookDiagnosticLog? _agentHookLog;
     private AgentSessionStore? _agentSessionStore;
     private NamedPipeHookServer? _hookServer;
     private CodexSessionWatcher? _codexWatcher;
@@ -127,8 +128,14 @@ public partial class App : Application
         // Stage 2 core services
         _clipboardStore = new ClipboardHistoryStore(_settings);
         _notesStore = new NotesStore();
-        _agentSessionStore = new AgentSessionStore();
-        _hookServer = new NamedPipeHookServer();
+        var agentAppDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FloatingIsland");
+        _agentHookLog = new AgentHookDiagnosticLog(Path.Combine(agentAppDataDir, "agent-hooks.log"));
+        _agentSessionStore = new AgentSessionStore(
+            Path.Combine(agentAppDataDir, "agent-sessions.json"),
+            _agentHookLog);
+        _hookServer = new NamedPipeHookServer(AgentModels.DefaultPipeName, _agentHookLog);
         _codexWatcher = new CodexSessionWatcher();
         var hookExePath = Path.Combine(AppContext.BaseDirectory, "FloatingIsland.Hook.exe");
         _hookConfigManager = new HookConfigManager(hookExePath);
@@ -467,7 +474,8 @@ public partial class App : Application
                 _secretStore,
                 _updateCoordinator,
                 _trustedDeviceStore,
-                nowVm);
+                nowVm,
+                _agentSessionStore);
 
             if (targetSection.HasValue)
                 settingsVm.ActiveSection = targetSection.Value;
@@ -511,6 +519,7 @@ public partial class App : Application
             _settingsWindow.Closed += (_, _) =>
             {
                 _notchWindow.LiquidGlassStatusChanged -= OnNotchLiquidGlassStatusChanged;
+                settingsVm.Dispose();
                 _settingsWindow = null;
                 _settingsVm = null;
             };

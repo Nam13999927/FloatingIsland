@@ -853,6 +853,20 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
+                                            <StackPanel Orientation="Horizontal">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasSecondaryStatusLabel}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                                <TextBlock Text="{Binding SecondaryStatusLabel}" FontSize="11" Foreground="{StaticResource WorkingFgBrush}" />
+                                            </StackPanel>
                                             <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                             <TextBlock Text="{Binding AgentLabel}" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                         </StackPanel>
@@ -1152,6 +1166,20 @@
                                                                     </Style>
                                                                 </TextBlock.Style>
                                                             </TextBlock>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <StackPanel.Style>
+                                                                    <Style TargetType="StackPanel">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasSecondaryStatusLabel}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </StackPanel.Style>
+                                                                <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="11" />
+                                                                <TextBlock Text="{Binding SecondaryStatusLabel}" FontSize="11" Foreground="{StaticResource WorkingFgBrush}" />
+                                                            </StackPanel>
                                                             <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                                             <TextBlock Text="{Binding ElapsedPillText}" Style="{StaticResource CaptionTextStyle}"
                                                                        FontSize="11" Typography.NumeralAlignment="Tabular" />

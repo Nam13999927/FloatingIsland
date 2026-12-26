@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
+using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.Agents;
 
 namespace FloatingIsland.Tests.Agents;
@@ -1275,6 +1276,52 @@ public sealed class AgentSessionAndHooksTests : IDisposable
 
         Assert.Equal(clientCount, processedCount);
         Assert.Equal(1, maxConcurrent);
+    }
+
+    [Fact]
+    public void AgentSessionItemViewModel_SecondaryStatusLabel_ShowsBackgroundRunningOnlyWhenActiveBackgroundStop()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow;
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "bg-vm", "PreInvocation", @"G:\App", "App", t0));
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "bg-vm", "Stop", @"G:\App", "App", t0.AddSeconds(2), FullyIdle: false));
+
+        var vmBg = new AgentSessionItemViewModel(Assert.Single(store.GetSessions()));
+        Assert.True(vmBg.HasSecondaryStatusLabel);
+        Assert.Equal("Background running", vmBg.SecondaryStatusLabel);
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "bg-vm", "PostInvocation", @"G:\App", "App", t0.AddSeconds(5)));
+        var vmActive = new AgentSessionItemViewModel(Assert.Single(store.GetSessions()));
+        Assert.False(vmActive.HasSecondaryStatusLabel);
+        Assert.Null(vmActive.SecondaryStatusLabel);
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "bg-vm", "Stop", @"G:\App", "App", t0.AddSeconds(8), FullyIdle: true));
+        var vmDone = new AgentSessionItemViewModel(Assert.Single(store.GetSessions()));
+        Assert.False(vmDone.HasSecondaryStatusLabel);
+        Assert.Null(vmDone.SecondaryStatusLabel);
+    }
+
+    [Fact]
+    public void SettingsViewModel_FormatLastHookEvent_FormatsNullAndFullyIdleEntry()
+    {
+        Assert.Equal("Sự kiện hook gần nhất: Chưa nhận sự kiện nào", SettingsViewModel.FormatLastHookEvent(null));
+
+        var entry = new AgentHookDiagnosticEntry(
+            TimestampUtc: new DateTimeOffset(2026, 12, 26, 6, 30, 15, TimeSpan.Zero),
+            Source: "store",
+            Agent: AgentKind.Antigravity,
+            EventName: "Stop",
+            SessionIdShort: "39fdab4d",
+            FullyIdle: false,
+            Outcome: "kept:Working(background)");
+
+        var formatted = SettingsViewModel.FormatLastHookEvent(entry);
+        Assert.Contains("Antigravity", formatted);
+        Assert.Contains("Stop", formatted);
+        Assert.Contains("(39fdab4d)", formatted);
+        Assert.Contains("fullyIdle=false", formatted);
+        Assert.Contains("kept:Working(background)", formatted);
     }
 
     private static string? FindHookExecutable()

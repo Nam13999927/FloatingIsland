@@ -46,6 +46,12 @@ public sealed partial class AgentSessionItemViewModel : ObservableObject
         AgentSessionStatus.Working => "Running",
         _ => "Done"
     };
+    public string? SecondaryStatusLabel =>
+        Info.Status == AgentSessionStatus.Working &&
+        string.Equals(Info.CurrentActionLabel, AgentSessionStore.BackgroundRunningLabel, StringComparison.OrdinalIgnoreCase)
+            ? Info.CurrentActionLabel
+            : null;
+    public bool HasSecondaryStatusLabel => !string.IsNullOrEmpty(SecondaryStatusLabel);
     public string PrimaryActionLabel => IsWaitingApproval ? "Review" : "Open";
 
     public IReadOnlyList<AgentStepEntry> DisplaySteps =>
@@ -630,7 +636,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             if (utcNow - _lastStaleCheckUtc >= TimeSpan.FromSeconds(5))
             {
                 _lastStaleCheckUtc = utcNow;
-                _agentSessionStore.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), utcNow);
+                _agentSessionStore.ExpireStaleWorkingSessions(AgentSessionStore.DefaultStaleWorkingThreshold, utcNow);
 
                 bool prevRecentDone = HasRecentDoneAgent;
                 HasRecentDoneAgent = _agentSessionStore.HasRecentDoneSession;
@@ -819,7 +825,8 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
         }
 
         if (previous is AgentSessionStatus.Working or AgentSessionStatus.WaitingApproval &&
-            session.Status == AgentSessionStatus.Done)
+            session.Status == AgentSessionStatus.Done &&
+            !string.Equals(session.LastEventName, "stale_timeout", StringComparison.OrdinalIgnoreCase))
         {
             Application.Current?.Dispatcher.BeginInvoke(() => AgentSessionCompleted?.Invoke(session));
         }

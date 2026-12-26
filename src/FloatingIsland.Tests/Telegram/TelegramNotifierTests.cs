@@ -202,4 +202,32 @@ public sealed class TelegramNotifierTests
         Assert.False(await notifier.NotifySessionTransitionAsync(session, AgentSessionStatus.Working));
         Assert.Empty(handler.Requests);
     }
+
+    [Fact]
+    public async Task NotifySessionTransition_StaleTimeout_DoesNotSendTelegramDone()
+    {
+        var dpapi = new DpapiSecretStore();
+        var settings = new AppSettings
+        {
+            TelegramEnabled = true,
+            TelegramBotTokenProtected = dpapi.ProtectString("123456:ABCDEF_SECRET_TOKEN"),
+            TelegramChatId = "987654321",
+            TelegramNotifyOnDone = true
+        };
+        var handler = new StubHttpHandler();
+        using var notifier = new TelegramNotifier(settings, dpapi, handler);
+
+        var session = new AgentSessionInfo
+        {
+            SessionId = "stale-1",
+            Agent = AgentKind.Antigravity,
+            WorkspaceName = "FloatingIsland",
+            Status = AgentSessionStatus.Done,
+            LastEventName = "stale_timeout"
+        };
+
+        var sent = await notifier.NotifySessionTransitionAsync(session, AgentSessionStatus.Working);
+        Assert.False(sent);
+        Assert.Empty(handler.Requests);
+    }
 }
