@@ -1,6 +1,7 @@
 // FloatingIsland.BatteryHelper — headless GPL-3.0 NDJSON battery polling helper.
 // Wraps the GUI-free polling core from krisgfx9/Wireless-Device-Battery-Monitor.
 #include <windows.h>
+#include <dbt.h>
 
 #include <atomic>
 #include <chrono>
@@ -301,9 +302,13 @@ private:
 
 LRESULT CALLBACK HiddenWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (msg == WM_DEVICECHANGE && g_streamState) {
-        if (g_streamState->listener)
-            g_streamState->listener->DevicesChanged();
-        RequestPollAfter(*g_streamState, static_cast<std::uint32_t>(kDeviceChangeDebounceMs));
+        if (wParam == DBT_DEVICEARRIVAL ||
+            wParam == DBT_DEVICEREMOVECOMPLETE ||
+            wParam == DBT_DEVNODES_CHANGED) {
+            if (g_streamState->listener)
+                g_streamState->listener->DevicesChanged();
+            RequestPollAfter(*g_streamState, static_cast<std::uint32_t>(kDeviceChangeDebounceMs));
+        }
         return TRUE;
     }
     if (msg == kMsgQuit) {
@@ -363,6 +368,17 @@ int RunStreamMode() {
         0, wc.lpszClassName, L"", 0,
         0, 0, 0, 0,
         HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+
+    HDEVNOTIFY hDevNotify = nullptr;
+    if (state->hwnd) {
+        DEV_BROADCAST_DEVICEINTERFACE_W filter{};
+        filter.dbcc_size = sizeof(filter);
+        filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+        hDevNotify = RegisterDeviceNotificationW(
+            state->hwnd,
+            &filter,
+            DEVICE_NOTIFY_WINDOW_HANDLE | DEVICE_NOTIFY_ALL_INTERFACE_CLASSES);
+    }
 
     RefreshSink sink(state);
     HidEventListener listener(HidEventDecoders());
@@ -443,6 +459,8 @@ int RunStreamMode() {
         evToClose = state->wakeEvent;
         state->wakeEvent = nullptr;
     }
+    if (hDevNotify)
+        UnregisterDeviceNotification(hDevNotify);
     if (hwndToDestroy)
         DestroyWindow(hwndToDestroy);
     if (evToClose)

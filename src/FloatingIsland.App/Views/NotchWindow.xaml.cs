@@ -1368,6 +1368,8 @@ public partial class NotchWindow : Window
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
+        if (_viewModel.Battery.IsOpen)
+            _viewModel.Battery.ClosePopover();
         if (_hwnd == IntPtr.Zero)
             return;
 
@@ -3192,6 +3194,8 @@ public partial class NotchWindow : Window
 
     private void ShowFocusContextMenu(FrameworkElement target)
     {
+        if (_viewModel.Battery.IsOpen)
+            _viewModel.Battery.ClosePopover();
         if (_activeFocusContextMenu is { IsOpen: true } previousMenu)
             previousMenu.IsOpen = false;
 

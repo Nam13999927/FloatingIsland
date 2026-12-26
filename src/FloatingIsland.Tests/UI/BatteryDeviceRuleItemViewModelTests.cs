@@ -40,4 +40,20 @@ public sealed class BatteryDeviceRuleItemViewModelTests
         Assert.True(item.IsOnline);
         Assert.False(item.CanRemove);
     }
+
+    [Fact]
+    public void LoweringWarningBelowCustomCritical_ClampsCriticalAndKeepsOptionInList()
+    {
+        var item = new BatteryDeviceRuleItemViewModel(
+            "m1", "Mouse", BatteryDeviceKind.Mouse, "2.4 GHz", true, 50,
+            alertsEnabled: true, lowThreshold: 20, criticalThreshold: 15, defaultLow: 20,
+            onChanged: () => { }, onRemove: _ => { });
+
+        item.SelectedLowOption = "10%";
+
+        Assert.Equal(10, item.LowThresholdPercent);
+        Assert.Equal(9, item.CriticalThresholdPercent);
+        Assert.Equal("9%", item.SelectedCriticalOption);
+        Assert.Contains("9%", item.CriticalOptions);
+    }
 }

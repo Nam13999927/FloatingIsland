@@ -34,7 +34,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
     private readonly IBatteryDismissHookBackend _backend;
     private readonly bool _isRealWin32Backend;
     private volatile bool _isActive;
-    private volatile bool _dismissSignaled;
+    private int _dismissSignaled;
     private int _rectLeft;
     private int _rectTop;
     private int _rectRight;
@@ -62,7 +62,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
         UpdateBounds(keepOpenRect);
         _initialForegroundHwnd = initialForegroundHwnd;
         _onDismiss = onDismiss;
-        _dismissSignaled = false;
+        Volatile.Write(ref _dismissSignaled, 0);
         _isActive = true;
 
         bool mouseOk = false;
@@ -128,7 +128,8 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
     public void Deactivate()
     {
         _isActive = false;
-        _dismissSignaled = true;
+        Volatile.Write(ref _dismissSignaled, 1);
+        _initialForegroundHwnd = IntPtr.Zero;
         _onDismiss = null;
         IsUsingHooks = false;
 
@@ -158,7 +159,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
     // Ultra-light callback: zero allocations, zero locks, zero WPF calls.
     private bool HandleMouseDown(int x, int y)
     {
-        if (!_isActive || _dismissSignaled)
+        if (!_isActive || Volatile.Read(ref _dismissSignaled) != 0)
             return false;
 
         int l = Volatile.Read(ref _rectLeft);
@@ -176,7 +177,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
     // Ultra-light callback: consumes a single VK_ESCAPE while active; all other keys pass through.
     private bool HandleKeyDown(int vkCode)
     {
-        if (!_isActive || _dismissSignaled)
+        if (!_isActive || Volatile.Read(ref _dismissSignaled) != 0)
             return false;
 
         if (vkCode == VkEscape)
@@ -190,9 +191,8 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
 
     private void SignalDismiss()
     {
-        if (_dismissSignaled)
+        if (Interlocked.Exchange(ref _dismissSignaled, 1) != 0)
             return;
-        _dismissSignaled = true;
         var cb = _onDismiss;
         cb?.Invoke();
     }
@@ -289,8 +289,9 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
                 int msg = wParam.ToInt32();
                 if (msg == WmLButtonDown || msg == WmRButtonDown || msg == WmMButtonDown || msg == WmXButtonDown)
                 {
-                    var info = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
-                    _mouseCallback?.Invoke(info.PtX, info.PtY);
+                    int ptX = Marshal.ReadInt32(lParam);
+                    int ptY = Marshal.ReadInt32(lParam, 4);
+                    _mouseCallback?.Invoke(ptX, ptY);
                 }
             }
             return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
@@ -312,17 +313,6 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
         }
 
         private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MsLlHookStruct
-        {
-            public int PtX;
-            public int PtY;
-            public uint MouseData;
-            public uint Flags;
-            public uint Time;
-            public IntPtr DwExtraInfo;
-        }
 
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);

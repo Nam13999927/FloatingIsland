@@ -36,6 +36,7 @@ public sealed class BatteryHelperClient : IDisposable
 
     public event Action<BatteryHelperSnapshot>? SnapshotReceived;
     public event Action<string>? StatusChanged;
+    public event Action? HelperStoppedWithError;
 
     public BatteryHelperClient(string? helperPath = null)
     {
@@ -69,6 +70,7 @@ public sealed class BatteryHelperClient : IDisposable
             if (!HelperExists)
             {
                 SetStatus("Thiếu FloatingIsland.BatteryHelper.exe — đang dùng dự phòng Bluetooth");
+                HelperStoppedWithError?.Invoke();
                 return;
             }
 
@@ -319,7 +321,7 @@ public sealed class BatteryHelperClient : IDisposable
                 {
                     try
                     {
-                        if (!proc.HasExited)
+                        if (!proc.HasExited && !proc.WaitForExit(500) && !proc.HasExited)
                             proc.Kill(entireProcessTree: true);
                     }
                     catch { }
@@ -339,6 +341,7 @@ public sealed class BatteryHelperClient : IDisposable
             if (rapidCrashCount >= MaxConsecutiveRapidCrashes)
             {
                 SetStatus($"Helper đọc pin đã dừng sau {MaxConsecutiveRapidCrashes} lần lỗi liên tiếp.");
+                HelperStoppedWithError?.Invoke();
                 break;
             }
 
@@ -379,6 +382,8 @@ public sealed class BatteryHelperClient : IDisposable
             CloseHandle(_jobHandle);
             _jobHandle = IntPtr.Zero;
         }
+
+        try { _stdinLock.Dispose(); } catch { }
     }
 
     #region Job Object Interop

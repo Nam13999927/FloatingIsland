@@ -123,9 +123,9 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
         _suppressChange = true;
         LowThresholdPercent = ParsePercentOption(value);
         int effectiveLow = LowThresholdPercent ?? _defaultLow;
-        RebuildCriticalOptions(effectiveLow);
         var clamped = ClampCritical(CriticalThresholdPercent, effectiveLow);
         CriticalThresholdPercent = clamped;
+        RebuildCriticalOptions(effectiveLow);
         SelectedCriticalOption = clamped.HasValue ? $"{clamped.Value}%" : CriticalOptions[0];
         _suppressChange = false;
         _onChanged();
@@ -155,7 +155,7 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
         CriticalOptions.Clear();
         CriticalOptions.Add(effectiveLow <= 5 ? "Tắt (Warning = 5%)" : "Tự động / Mặc định");
         var values = new SortedSet<int> { 5, 8, 10, 12, 15, 20, 25, 30 };
-        if (CriticalThresholdPercent is >= 5 and <= 30)
+        if (CriticalThresholdPercent is >= 5 and <= 49)
             values.Add(CriticalThresholdPercent.Value);
         foreach (var v in values)
         {

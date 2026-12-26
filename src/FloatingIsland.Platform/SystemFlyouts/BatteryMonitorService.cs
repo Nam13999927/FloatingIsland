@@ -9,6 +9,7 @@ public sealed class BatteryMonitorService : IDisposable
     private const string BatteryPropertyKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
     private const string IsConnectedPropertyKey = "System.Devices.Aep.IsConnected";
     private const string PnpConnectedPropertyKey = "System.Devices.Connected";
+    private static readonly TimeSpan HelperSeedGraceWindow = TimeSpan.FromSeconds(15);
 
     private readonly object _gate = new();
     private readonly BatteryHelperClient _helper;
@@ -20,6 +21,7 @@ public sealed class BatteryMonitorService : IDisposable
     private IReadOnlyList<RawBatteryDeviceReading> _knownDevices = Array.Empty<RawBatteryDeviceReading>();
     private bool _hasLaptopBattery;
     private bool _waitingForFirstHelperSnapshot;
+    private DateTimeOffset? _helperWaitDeadlineUtc;
     private bool _disposed;
 
     public IReadOnlyList<BatteryDeviceSnapshot> Devices
@@ -48,8 +50,11 @@ public sealed class BatteryMonitorService : IDisposable
         _settings = settings;
         _helper = new BatteryHelperClient(helperPath);
         _waitingForFirstHelperSnapshot = _helper.HelperExists;
+        if (_waitingForFirstHelperSnapshot)
+            _helperWaitDeadlineUtc = DateTimeOffset.UtcNow + HelperSeedGraceWindow;
         _helper.SnapshotReceived += OnHelperSnapshot;
         _helper.StatusChanged += s => HelperStatusChanged?.Invoke(s);
+        _helper.HelperStoppedWithError += NotifyHelperUnavailable;
     }
 
     public void UpdateSettings(AppSettings settings)
@@ -67,6 +72,9 @@ public sealed class BatteryMonitorService : IDisposable
         {
             if (_disposed)
                 return;
+
+            if (_waitingForFirstHelperSnapshot)
+                _helperWaitDeadlineUtc = DateTimeOffset.UtcNow + HelperSeedGraceWindow;
 
             // Always invoke Start() so a missing helper binary sets the fallback HelperStatus cleanly.
             _helper.Start();
@@ -100,6 +108,12 @@ public sealed class BatteryMonitorService : IDisposable
 
     public async Task RequestRefreshAsync(bool force = false)
     {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+        }
+
         if (_helper.HelperExists)
         {
             await _helper.RequestRefreshAsync(force).ConfigureAwait(false);
@@ -114,6 +128,23 @@ public sealed class BatteryMonitorService : IDisposable
 
     public Task<string> DumpHidDiagnosticsAsync(CancellationToken ct = default) =>
         _helper.DumpHidDiagnosticsAsync(ct);
+
+    internal void NotifyHelperUnavailable()
+    {
+        bool shouldFinalize = false;
+        lock (_gate)
+        {
+            if (_waitingForFirstHelperSnapshot)
+            {
+                _waitingForFirstHelperSnapshot = false;
+                _helperWaitDeadlineUtc = null;
+                shouldFinalize = true;
+            }
+        }
+
+        if (shouldFinalize)
+            RecomputeAndPublish(raiseAlerts: true, suppressAlertsOnly: true);
+    }
 
     internal void ApplyTestReadings(IReadOnlyList<RawBatteryDeviceReading> readings, bool isHelperSnapshot)
     {
@@ -262,8 +293,17 @@ public sealed class BatteryMonitorService : IDisposable
 
             if (raiseAlerts && _settings.EnableBatteryMonitor)
             {
+                if (_waitingForFirstHelperSnapshot &&
+                    _helperWaitDeadlineUtc.HasValue &&
+                    DateTimeOffset.UtcNow >= _helperWaitDeadlineUtc.Value)
+                {
+                    _waitingForFirstHelperSnapshot = false;
+                    _helperWaitDeadlineUtc = null;
+                    suppressAlertsOnly = true;
+                }
+
                 // Before the first helper snapshot arrives, keep _initialized=false (seedOnly=true).
-                // On the first helper snapshot (suppressAlertsOnly=true), finalize seeding with alerts disabled
+                // On the first helper snapshot (or helper failure/timeout), finalize seeding with alerts disabled
                 // so the very next live drop evaluates and fires alerts cleanly.
                 bool alertsAllowed = !suppressAlertsOnly && _settings.EnableLowBatteryAlerts;
                 bool keepUnseeded = _waitingForFirstHelperSnapshot;
@@ -295,6 +335,9 @@ public sealed class BatteryMonitorService : IDisposable
                 a[i].IsLow != b[i].IsLow ||
                 a[i].IsCritical != b[i].IsCritical ||
                 a[i].EffectiveLowThreshold != b[i].EffectiveLowThreshold ||
+                a[i].EffectiveCriticalThreshold != b[i].EffectiveCriticalThreshold ||
+                a[i].AlertsEnabled != b[i].AlertsEnabled ||
+                !SameDisplayMinute(a[i].LastReadingAtUtc, b[i].LastReadingAtUtc) ||
                 a[i].Name != b[i].Name ||
                 a[i].Detail != b[i].Detail)
             {
@@ -302,6 +345,21 @@ public sealed class BatteryMonitorService : IDisposable
             }
         }
         return true;
+    }
+
+    private static bool SameDisplayMinute(DateTimeOffset? a, DateTimeOffset? b)
+    {
+        if (a is null && b is null)
+            return true;
+        if (a is null || b is null)
+            return false;
+        var la = a.Value.ToLocalTime();
+        var lb = b.Value.ToLocalTime();
+        return la.Year == lb.Year &&
+               la.Month == lb.Month &&
+               la.Day == lb.Day &&
+               la.Hour == lb.Hour &&
+               la.Minute == lb.Minute;
     }
 
     private static BatteryDeviceKind GuessKind(string name)
