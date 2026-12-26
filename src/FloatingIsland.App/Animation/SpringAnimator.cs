@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using FloatingIsland.Core.Animation;
 
@@ -23,6 +24,8 @@ public sealed class SpringAnimator : IDisposable
     public event Action? FrameStepped;
 
     public bool ReducedMotion { get; set; }
+
+    public int TargetRefreshRateHz { get; set; } = 60;
 
     public bool IsRunning => _isSubscribed;
 
@@ -131,20 +134,11 @@ public sealed class SpringAnimator : IDisposable
 
         try
         {
-            var sorted = _frameDeltasMs.ToArray();
-            Array.Sort(sorted);
-            double sum = 0.0;
-            for (int i = 0; i < sorted.Length; i++)
-                sum += sorted[i];
-            double avg = sum / sorted.Length;
-            int p95Index = Math.Clamp((int)Math.Ceiling(sorted.Length * 0.95) - 1, 0, sorted.Length - 1);
-            double p95 = sorted[p95Index];
-            double max = sorted[^1];
-
+            var summary = MorphPerfStats.Compute(CollectionsMarshal.AsSpan(_frameDeltasMs), TargetRefreshRateHz);
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FloatingIsland");
             Directory.CreateDirectory(dir);
             var logPath = Path.Combine(dir, "morph-perf.log");
-            var line = $"{DateTimeOffset.Now:O} frames={sorted.Length} avg={avg:0.00}ms p95={p95:0.00}ms max={max:0.00}ms{Environment.NewLine}";
+            var line = MorphPerfStats.FormatLogLine(DateTimeOffset.Now, summary) + Environment.NewLine;
             File.AppendAllText(logPath, line);
         }
         catch
