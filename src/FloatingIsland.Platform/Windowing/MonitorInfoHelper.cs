@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using FloatingIsland.Core.Animation;
 
 namespace FloatingIsland.Platform.Windowing;
 
@@ -14,7 +15,8 @@ public sealed record MonitorBounds(
     RectPx Bounds,
     RectPx WorkArea,
     double DpiScale,
-    bool IsPrimary);
+    bool IsPrimary,
+    int RefreshRateHz = 60);
 
 public static class MonitorInfoHelper
 {
@@ -29,7 +31,8 @@ public static class MonitorInfoHelper
             primary.Bounds,
             primary.WorkArea,
             primary.DpiScale,
-            IsPrimary: true);
+            IsPrimary: true,
+            RefreshRateHz: primary.RefreshRateHz);
     }
 
     public static IReadOnlyList<MonitorBounds> GetAllMonitors()
@@ -57,19 +60,63 @@ public static class MonitorInfoHelper
                 var name = string.IsNullOrWhiteSpace(mi.szDevice) ? $"Display {index}" : mi.szDevice;
                 var friendly = isPrimary ? $"Màn hình chính ({mi.rcMonitor.Width}×{mi.rcMonitor.Height})" : $"Màn hình {index} ({mi.rcMonitor.Width}×{mi.rcMonitor.Height})";
 
+                int refreshHz = QueryRefreshRateHz(name);
                 list.Add(new MonitorBounds(
                     name,
                     friendly,
                     new RectPx(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom),
                     new RectPx(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom),
                     scale,
-                    isPrimary));
+                    isPrimary,
+                    refreshHz));
                 index++;
             }
             return true;
         }, IntPtr.Zero);
 
         return list;
+    }
+
+    private static int QueryRefreshRateHz(string deviceName)
+    {
+        try
+        {
+            var dm = new NativeMethods.DEVMODEW
+            {
+                dmSize = (ushort)Marshal.SizeOf<NativeMethods.DEVMODEW>()
+            };
+            if (NativeMethods.EnumDisplaySettingsW(deviceName, NativeMethods.ENUM_CURRENT_SETTINGS, ref dm) &&
+                dm.dmDisplayFrequency > 1)
+            {
+                return DisplayRefreshMath.NormalizeDisplayHz((int)dm.dmDisplayFrequency);
+            }
+        }
+        catch
+        {
+            // Fallback below
+        }
+
+        try
+        {
+            var timing = new NativeMethods.DWM_TIMING_INFO
+            {
+                cbSize = (uint)Marshal.SizeOf<NativeMethods.DWM_TIMING_INFO>()
+            };
+            if (NativeMethods.DwmGetCompositionTimingInfo(IntPtr.Zero, ref timing) == 0 &&
+                timing.rateRefresh.uiDenominator > 0 &&
+                timing.rateRefresh.uiNumerator > 0)
+            {
+                int dwmHz = (int)Math.Round((double)timing.rateRefresh.uiNumerator / timing.rateRefresh.uiDenominator);
+                if (dwmHz > 1)
+                    return DisplayRefreshMath.NormalizeDisplayHz(dwmHz);
+            }
+        }
+        catch
+        {
+            // Fallback to default
+        }
+
+        return DisplayRefreshMath.DefaultHz;
     }
 
     public static MonitorBounds GetMonitorOrPrimary(string? deviceName)
