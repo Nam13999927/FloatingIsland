@@ -150,6 +150,59 @@ public sealed class LiquidGlassMathTests
         Assert.True(scheduler.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(51), false, false, true, true));
     }
 
+    [Fact]
+    public void LiquidGlassFrameScheduler_Dynamic144Hz_AllowsJitteredVsync_AndKeepsPassive30Fps()
+    {
+        var scheduler = new LiquidGlassFrameScheduler(144);
+        var t0 = TimeSpan.FromSeconds(10);
+
+        Assert.Equal(144, scheduler.RefreshRateHz);
+        Assert.True(scheduler.ShouldRenderFrame(t0, isAnimating: true, isHoveredOrExpanded: false, hasIntersectingDirtyRect: false, isLuminanceSettled: true));
+        scheduler.MarkRendered(t0);
+
+        // 3ms is too soon even for 144Hz
+        Assert.False(scheduler.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(3), true, false, true, true));
+        // 6.0ms simulates -1ms VSync jitter on a 6.94ms 144Hz cadence -> must still render
+        Assert.True(scheduler.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(6), true, false, true, true));
+        scheduler.MarkRendered(t0 + TimeSpan.FromMilliseconds(6));
+
+        // Passive dirty video must remain strictly capped to 30 FPS even on a 144Hz monitor
+        Assert.False(scheduler.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(26), false, false, true, true));
+        Assert.True(scheduler.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(40), false, false, true, true));
+    }
+
+    [Fact]
+    public void LiquidGlassFrameScheduler_SetRefreshRate_UpdatesActiveIntervalDynamically()
+    {
+        var scheduler = new LiquidGlassFrameScheduler(60);
+        var interval60 = scheduler.ActiveFrameInterval;
+
+        scheduler.SetRefreshRate(144);
+        var interval144 = scheduler.ActiveFrameInterval;
+
+        scheduler.SetRefreshRate(240);
+        var interval240 = scheduler.ActiveFrameInterval;
+
+        Assert.True(interval144 < interval60);
+        Assert.True(interval240 < interval144);
+        Assert.Equal(240, scheduler.RefreshRateHz);
+    }
+
+    [Fact]
+    public void LiquidGlassFrameScheduler_NegativeElapsedTimestamp_RendersSafely()
+    {
+        var scheduler = new LiquidGlassFrameScheduler(144);
+        scheduler.MarkRendered(TimeSpan.FromSeconds(5));
+        Assert.True(scheduler.ShouldRenderFrame(TimeSpan.FromSeconds(4), true, false, false, true));
+    }
+
+    [Fact]
+    public void LiquidGlassFrameScheduler_IdleNoDirty_ReturnsFalse()
+    {
+        var scheduler = new LiquidGlassFrameScheduler(144);
+        Assert.False(scheduler.ShouldRenderFrame(TimeSpan.FromSeconds(1), false, false, false, true));
+    }
+
     private static double ContrastOverBlackScrimOnWhite(double scrim, double fgAlpha)
     {
         double bgChannel = Math.Clamp(1.0 - scrim, 0.0, 1.0);

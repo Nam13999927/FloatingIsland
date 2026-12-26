@@ -1,3 +1,4 @@
+using FloatingIsland.Core.Animation;
 using FloatingIsland.Core.Config;
 
 namespace FloatingIsland.Core.Theme;
@@ -180,13 +181,27 @@ public static class LiquidGlassMath
 
 public sealed class LiquidGlassFrameScheduler
 {
-    public static readonly TimeSpan ActiveFrameInterval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
     public static readonly TimeSpan PassiveVideoFrameInterval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 30);
 
-    private DateTimeOffset? _lastRenderUtc;
+    private TimeSpan? _lastRenderElapsed;
+    private DateTimeOffset? _dateTimeOriginUtc;
+
+    public int RefreshRateHz { get; private set; }
+    public TimeSpan ActiveFrameInterval { get; private set; }
+
+    public LiquidGlassFrameScheduler(int refreshRateHz = DisplayRefreshMath.DefaultHz)
+    {
+        SetRefreshRate(refreshRateHz);
+    }
+
+    public void SetRefreshRate(int refreshRateHz)
+    {
+        RefreshRateHz = DisplayRefreshMath.NormalizeDisplayHz(refreshRateHz);
+        ActiveFrameInterval = DisplayRefreshMath.ComputeActiveFrameInterval(RefreshRateHz);
+    }
 
     public bool ShouldRenderFrame(
-        DateTimeOffset nowUtc,
+        TimeSpan elapsedNow,
         bool isAnimating,
         bool isHoveredOrExpanded,
         bool hasIntersectingDirtyRect,
@@ -197,10 +212,10 @@ public sealed class LiquidGlassFrameScheduler
         if (!needsAny)
             return false;
 
-        if (_lastRenderUtc is null)
+        if (_lastRenderElapsed is null)
             return true;
 
-        var elapsed = nowUtc - _lastRenderUtc.Value;
+        var elapsed = elapsedNow - _lastRenderElapsed.Value;
         if (elapsed < TimeSpan.Zero)
             return true;
 
@@ -208,7 +223,28 @@ public sealed class LiquidGlassFrameScheduler
         return elapsed >= required;
     }
 
-    public void MarkRendered(DateTimeOffset nowUtc) => _lastRenderUtc = nowUtc;
+    public void MarkRendered(TimeSpan elapsedNow) => _lastRenderElapsed = elapsedNow;
 
-    public void Reset() => _lastRenderUtc = null;
+    public bool ShouldRenderFrame(
+        DateTimeOffset nowUtc,
+        bool isAnimating,
+        bool isHoveredOrExpanded,
+        bool hasIntersectingDirtyRect,
+        bool isLuminanceSettled)
+    {
+        _dateTimeOriginUtc ??= nowUtc;
+        return ShouldRenderFrame(nowUtc - _dateTimeOriginUtc.Value, isAnimating, isHoveredOrExpanded, hasIntersectingDirtyRect, isLuminanceSettled);
+    }
+
+    public void MarkRendered(DateTimeOffset nowUtc)
+    {
+        _dateTimeOriginUtc ??= nowUtc;
+        MarkRendered(nowUtc - _dateTimeOriginUtc.Value);
+    }
+
+    public void Reset()
+    {
+        _lastRenderElapsed = null;
+        _dateTimeOriginUtc = null;
+    }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FloatingIsland.Core.Animation;
 using FloatingIsland.Core.Theme;
 using FloatingIsland.Platform.LiquidGlass;
 using Microsoft.Win32;
@@ -21,16 +22,19 @@ public sealed class LiquidGlassHostController : IDisposable
     private readonly Func<(bool IsAnimating, bool IsHoveredOrExpanded)> _activityProvider;
     private readonly LiquidGlassFrameScheduler _scheduler = new();
     private readonly DispatcherTimer _idleTimer;
+    private readonly long _monotonicOriginTicks = Stopwatch.GetTimestamp();
+    private readonly int? _maxHzOverride = ReadMaxHzOverride();
 
     private LiquidGlassRenderer? _renderer;
     private bool _renderingHooked;
     private bool _paused;
     private bool _disposed;
-    private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
+    private TimeSpan _lastTickElapsed;
     private long _lastRenderStopwatchTicks;
     private bool _forceNextFrame;
 
     public bool IsLiveActive => _renderer?.IsActive == true && !_paused;
+    public int EffectiveRefreshRateHz => _scheduler.RefreshRateHz;
     public string? FallbackReason { get; private set; }
 
     public event Action<string?>? StateChanged;
@@ -85,7 +89,7 @@ public sealed class LiquidGlassHostController : IDisposable
         renderer.Degraded += OnRendererDegraded;
         _renderer = renderer;
         _scheduler.Reset();
-        _lastTickUtc = DateTimeOffset.UtcNow;
+        _lastTickElapsed = GetMonotonicElapsed();
         _lastRenderStopwatchTicks = 0;
         _forceNextFrame = true;
 
@@ -155,6 +159,13 @@ public sealed class LiquidGlassHostController : IDisposable
         _renderer.ReanchorBehind(notchHwnd);
     }
 
+    public void SetRefreshRate(int refreshRateHz)
+    {
+        int normalized = DisplayRefreshMath.NormalizeDisplayHz(refreshRateHz);
+        int effective = _maxHzOverride.HasValue ? Math.Min(normalized, _maxHzOverride.Value) : normalized;
+        _scheduler.SetRefreshRate(effective);
+    }
+
     public void Invalidate()
     {
         _forceNextFrame = true;
@@ -176,9 +187,9 @@ public sealed class LiquidGlassHostController : IDisposable
         if (input is not { } frameInput)
             return;
 
-        var now = DateTimeOffset.UtcNow;
-        double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
-        _lastTickUtc = now;
+        var now = GetMonotonicElapsed();
+        double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
+        _lastTickElapsed = now;
         _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
         _scheduler.MarkRendered(now);
 
@@ -272,9 +283,9 @@ public sealed class LiquidGlassHostController : IDisposable
         if (input is not { } frameInput)
             return;
 
-        var now = DateTimeOffset.UtcNow;
-        double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
-        _lastTickUtc = now;
+        var now = GetMonotonicElapsed();
+        double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
+        _lastTickElapsed = now;
         _scheduler.MarkRendered(now);
 
         _renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: false);
@@ -304,7 +315,7 @@ public sealed class LiquidGlassHostController : IDisposable
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = GetMonotonicElapsed();
         if (!_scheduler.ShouldRenderFrame(
                 now,
                 isAnimating: activeRender,
@@ -319,13 +330,29 @@ public sealed class LiquidGlassHostController : IDisposable
         if (input is not { } frameInput)
             return;
 
-        double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
-        _lastTickUtc = now;
+        double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
+        _lastTickElapsed = now;
         _lastRenderStopwatchTicks = swNow;
         _scheduler.MarkRendered(now);
 
         if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: activeRender))
             _forceNextFrame = false;
+    }
+
+    private TimeSpan GetMonotonicElapsed()
+    {
+        long delta = Stopwatch.GetTimestamp() - _monotonicOriginTicks;
+        if (delta <= 0)
+            return TimeSpan.Zero;
+        return TimeSpan.FromTicks((long)(delta * (double)TimeSpan.TicksPerSecond / Stopwatch.Frequency));
+    }
+
+    private static int? ReadMaxHzOverride()
+    {
+        string? raw = Environment.GetEnvironmentVariable("FLOATINGISLAND_GLASS_MAX_HZ");
+        if (int.TryParse(raw, out int hz) && hz >= DisplayRefreshMath.MinHz && hz <= DisplayRefreshMath.MaxHz)
+            return hz;
+        return null;
     }
 
     private void StopInternal(bool clearReason)
