@@ -267,6 +267,7 @@ public partial class NotchWindow : Window
 
         RefreshMonitorAndScaleProfile();
         SyncShellShape();
+        SyncLiquidGlassButtonScope();
         UpdateActiveTabContent();
         RebuildMultiPeerWrapPanel();
         ApplyVisualState(_viewModel.EvaluateState(), snap: true);
@@ -712,6 +713,7 @@ public partial class NotchWindow : Window
         _viewModel.SyncVisualSettings();
         _viewModel.CaptureTab?.SyncFromSettings();
         SyncShellShape();
+        SyncLiquidGlassButtonScope();
         _viewModel.NowTab.UpdateClock();
         _viewModel.NowTab.RefreshVisualPreferences();
         PositionFixedCanvasOnMonitor();
@@ -725,10 +727,21 @@ public partial class NotchWindow : Window
         bool changed = _isHighContrastActive != isHighContrast || _isReduceTransparencyActive != reduceTransparency;
         _isHighContrastActive = isHighContrast;
         _isReduceTransparencyActive = reduceTransparency;
+        SyncLiquidGlassButtonScope();
         if (changed)
             _liquidGlassFallbackLatched = false;
         if (changed || _settings.Theme == IslandTheme.LiquidGlass)
             SyncLiquidGlassHost(rebuildIfRunning: changed);
+    }
+
+    private void SyncLiquidGlassButtonScope()
+    {
+        var scope = LiquidGlassButtonStyleMath.ResolveScope(
+            _settings.LiquidGlassButtonsEnabled,
+            _settings.Theme,
+            _isHighContrastActive,
+            _isReduceTransparencyActive);
+        GlassButtonChrome.ApplyToWindow(this, scope);
     }
 
     private bool ShouldUseDropletMorph() =>

@@ -708,6 +708,22 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Nút bấm kính lỏng" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Áp dụng hiệu ứng kính nổi, viền sáng và ánh loáng theo chuột cho các nút trên Đảo (dùng được ở mọi chất liệu)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1"
+                                                             AutomationProperties.Name="Nút bấm kính lỏng"
+                                                             VerticalAlignment="Center"
+                                                             IsChecked="{Binding LiquidGlassButtonsEnabled, Mode=TwoWay}" />
+                            </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                     <TextBlock Text="Chế độ khi phóng to ứng dụng" Style="{StaticResource TitleTextStyle}" FontSize="12" />
                                     <TextBlock Text="Dải mỏng hiện đồng hồ hoặc sóng nhạc; thông báo nhanh vẫn trồi lên ở cả 3 chế độ (trừ chế độ chơi game)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>

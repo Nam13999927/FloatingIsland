@@ -110,6 +110,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _liquidGlassRefraction = LiquidGlassSettingsClamp.DefaultRefraction;
     [ObservableProperty] private double _liquidGlassBlur = LiquidGlassSettingsClamp.DefaultBlur;
     [ObservableProperty] private bool _liquidGlassMorphingEnabled = true;
+    [ObservableProperty] private bool _liquidGlassButtonsEnabled;
     [ObservableProperty] private string _liquidGlassFallbackReason = string.Empty;
     [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
     [ObservableProperty] private bool _gameModeManualEnabled;
@@ -364,6 +365,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         LiquidGlassRefraction = LiquidGlassSettingsClamp.ClampUnit(_settings.LiquidGlassRefraction, LiquidGlassSettingsClamp.DefaultRefraction);
         LiquidGlassBlur = LiquidGlassSettingsClamp.ClampUnit(_settings.LiquidGlassBlur, LiquidGlassSettingsClamp.DefaultBlur);
         LiquidGlassMorphingEnabled = _settings.LiquidGlassMorphingEnabled;
+        LiquidGlassButtonsEnabled = _settings.LiquidGlassButtonsEnabled;
         SelectedDisplayMode = _settings.DisplayMode;
         GameModeManualEnabled = _settings.GameModeManualEnabled;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
@@ -459,6 +461,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnLiquidGlassRefractionChanged(double value) => ApplyVisualLive();
     partial void OnLiquidGlassBlurChanged(double value) => ApplyVisualLive();
     partial void OnLiquidGlassMorphingEnabledChanged(bool value) => ApplyVisualLive();
+    partial void OnLiquidGlassButtonsEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnLiquidGlassFallbackReasonChanged(string value)
     {
         OnPropertyChanged(nameof(LiquidGlassStatusNotice));
@@ -590,6 +593,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.LiquidGlassRefraction = Math.Round(LiquidGlassSettingsClamp.ClampUnit(LiquidGlassRefraction, LiquidGlassSettingsClamp.DefaultRefraction) * 20.0) / 20.0;
         _settings.LiquidGlassBlur = Math.Round(LiquidGlassSettingsClamp.ClampUnit(LiquidGlassBlur, LiquidGlassSettingsClamp.DefaultBlur) * 20.0) / 20.0;
         _settings.LiquidGlassMorphingEnabled = LiquidGlassMorphingEnabled;
+        _settings.LiquidGlassButtonsEnabled = LiquidGlassButtonsEnabled;
         if (SelectedDisplayMode is NotchDisplayMode mode)
             _settings.DisplayMode = mode;
 
