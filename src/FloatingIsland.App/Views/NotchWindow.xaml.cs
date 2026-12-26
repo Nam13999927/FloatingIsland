@@ -460,31 +460,16 @@ public partial class NotchWindow : Window
 
     private void SyncSatelliteVisualGeometry()
     {
-        double hitPad = PillLayoutMath.SatelliteHitHorizontalPad;
-        SatelliteTransform.X = _curSatX - hitPad;
+        // Fixed 320x64 satellite host: zero per-frame layout Width/Height mutations, zero shadow LayoutClip.
+        SatelliteTransform.X = MorphCacheHelper.ComputeSatelliteCanvasTranslateX(_curSatX, _curSatW);
         SatelliteTransform.Y = 0.0;
 
-        double containerW = Math.Max(4.0, _curSatW + hitPad * 2.0);
-        double containerH = Math.Max(PillLayoutMath.AutoHiddenSatelliteMinHitHeight, _curSatY + _curSatH);
-        if (Math.Abs(SatelliteContainer.Width - containerW) > 0.05)
-            SatelliteContainer.Width = containerW;
-        if (Math.Abs(SatelliteContainer.Height - containerH) > 0.05)
-            SatelliteContainer.Height = containerH;
-
-        if (Math.Abs(SatelliteVisualShell.Width - _curSatW) > 0.05)
-            SatelliteVisualShell.Width = _curSatW;
-        if (Math.Abs(SatelliteVisualShell.Height - _curSatH) > 0.05)
-            SatelliteVisualShell.Height = _curSatH;
-        SatelliteVisualTransform.X = hitPad;
+        SatelliteVisualTransform.X = 0.0;
         SatelliteVisualTransform.Y = _curSatY;
 
-        SatelliteScaleTransform.CenterX = _curSatW / 2.0;
+        SatelliteScaleTransform.CenterX = MorphCacheHelper.SatelliteCanvasWidth / 2.0;
         SatelliteScaleTransform.CenterY = _curSatH / 2.0;
 
-        if (Math.Abs(SatelliteChrome.Width - _curSatW) > 0.05)
-            SatelliteChrome.Width = _curSatW;
-        if (Math.Abs(SatelliteChrome.Height - _curSatH) > 0.05)
-            SatelliteChrome.Height = _curSatH;
         SatelliteChrome.VisualWidth = _curSatW;
         SatelliteChrome.VisualHeight = _curSatH;
 
@@ -499,11 +484,22 @@ public partial class NotchWindow : Window
             if (Math.Abs(SatelliteShadowLayer.Height - _curSatH) > 0.05)
                 SatelliteShadowLayer.Height = _curSatH;
         }
+    }
 
-        if (Math.Abs(SatelliteContentHost.Width - _curSatW) > 0.05)
-            SatelliteContentHost.Width = _curSatW;
-        if (Math.Abs(SatelliteContentHost.Height - _curSatH) > 0.05)
-            SatelliteContentHost.Height = _curSatH;
+    private void LockSatelliteTargetBounds(double targetW, double targetH, double targetY)
+    {
+        double hitPad = PillLayoutMath.SatelliteHitHorizontalPad;
+        double hitW = Math.Max(4.0, targetW + hitPad * 2.0);
+        double hitH = Math.Max(PillLayoutMath.AutoHiddenSatelliteMinHitHeight, targetY + targetH);
+        if (Math.Abs(SatelliteHitStrip.Width - hitW) > 0.1)
+            SatelliteHitStrip.Width = hitW;
+        if (Math.Abs(SatelliteHitStrip.Height - hitH) > 0.1)
+            SatelliteHitStrip.Height = hitH;
+
+        if (Math.Abs(SatelliteContentHost.Width - targetW) > 0.1)
+            SatelliteContentHost.Width = targetW;
+        if (Math.Abs(SatelliteContentHost.Height - targetH) > 0.1)
+            SatelliteContentHost.Height = targetH;
     }
 
     private void OnAnimatorFrameStepped()
@@ -587,6 +583,7 @@ public partial class NotchWindow : Window
         _satHitTestable = true;
         SatelliteContainer.IsHitTestVisible = true;
         SatelliteContainer.Visibility = Visibility.Visible;
+        LockSatelliteTargetBounds(_pendingSatTargetW, _pendingSatTargetH, _pendingSatTargetTop);
 
         _animator.SnapTo("SatX", ShouldUseDropletMorph()
             ? LiquidGlassMath.ComputeSatelliteMorphSpawnX(BaseLayoutWidth / 2.0 + _curW / 2.0, _pendingSatTargetW)
@@ -1107,6 +1104,8 @@ public partial class NotchWindow : Window
             return;
         _liquidGlassChromeOverridden = active;
 
+        ClearTemporaryMorphCaches();
+
         if (active)
         {
             Chrome.Fill = HitTestTransparentBrush;
@@ -1260,8 +1259,10 @@ public partial class NotchWindow : Window
 
     private void SyncShellShape()
     {
+        ClearTemporaryMorphCaches();
         Chrome.Shape = _settings.IslandShape;
         ShadowLayer.Shape = _settings.IslandShape;
+        _lastNotchClipW = double.NaN;
         UpdateContentClip();
     }
 
@@ -1836,7 +1837,8 @@ public partial class NotchWindow : Window
             _viewModel.ShowStandaloneMicDot,
             _viewModel.IsCameraInUse && _viewModel.IsMicInUse,
             _viewModel.VisualState == NotchVisualState.UltraThinStrip);
-        double trailingGuard = (ContentHost.Padding.Right + trailingExtra) * _curMainScale;
+        double earInset = MorphCacheHelper.ComputeEarInset(Chrome.Shape, _curW, _curH, Chrome.EarRadius);
+        double trailingGuard = (earInset + trailingExtra) * _curMainScale;
         bool isOverMicDotZone = hasTrailingInteractive &&
             _viewModel.VisualState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip &&
             isInside &&
@@ -1939,6 +1941,7 @@ public partial class NotchWindow : Window
 
         if (state == NotchVisualState.Hidden)
         {
+            ClearTemporaryMorphCaches();
             _wasInsideWhilePinned = false;
             _viewModel.IsPinnedOpen = false;
             _viewModel.IsPointerInsideNotch = false;
@@ -2318,6 +2321,7 @@ public partial class NotchWindow : Window
         _satHitTestable = true;
         SatelliteContainer.IsHitTestVisible = true;
         SatelliteContainer.Visibility = Visibility.Visible;
+        LockSatelliteTargetBounds(layout.VisualRect.Width, layout.VisualRect.Height, layout.VisualRect.Top);
 
         if (snap)
         {

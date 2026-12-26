@@ -39,7 +39,7 @@
             <Grid.RenderTransform>
                 <ScaleTransform x:Name="SatelliteLayerScaleTransform" ScaleX="1" ScaleY="1" CenterX="350" CenterY="0" />
             </Grid.RenderTransform>
-        <!-- Single-canvas Floating Satellite Pill (ALWAYS Shape=Pill, rounded 4 corners; HitRect extends to y=0 and +-4px horizontally) -->
+        <!-- Single-canvas Floating Satellite Pill (fixed 320x64 host; zero LayoutClip on shadow growth, zero per-frame layout) -->
         <controls:AccessibleGrid x:Name="SatelliteContainer"
               ControlType="StatusBar"
               HorizontalAlignment="Left"
@@ -50,28 +50,41 @@
               Focusable="False"
               AutomationProperties.Name="{Binding SatelliteAutomationName}"
               Cursor="Hand"
-              Background="#01000000"
-              Width="104"
-              Height="44"
+              Background="{x:Null}"
+              Width="320"
+              Height="64"
               MouseLeftButtonUp="SatelliteContainer_MouseLeftButtonUp"
               MouseRightButtonUp="SatelliteContainer_MouseRightButtonUp">
             <Grid.RenderTransform>
                 <TranslateTransform x:Name="SatelliteTransform" X="0" Y="0" />
             </Grid.RenderTransform>
 
+            <!-- Exact hit-expansion strip matching y=0 and +-4px horizontally; locked once per satellite target -->
+            <Border x:Name="SatelliteHitStrip"
+                    Background="#01000000"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Width="104"
+                    Height="44" />
+
             <Grid x:Name="SatelliteVisualShell"
-                  HorizontalAlignment="Left"
+                  HorizontalAlignment="Center"
                   VerticalAlignment="Top"
-                  Width="96"
-                  Height="36">
+                  Width="320"
+                  Height="64">
                 <Grid.RenderTransform>
                     <TransformGroup>
-                        <ScaleTransform x:Name="SatelliteScaleTransform" ScaleX="0.96" ScaleY="0.96" CenterX="48" CenterY="18" />
-                        <TranslateTransform x:Name="SatelliteVisualTransform" X="4" Y="8" />
+                        <ScaleTransform x:Name="SatelliteScaleTransform" ScaleX="0.96" ScaleY="0.96" CenterX="160" CenterY="18" />
+                        <TranslateTransform x:Name="SatelliteVisualTransform" X="0" Y="8" />
                     </TransformGroup>
                 </Grid.RenderTransform>
 
-                <Grid x:Name="SatelliteShadowHost" IsHitTestVisible="False">
+                <Grid x:Name="SatelliteShadowHost"
+                      Width="320"
+                      Height="64"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Top"
+                      IsHitTestVisible="False">
                     <controls:NotchChrome x:Name="SatelliteShadowLayer"
                                           Shape="Pill"
                                           Fill="{DynamicResource ShadowLayerFillBrush}"
@@ -98,16 +111,20 @@
                                       BorderBrush="{DynamicResource ShellRimBrush}"
                                       CornerRadius="18"
                                       EarRadius="0"
-                                      Width="96"
-                                      Height="36"
+                                      Width="320"
+                                      Height="64"
                                       VisualWidth="96"
                                       VisualHeight="36"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Top"
                                       IsHitTestVisible="True" />
 
                 <Border x:Name="SatelliteContentHost"
                         Width="96"
                         Height="36"
-                        Background="Transparent"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Background="{x:Null}"
                         ClipToBounds="True">
                     <Grid>
                         <!-- AutoHidden glowing short segment (24x4) -->

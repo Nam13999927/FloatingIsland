@@ -67,6 +67,14 @@ public sealed class NotchWindowZeroLayoutTests
         });
     }
 
+    [Fact]
+    public void ComputeTrailingEarInset_RestoresNotchGuard_AndZeroInPillMode()
+    {
+        Assert.Equal(6.0, MorphCacheHelper.ComputeEarInset(FloatingIsland.Core.Config.IslandShape.Notch, 132.0, 36.0, 6.0), 2);
+        Assert.Equal(0.0, MorphCacheHelper.ComputeEarInset(FloatingIsland.Core.Config.IslandShape.Pill, 132.0, 36.0, 6.0), 2);
+        Assert.Equal(0.0, MorphCacheHelper.ComputeEarInset(FloatingIsland.Core.Config.IslandShape.Notch, 3.0, 36.0, 6.0), 2);
+    }
+
     private static void RunOnStaThread(Action action)
     {
         Exception? captured = null;

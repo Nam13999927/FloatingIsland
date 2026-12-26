@@ -1,10 +1,21 @@
 using System.Windows;
 using System.Windows.Media;
+using FloatingIsland.Core.Config;
 
 namespace FloatingIsland.App.Views;
 
 internal static class MorphCacheHelper
 {
+    public const double SatelliteCanvasWidth = 320.0;
+    public const double SatelliteCanvasHeight = 64.0;
+
+    public static double ComputeEarInset(IslandShape shape, double width, double height, double earRadius) =>
+        shape == IslandShape.Notch && width > 4.0 && height > 2.0
+            ? Math.Clamp(earRadius, 0.0, Math.Min(width * 0.15, height * 0.48))
+            : 0.0;
+
+    public static double ComputeSatelliteCanvasTranslateX(double satX, double satWidth, double canvasWidth = SatelliteCanvasWidth) =>
+        satX + (satWidth - canvasWidth) / 2.0;
     public static void ApplyTemporaryElementCache(FrameworkElement element, double dpiScale, bool enableClearType)
     {
         double scale = Math.Clamp(dpiScale, 1.0, 4.0);

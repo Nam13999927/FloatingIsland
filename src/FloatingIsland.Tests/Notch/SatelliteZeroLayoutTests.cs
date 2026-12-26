@@ -45,6 +45,19 @@ public sealed class SatelliteZeroLayoutTests
         });
     }
 
+    [Fact]
+    public void SatelliteFixedCanvas_CentersTransformAndNeverClipsShadowGrowth()
+    {
+        // SatelliteLayer canvas width = 320 (center = 160)
+        double translateX = MorphCacheHelper.ComputeSatelliteCanvasTranslateX(satX: 450.0, satWidth: 36.0, canvasWidth: 320.0);
+        // Pill left edge = translateX + (160 - 36/2) = 450
+        Assert.Equal(450.0, translateX + (320.0 - 36.0) / 2.0, 2);
+
+        // When growing from 36 to 112 inside a fixed 320px host, host >= target -> zero LayoutClip
+        double translateXGrown = MorphCacheHelper.ComputeSatelliteCanvasTranslateX(satX: 450.0, satWidth: 112.0, canvasWidth: 320.0);
+        Assert.Equal(450.0, translateXGrown + (320.0 - 112.0) / 2.0, 2);
+    }
+
     private static void RunOnStaThread(Action action)
     {
         Exception? captured = null;

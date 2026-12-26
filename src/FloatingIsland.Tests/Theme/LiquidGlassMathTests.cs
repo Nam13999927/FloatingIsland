@@ -203,6 +203,23 @@ public sealed class LiquidGlassMathTests
         Assert.False(scheduler.ShouldRenderFrame(TimeSpan.FromSeconds(1), false, false, false, true));
     }
 
+    [Fact]
+    public void ShouldRenderSyncAnimationFrame_RespectsMaxHzOverrideCap()
+    {
+        var scheduler = new LiquidGlassFrameScheduler(60);
+        var t0 = TimeSpan.FromSeconds(1);
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: true, scheduler, t0));
+        scheduler.MarkRendered(t0);
+
+        // At 6.94ms (144Hz spring tick), a 60Hz A/B override MUST skip the frame so A/B is valid
+        Assert.False(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: true, scheduler, t0 + TimeSpan.FromMilliseconds(7)));
+        // After ~17ms -> allowed
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: true, scheduler, t0 + TimeSpan.FromMilliseconds(17)));
+
+        // Without override (native Hz), sync spring frames always render immediately
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: false, scheduler, t0 + TimeSpan.FromMilliseconds(2)));
+    }
+
     private static double ContrastOverBlackScrimOnWhite(double scrim, double fgAlpha)
     {
         double bgChannel = Math.Clamp(1.0 - scrim, 0.0, 1.0);

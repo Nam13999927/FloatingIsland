@@ -178,16 +178,32 @@ public sealed class LiquidGlassHostController : IDisposable
     /// glass shell tracks spring animations at full native refresh rate (60/120/144/165 Hz)
     /// without waiting for the next CompositionTarget.Rendering tick.
     /// </summary>
+    internal static bool ShouldRenderSyncAnimationFrame(bool hasMaxHzOverride, LiquidGlassFrameScheduler scheduler, TimeSpan elapsedNow)
+    {
+        if (!hasMaxHzOverride)
+            return true;
+
+        return scheduler.ShouldRenderFrame(
+            elapsedNow,
+            isAnimating: true,
+            isHoveredOrExpanded: true,
+            hasIntersectingDirtyRect: true,
+            isLuminanceSettled: true);
+    }
+
     public void RenderAnimationFrameNow()
     {
         if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
+            return;
+
+        var now = GetMonotonicElapsed();
+        if (!ShouldRenderSyncAnimationFrame(_maxHzOverride.HasValue, _scheduler, now))
             return;
 
         var input = _frameInputProvider();
         if (input is not { } frameInput)
             return;
 
-        var now = GetMonotonicElapsed();
         double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
         _lastTickElapsed = now;
         _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
