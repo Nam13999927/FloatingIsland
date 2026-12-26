@@ -2878,9 +2878,13 @@
                                                             </MultiDataTrigger.Conditions>
                                                             <Setter TargetName="ChipRecIndicator" Property="Visibility" Value="Visible" />
                                                         </MultiDataTrigger>
-                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                                <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                                            </MultiDataTrigger.Conditions>
                                                             <Setter TargetName="ChipBd" Property="Opacity" Value="0.88" />
-                                                        </Trigger>
+                                                        </MultiDataTrigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Setter.Value>

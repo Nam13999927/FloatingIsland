@@ -98,6 +98,11 @@ public sealed class LiquidGlassButtonStyleMathTests
         Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x33, 0xF5, 0x9E, 0x0B))); // Paused amber
         Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x2E, 0xFF, 0x9F, 0x0A))); // Deferred amber
 
+        // Translucent neutral white overlays and near-transparent tints must NOT false-positive as semantic.
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x1F, 0xFF, 0xFF, 0xFF))); // #1FFFFFFF
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x26, 0xFF, 0xFF, 0xFF))); // #26FFFFFF
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x01, 0xFF, 0x00, 0x00))); // alpha too low
+
         // Neutral theme surfaces / transparent should NOT be treated as semantic
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(null));
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x00, 0xFF, 0xFF, 0xFF)));
@@ -105,6 +110,10 @@ public sealed class LiquidGlassButtonStyleMathTests
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x38, 0x38, 0x44))); // NavActiveBg Obsidian
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x94, 0x1E, 0x26, 0x36))); // CardSelectedBg LiquidGlass
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x75, 0x12, 0x16, 0x22))); // UtilityCircleBg LiquidGlass
+        var adaptive = ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, new ArgbColor(0xFF, 0xFF, 0x30, 0x30));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(adaptive.CardBg));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(adaptive.CardHoverBg));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(adaptive.NavActiveBg));
     }
 
     [Fact]
@@ -191,20 +200,60 @@ public sealed class LiquidGlassButtonStyleMathTests
             new GlassButtonScopeState(true, true, true)
         };
 
+        var darkVariants = new[]
+        {
+            GlassSurfaceVariant.Secondary,
+            GlassSurfaceVariant.Subtle,
+            GlassSurfaceVariant.Circle,
+            GlassSurfaceVariant.Card,
+            GlassSurfaceVariant.Tab,
+            GlassSurfaceVariant.Segment
+        };
+
+        var states = new[]
+        {
+            (Hovered: false, Pressed: false, Active: false),
+            (Hovered: false, Pressed: false, Active: true),
+            (Hovered: true, Pressed: false, Active: false),
+            (Hovered: true, Pressed: false, Active: true),
+            (Hovered: true, Pressed: true, Active: false),
+            (Hovered: true, Pressed: true, Active: true)
+        };
+
         foreach (var scope in scopes)
         {
-            var primary = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Primary, scope, false, false, false);
-            var pTop = CompositeOver(primary.FillTop, darkBackdrop);
-            var pBottom = CompositeOver(primary.FillBottom, darkBackdrop);
-            Assert.True(ContrastRatio(darkFg, pTop) >= 7.0, $"Primary top contrast failed for {scope}");
-            Assert.True(ContrastRatio(darkFg, pBottom) >= 7.0, $"Primary bottom contrast failed for {scope}");
+            foreach (var st in states)
+            {
+                var primary = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Primary, scope, st.Hovered, st.Pressed, st.Active);
+                var pTop = CompositeOver(primary.FillTop, darkBackdrop);
+                var pBottom = CompositeOver(primary.FillBottom, darkBackdrop);
+                Assert.True(ContrastRatio(darkFg, pTop) >= 7.0, $"Primary top contrast failed for {scope} {st}");
+                Assert.True(ContrastRatio(darkFg, pBottom) >= 7.0, $"Primary bottom contrast failed for {scope} {st}");
+            }
 
-            var secondary = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, false, false, false);
-            var secBackdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency ? liquidScrimBackdrop : darkBackdrop;
-            var sTop = CompositeOver(secondary.FillTop, secBackdrop);
-            var sBottom = CompositeOver(secondary.FillBottom, secBackdrop);
-            Assert.True(ContrastRatio(whiteFg, sTop) >= 4.5, $"Secondary top contrast failed for {scope}");
-            Assert.True(ContrastRatio(whiteFg, sBottom) >= 4.5, $"Secondary bottom contrast failed for {scope}");
+            foreach (var v in darkVariants)
+            {
+                foreach (var st in states)
+                {
+                    var spec = LiquidGlassButtonStyleMath.ResolveSurface(v, scope, st.Hovered, st.Pressed, st.Active);
+                    if (!spec.ShouldRenderGlass)
+                        continue;
+
+                    var backdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency ? liquidScrimBackdrop : darkBackdrop;
+                    var compositedTop = CompositeOver(spec.FillTop, backdrop);
+                    compositedTop = CompositeOver(spec.SheenTop, compositedTop);
+                    if (st.Hovered || st.Pressed)
+                    {
+                        byte glowA = (byte)Math.Clamp(Math.Round(spec.PointerGlowOpacity * 255.0), 0, 255);
+                        var glow = new ArgbColor(glowA, spec.PointerGlowColor.R, spec.PointerGlowColor.G, spec.PointerGlowColor.B);
+                        compositedTop = CompositeOver(glow, compositedTop);
+                    }
+                    var compositedBottom = CompositeOver(spec.FillBottom, backdrop);
+
+                    Assert.True(ContrastRatio(whiteFg, compositedTop) >= 4.5, $"{v} peak top contrast failed ({ContrastRatio(whiteFg, compositedTop):F2}:1) for {scope} {st}");
+                    Assert.True(ContrastRatio(whiteFg, compositedBottom) >= 4.5, $"{v} bottom contrast failed ({ContrastRatio(whiteFg, compositedBottom):F2}:1) for {scope} {st}");
+                }
+            }
         }
     }
 

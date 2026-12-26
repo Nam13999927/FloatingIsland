@@ -73,7 +73,7 @@ public static class LiquidGlassButtonStyleMath
 
     public static bool HasSemanticBaseFill(ArgbColor? background)
     {
-        if (background is not { } c || c.A == 0)
+        if (background is not { } c || c.A < 0x20)
             return false;
 
         int max = Math.Max(c.R, Math.Max(c.G, c.B));
@@ -82,8 +82,7 @@ public static class LiquidGlassButtonStyleMath
         if (chroma >= 36)
             return true;
 
-        double luma = RelativeLuminance(c);
-        return luma >= 0.45;
+        return c.A >= 0x70 && RelativeLuminance(c) >= 0.45;
     }
 
     public static GlassButtonSurfaceSpec ResolveSurface(
@@ -122,7 +121,7 @@ public static class LiquidGlassButtonStyleMath
         byte innerStrokeAlpha = ClampByte(variant == GlassSurfaceVariant.Primary ? 96 : isHovered ? 52 : 34);
         byte sheenAlpha = ClampByte(variant == GlassSurfaceVariant.Primary
             ? 110
-            : (isPressed ? 74 : isHovered ? 64 : isActiveSurface ? 54 : 38));
+            : (isPressed ? 36 : isHovered ? 32 : isActiveSurface ? 30 : 26));
 
         ArgbColor fillTop;
         ArgbColor fillBottom;
@@ -155,54 +154,54 @@ public static class LiquidGlassButtonStyleMath
         }
         else
         {
-            // Dark translucent glass tuned for WCAG AA (>= 4.5:1) with #FFFFFF text over both dark and mid-bright scrims.
+            // Dark translucent glass tuned for WCAG AA (>= 4.5:1) with #FFFFFF text even when SheenTop + PointerGlow stack.
             byte baseTopAlpha = variant switch
             {
-                GlassSurfaceVariant.Card => glassTheme ? (byte)0x78 : (byte)0xB8,
-                GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment => glassTheme ? (byte)0x84 : (byte)0xC2,
-                GlassSurfaceVariant.Circle => glassTheme ? (byte)0x7E : (byte)0xBC,
-                GlassSurfaceVariant.Subtle => glassTheme ? (byte)0x6E : (byte)0xA4,
-                _ => glassTheme ? (byte)0x7A : (byte)0xBA
+                GlassSurfaceVariant.Card => glassTheme ? (byte)0x94 : (byte)0xC4,
+                GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment => glassTheme ? (byte)0x9C : (byte)0xCA,
+                GlassSurfaceVariant.Circle => glassTheme ? (byte)0x98 : (byte)0xC6,
+                GlassSurfaceVariant.Subtle => glassTheme ? (byte)0x90 : (byte)0xBE,
+                _ => glassTheme ? (byte)0x96 : (byte)0xC4
             };
             byte baseBottomAlpha = ClampByte(baseTopAlpha + 22);
 
             byte topR, topG, topB, botR, botG, botB;
             if (isActiveSurface)
             {
-                topR = 0x30; topG = 0x37; topB = 0x4A;
-                botR = 0x1E; botG = 0x24; botB = 0x34;
-                baseTopAlpha = ClampByte(baseTopAlpha + 24);
-                baseBottomAlpha = ClampByte(baseBottomAlpha + 24);
+                topR = 0x22; topG = 0x27; topB = 0x36;
+                botR = 0x16; botG = 0x1A; botB = 0x26;
+                baseTopAlpha = ClampByte(baseTopAlpha + 20);
+                baseBottomAlpha = ClampByte(baseBottomAlpha + 20);
             }
             else if (glassTheme)
             {
-                topR = 0x1D; topG = 0x23; topB = 0x32;
-                botR = 0x12; botG = 0x16; botB = 0x22;
+                topR = 0x16; topG = 0x1A; topB = 0x24;
+                botR = 0x0E; botG = 0x12; botB = 0x1C;
             }
             else
             {
-                topR = 0x28; topG = 0x2C; topB = 0x38;
-                botR = 0x18; botG = 0x1B; botB = 0x24;
+                topR = 0x1F; topG = 0x23; topB = 0x2E;
+                botR = 0x14; botG = 0x17; botB = 0x20;
             }
 
             if (isHovered || isPressed)
             {
-                byte lift = isPressed ? (byte)10 : (byte)14;
+                byte lift = isPressed ? (byte)4 : (byte)6;
                 topR = ClampByte(topR + lift);
                 topG = ClampByte(topG + lift);
                 topB = ClampByte(topB + lift);
             }
 
-            byte finalTopA = opaque ? (byte)0xFF : ClampByte(baseTopAlpha + (int)Math.Round(stateBoost * 90));
-            byte finalBotA = opaque ? (byte)0xFF : ClampByte(baseBottomAlpha + (int)Math.Round(stateBoost * 90));
+            byte finalTopA = opaque ? (byte)0xFF : ClampByte(baseTopAlpha + (int)Math.Round(stateBoost * 70));
+            byte finalBotA = opaque ? (byte)0xFF : ClampByte(baseBottomAlpha + (int)Math.Round(stateBoost * 70));
 
             fillTop = new(finalTopA, topR, topG, topB);
             fillBottom = new(finalBotA, botR, botG, botB);
 
             pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
             pointerGlowOpacity = preserveBaseFill
-                ? (isPressed ? 0.28 : isHovered ? 0.22 : 0.0)
-                : (isPressed ? 0.30 : isHovered ? 0.24 : 0.0);
+                ? (isPressed ? 0.22 : isHovered ? 0.18 : 0.0)
+                : (isPressed ? 0.15 : isHovered ? 0.13 : 0.0);
             pointerGlowRadius = variant == GlassSurfaceVariant.Card ? 0.65 : 0.85;
         }
 

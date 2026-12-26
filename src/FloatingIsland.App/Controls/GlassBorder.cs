@@ -337,11 +337,28 @@ public sealed class GlassBorder : Border
             return;
         }
 
-        if (spec.PreserveBaseFill)
-            base.OnRender(dc);
-
         var bounds = new Rect(0.0, 0.0, w, h);
         var clipGeom = BuildRoundedRectGeometry(bounds, CornerRadius);
+
+        if (spec.PreserveBaseFill)
+        {
+            if (scope.ReduceTransparency)
+            {
+                // Ensure low-alpha semantic fills (e.g. #264F7CFF, #33F59E0B) always sit on an opaque backing under Reduce Transparency.
+                dc.PushClip(clipGeom);
+                try
+                {
+                    var opaqueBacking = new SolidColorBrush(ToWpfColor(spec.FillTop));
+                    opaqueBacking.Freeze();
+                    dc.DrawRectangle(opaqueBacking, null, bounds);
+                }
+                finally
+                {
+                    dc.Pop();
+                }
+            }
+            base.OnRender(dc);
+        }
 
         dc.PushClip(clipGeom);
         try
@@ -403,27 +420,59 @@ public sealed class GlassBorder : Border
             dc.Pop();
         }
 
-        // 5. Outer 1px directional Fresnel rim (bright top-left → soft bottom-right).
+        // 5. Outer directional Fresnel rim — preserve semantic BorderBrush indicators (e.g., AccentRed armed card, AccentPrimary hover ring).
         if (w > 1.0 && h > 1.0)
         {
             var rimRect = new Rect(0.5, 0.5, w - 1.0, h - 1.0);
             var rimGeom = BuildRoundedRectGeometry(rimRect, InsetCornerRadius(CornerRadius, 0.5));
-            var rimBrush = new LinearGradientBrush
+
+            bool hasSemanticRim = false;
+            if (!spec.PreserveBaseFill &&
+                BorderBrush is SolidColorBrush borderScb &&
+                BorderThickness.Left > 0.0)
             {
-                StartPoint = new Point(0.0, 0.0),
-                EndPoint = new Point(1.0, 1.0)
-            };
-            rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(spec.RimTopLeft), 0.0));
-            rimBrush.GradientStops.Add(new GradientStop(
-                Color.FromArgb(
-                    (byte)((spec.RimTopLeft.A + spec.RimBottomRight.A) / 3),
-                    0xFF, 0xFF, 0xFF),
-                0.48));
-            rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(spec.RimBottomRight), 1.0));
-            rimBrush.Freeze();
-            var rimPen = new Pen(rimBrush, 1.0);
-            rimPen.Freeze();
-            dc.DrawGeometry(null, rimPen, rimGeom);
+                var bArgb = new ArgbColor(borderScb.Color.A, borderScb.Color.R, borderScb.Color.G, borderScb.Color.B);
+                if (LiquidGlassButtonStyleMath.HasSemanticBaseFill(bArgb))
+                {
+                    hasSemanticRim = true;
+                    var semBrush = new SolidColorBrush(borderScb.Color);
+                    semBrush.Freeze();
+                    var semPen = new Pen(semBrush, Math.Max(BorderThickness.Left, 1.25));
+                    semPen.Freeze();
+                    dc.DrawGeometry(null, semPen, rimGeom);
+
+                    // Subtle top-left Fresnel catchlight so the semantic border still feels glossy.
+                    var catchBrush = new LinearGradientBrush(
+                        Color.FromArgb(Math.Min(spec.RimTopLeft.A, (byte)96), 0xFF, 0xFF, 0xFF),
+                        Color.FromArgb(0, 0xFF, 0xFF, 0xFF),
+                        new Point(0.0, 0.0),
+                        new Point(0.85, 0.85));
+                    catchBrush.Freeze();
+                    var catchPen = new Pen(catchBrush, 1.0);
+                    catchPen.Freeze();
+                    dc.DrawGeometry(null, catchPen, rimGeom);
+                }
+            }
+
+            if (!hasSemanticRim)
+            {
+                var rimBrush = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0.0, 0.0),
+                    EndPoint = new Point(1.0, 1.0)
+                };
+                rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(spec.RimTopLeft), 0.0));
+                rimBrush.GradientStops.Add(new GradientStop(
+                    Color.FromArgb(
+                        (byte)((spec.RimTopLeft.A + spec.RimBottomRight.A) / 3),
+                        0xFF, 0xFF, 0xFF),
+                    0.48));
+                rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(spec.RimBottomRight), 1.0));
+                rimBrush.Freeze();
+                var rimPen = new Pen(rimBrush, 1.0);
+                rimPen.Freeze();
+                dc.DrawGeometry(null, rimPen, rimGeom);
+            }
 
             // Subtle pointer-proximity rim highlight on hover/press.
             if (hovered || pressed)
