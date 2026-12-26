@@ -2419,7 +2419,8 @@
                                 Padding="4,0"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <controls:LiquidGlassSelectionTrack PillCornerRadius="16">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <controls:ExpandingNavTabButton x:Name="BtnNow"
                                                                 Click="TabButton_Click"
                                                                 Tag="Now"
@@ -2547,7 +2548,8 @@
                                         </Style>
                                     </controls:ExpandingNavTabButton.Style>
                                 </controls:ExpandingNavTabButton>
-                            </StackPanel>
+                                </StackPanel>
+                            </controls:LiquidGlassSelectionTrack>
                         </Border>
 
                         <!-- Right Utility Action (Unified Activity chip | Deferred pills | Hairline | Settings) -->

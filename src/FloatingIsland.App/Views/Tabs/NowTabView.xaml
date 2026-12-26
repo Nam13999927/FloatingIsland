@@ -477,10 +477,21 @@
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                 BorderThickness="1" CornerRadius="14" Padding="2" HorizontalAlignment="Left" Height="28">
-                            <StackPanel Orientation="Horizontal">
-                                <Button Command="{Binding SelectLyricsPaneCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
-                                        AutomationProperties.Name="Lyrics pane"
-                                        ToolTip="{Binding LyricsProviderTooltip}">
+                            <controls:LiquidGlassSelectionTrack PillCornerRadius="11">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Command="{Binding SelectLyricsPaneCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                            AutomationProperties.Name="Lyrics pane"
+                                            ToolTip="{Binding LyricsProviderTooltip}">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="False" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsLyricsPaneSelected}" Value="True">
+                                                        <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="True" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -501,6 +512,16 @@
 
                                 <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                         AutomationProperties.Name="Agent pane">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="False" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAgentPaneSelected}" Value="True">
+                                                    <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="True" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -550,6 +571,16 @@
 
                                 <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                         AutomationProperties.Name="Focus pane">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="False" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsFocusPaneSelected}" Value="True">
+                                                    <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="True" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="11" Padding="10,0" Background="Transparent">
@@ -582,7 +613,8 @@
                                         </ControlTemplate>
                                     </Button.Template>
                                 </Button>
-                            </StackPanel>
+                                </StackPanel>
+                            </controls:LiquidGlassSelectionTrack>
                         </Border>
 
                         <!-- Right-aligned contextual controls when Agent pane is active -->
@@ -947,9 +979,20 @@
                         <Grid Grid.Row="0" Margin="0,0,0,8">
                             <Border Background="{DynamicResource NavTrackBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="14" Padding="2" HorizontalAlignment="Left" Height="26">
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
-                                        AutomationProperties.Name="Agent pane">
+                                <controls:LiquidGlassSelectionTrack PillCornerRadius="10">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Command="{Binding SelectAgentPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                            AutomationProperties.Name="Agent pane">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="False" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="False">
+                                                            <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="True" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="10" Padding="10,0" Background="Transparent">
@@ -982,6 +1025,16 @@
                                     </Button>
                                     <Button Command="{Binding SelectFocusPaneTabCommand}" Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
                                         AutomationProperties.Name="Focus pane">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="False" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="True">
+                                                        <Setter Property="controls:LiquidGlassSelectionTrack.IsItemSelected" Value="True" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="10" Padding="10,0" Background="Transparent">
@@ -1012,7 +1065,8 @@
                                             </ControlTemplate>
                                         </Button.Template>
                                     </Button>
-                                </StackPanel>
+                                    </StackPanel>
+                                </controls:LiquidGlassSelectionTrack>
                             </Border>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <StackPanel.Style>

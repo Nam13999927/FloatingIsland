@@ -117,6 +117,9 @@ public sealed class ExpandingNavTabButton : Button
         base.OnPropertyChanged(e);
         if (e.Property == IsPressedProperty && _pillBorder is not null)
             _pillBorder.Opacity = IsPressed && !GlassButtonChrome.GetIsScopeEnabled(this) ? 0.82 : 1.0;
+        else if (e.Property == GlassButtonChrome.IsScopeEnabledProperty ||
+                 e.Property == GlassButtonChrome.IsInsideSelectionTrackProperty)
+            UpdateHoverChrome();
     }
 
     private static void OnVisualStatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -124,10 +127,11 @@ public sealed class ExpandingNavTabButton : Button
         if (d is ExpandingNavTabButton btn)
         {
             btn.UpdateRevealState(snap: !btn._hasSnappedInitial);
-            if (e.Property == IsActiveProperty &&
-                UIElementAutomationPeer.FromElement(btn) is ExpandingNavTabButtonAutomationPeer peer)
+            if (e.Property == IsActiveProperty)
             {
-                peer.RaiseSelectionChanged((bool)e.OldValue, (bool)e.NewValue);
+                LiquidGlassSelectionTrack.NotifySelectionChanged(btn);
+                if (UIElementAutomationPeer.FromElement(btn) is ExpandingNavTabButtonAutomationPeer peer)
+                    peer.RaiseSelectionChanged((bool)e.OldValue, (bool)e.NewValue);
             }
         }
     }
@@ -206,7 +210,11 @@ public sealed class ExpandingNavTabButton : Button
 
         if (_pillBorder is not null)
         {
-            if (IsActive)
+            bool managedByTrack = GlassButtonChrome.GetIsScopeEnabled(this) &&
+                                  GlassButtonChrome.GetIsInsideSelectionTrack(this);
+            if (managedByTrack)
+                _pillBorder.Background = Brushes.Transparent;
+            else if (IsActive)
                 _pillBorder.SetResourceReference(Border.BackgroundProperty, "NavActiveBgBrush");
             else if (IsMouseOver)
                 _pillBorder.SetResourceReference(Border.BackgroundProperty, "NavHoverBgBrush");
