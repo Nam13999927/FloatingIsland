@@ -1,9 +1,11 @@
 param(
     [string]$ProcessName = "FloatingIsland",
-    [int]$DurationSeconds = 15,
+    [int]$DurationSeconds = 12,
     [ValidateSet("idle", "morph", "hover")]
     [string]$Phase = "idle",
-    [string]$LogPath = "$env:LOCALAPPDATA\FloatingIsland\morph-perf.log"
+    [string]$LogPath = "$env:LOCALAPPDATA\FloatingIsland\morph-perf.log",
+    [switch]$SimulateGestures,
+    [int]$GestureCycles = 8
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +23,19 @@ if (Test-Path $LogPath) {
     $initialLineCount = @(Get-Content -Path $LogPath -ErrorAction SilentlyContinue).Count
 }
 
-Write-Host "Sampling PID $targetPid ($ProcessName) phase='$Phase' for ${DurationSeconds}s..."
+Write-Host "Sampling PID $targetPid ($ProcessName) phase='$Phase' for ${DurationSeconds}s (SimulateGestures=$SimulateGestures)..."
+
+if ($SimulateGestures) {
+    if (-not ("FiPerfCursorHelper" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+public static class FiPerfCursorHelper {
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int X, int Y);
+}
+"@
+    }
+}
 
 $proc.Refresh()
 $cpuStart = $proc.TotalProcessorTime
@@ -29,21 +43,53 @@ $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $gpuSamples = New-Object System.Collections.Generic.List[double]
 $gpuAvailable = $true
 
-for ($i = 0; $i -lt $DurationSeconds; $i++) {
-    Start-Sleep -Seconds 1
-    if ($gpuAvailable) {
-        try {
-            $counterPath = "\GPU Engine(*pid_${targetPid}*)\Utilization Percentage"
-            $sample = Get-Counter -Counter $counterPath -ErrorAction Stop
-            $sum = 0.0
-            foreach ($cs in $sample.CounterSamples) {
-                $sum += [double]$cs.CookedValue
-            }
-            $gpuSamples.Add($sum)
+function Sample-GpuOnce {
+    if (-not $script:gpuAvailable) { return }
+    try {
+        $counterPath = "\GPU Engine(*pid_${targetPid}*)\Utilization Percentage"
+        $sample = Get-Counter -Counter $counterPath -ErrorAction Stop
+        $sum = 0.0
+        foreach ($cs in $sample.CounterSamples) {
+            $sum += [double]$cs.CookedValue
         }
-        catch {
-            $gpuAvailable = $false
+        $script:gpuSamples.Add($sum)
+    }
+    catch {
+        $script:gpuAvailable = $false
+    }
+}
+
+if ($SimulateGestures -and $Phase -eq "morph") {
+    [FiPerfCursorHelper]::SetCursorPos(960, 560) | Out-Null
+    Start-Sleep -Milliseconds 350
+    for ($c = 0; $c -lt $GestureCycles; $c++) {
+        # Expand island at top-center of 1920x1080 display
+        [FiPerfCursorHelper]::SetCursorPos(960, 14) | Out-Null
+        Start-Sleep -Milliseconds 550
+        # Sweep horizontally across expanded island to exercise hover/specular
+        for ($s = 0; $s -lt 20; $s++) {
+            $x = 800 + [int](($s * 320) / 19)
+            [FiPerfCursorHelper]::SetCursorPos($x, 110) | Out-Null
+            Start-Sleep -Milliseconds 15
         }
+        if ($c % 2 -eq 0) { Sample-GpuOnce }
+        # Collapse cleanly
+        [FiPerfCursorHelper]::SetCursorPos(960, 560) | Out-Null
+        Start-Sleep -Milliseconds 750
+    }
+    Sample-GpuOnce
+}
+elseif ($SimulateGestures -and $Phase -eq "idle") {
+    [FiPerfCursorHelper]::SetCursorPos(960, 560) | Out-Null
+    for ($i = 0; $i -lt $DurationSeconds; $i++) {
+        Start-Sleep -Seconds 1
+        Sample-GpuOnce
+    }
+}
+else {
+    for ($i = 0; $i -lt $DurationSeconds; $i++) {
+        Start-Sleep -Seconds 1
+        Sample-GpuOnce
     }
 }
 
