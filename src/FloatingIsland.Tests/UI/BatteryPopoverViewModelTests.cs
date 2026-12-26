@@ -1,0 +1,126 @@
+using FloatingIsland.App.ViewModels;
+using FloatingIsland.Core.Config;
+using FloatingIsland.Core.SystemFlyouts;
+using Xunit;
+
+namespace FloatingIsland.Tests.UI;
+
+public sealed class BatteryPopoverViewModelTests
+{
+    private static BatteryDeviceSnapshot MakeSnap(
+        string key,
+        string name,
+        BatteryDeviceKind kind,
+        int percent,
+        bool isLive = true,
+        bool isDimmed = false,
+        bool isCharging = false,
+        bool isChargeKnown = true,
+        bool isAsleep = false,
+        int effectiveLow = 20,
+        string detail = "") =>
+        new(
+            Key: key,
+            Name: name,
+            Kind: kind,
+            Via: kind == BatteryDeviceKind.Laptop ? "System" : "2.4 GHz receiver",
+            Percent: percent,
+            IsLive: isLive,
+            IsDimmed: isDimmed,
+            IsCharging: isCharging,
+            IsChargeKnown: isChargeKnown,
+            IsFull: false,
+            IsAsleep: isAsleep,
+            IsConnected: true,
+            Detail: detail,
+            LevelText: string.Empty,
+            State: isLive ? "current" : "last_known",
+            Reason: isAsleep ? "sleep_reported" : (isLive ? "none" : "reading_aged"),
+            LastReadingAtUtc: new DateTimeOffset(2026, 12, 27, 2, 15, 0, TimeSpan.Zero),
+            ReadingAgeSeconds: isLive ? 0 : 420,
+            EffectiveLowThreshold: effectiveLow,
+            EffectiveCriticalThreshold: 10,
+            IsLow: !isCharging && percent >= 0 && percent <= effectiveLow,
+            IsCritical: !isCharging && percent >= 0 && percent <= 10,
+            AlertsEnabled: true);
+
+    [Fact]
+    public void ZeroDevicesOrDisabled_SetsIsVisibleFalse()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var settings = new AppSettings { EnableBatteryMonitor = true };
+
+        vm.UpdateDevices(Array.Empty<BatteryDeviceSnapshot>(), hasLaptopBattery: false, settings);
+        Assert.False(vm.IsVisible);
+
+        vm.UpdateDevices(new[] { MakeSnap("m", "Mouse", BatteryDeviceKind.Mouse, 80) }, hasLaptopBattery: false,
+            new AppSettings { EnableBatteryMonitor = false });
+        Assert.False(vm.IsVisible);
+    }
+
+    [Fact]
+    public void StaleDevice_SetsOpacity055_HidesBoltWhenChargeUnknown_IncludesTimestampInTooltip()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var stale = MakeSnap("m", "Superlight", BatteryDeviceKind.Mouse, 40,
+            isLive: false, isDimmed: true, isCharging: true, isChargeKnown: false, isAsleep: true,
+            detail: "L 40% · R 45%");
+
+        vm.UpdateDevices(new[] { stale }, hasLaptopBattery: false, new AppSettings());
+
+        Assert.True(vm.IsVisible);
+        Assert.Single(vm.Devices);
+        var item = vm.Devices[0];
+        Assert.Equal(0.55, item.Opacity, 2);
+        Assert.False(item.IsCharging);
+        Assert.Contains("L 40%", item.TooltipText);
+        Assert.Contains(":15", item.TooltipText);
+    }
+
+    [Fact]
+    public void LowDevice_SetsBadgeFlag_FooterWarning_AndFullAutomationName()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var devices = new[]
+        {
+            MakeSnap("laptop", "Laptop", BatteryDeviceKind.Laptop, 86, isCharging: true),
+            MakeSnap("mouse", "Mouse", BatteryDeviceKind.Mouse, 18),
+        };
+
+        vm.UpdateDevices(devices, hasLaptopBattery: true, new AppSettings());
+
+        Assert.True(vm.IsAnyDeviceLow);
+        Assert.True(vm.HasFooterWarning);
+        Assert.Contains("Mouse", vm.FooterWarningText);
+        Assert.Contains("18%", vm.FooterWarningText);
+        Assert.Contains("Mouse", vm.ButtonAutomationName);
+        Assert.Contains("18", vm.ButtonAutomationName);
+        Assert.Contains("low", vm.ButtonAutomationName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DesktopWithoutBattery_SetsHasLaptopBatteryFalse()
+    {
+        var vm = new BatteryPopoverViewModel();
+        vm.UpdateDevices(new[] { MakeSnap("m", "Mouse", BatteryDeviceKind.Mouse, 84) }, hasLaptopBattery: false, new AppSettings());
+
+        Assert.False(vm.HasLaptopBattery);
+        Assert.True(vm.IsVisible);
+    }
+
+    [Fact]
+    public void UpdateDevices_PreservesFixedSortOrder_AndDoesNotReorderLowDevices()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var devices = new[]
+        {
+            MakeSnap("laptop", "Laptop", BatteryDeviceKind.Laptop, 90),
+            MakeSnap("headset", "Arctis", BatteryDeviceKind.Headset, 70),
+            MakeSnap("mouse", "Mouse", BatteryDeviceKind.Mouse, 12),
+        };
+
+        vm.UpdateDevices(devices, hasLaptopBattery: true, new AppSettings());
+
+        Assert.Equal(new[] { "laptop", "headset", "mouse" }, vm.Devices.Select(d => d.Key).ToArray());
+    }
+}

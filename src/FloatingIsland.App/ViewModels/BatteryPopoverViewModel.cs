@@ -1,0 +1,218 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FloatingIsland.Core.Config;
+using FloatingIsland.Core.SystemFlyouts;
+
+namespace FloatingIsland.App.ViewModels;
+
+public sealed record BatteryRingItemViewModel(
+    string Key,
+    string Name,
+    string PercentText,
+    int Percent,
+    BatteryDeviceKind Kind,
+    bool IsLow,
+    bool IsCharging,
+    bool IsDimmed,
+    double Opacity,
+    string TooltipText,
+    string IconResourceKey);
+
+public sealed partial class BatteryPopoverViewModel : ObservableObject
+{
+    [ObservableProperty] private bool _isVisible;
+    [ObservableProperty] private bool _isOpen;
+    [ObservableProperty] private string _connectedCountText = "0 connected";
+    [ObservableProperty] private int _representativePercent = 100;
+    [ObservableProperty] private bool _isAnyDeviceLow;
+    [ObservableProperty] private bool _isRepresentativeCharging;
+    [ObservableProperty] private string _buttonTooltip = "Battery";
+    [ObservableProperty] private string _buttonAutomationName = "Battery";
+    [ObservableProperty] private string _footerWarningText = string.Empty;
+    [ObservableProperty] private bool _hasFooterWarning;
+    [ObservableProperty] private bool _hasLaptopBattery;
+    [ObservableProperty] private bool _enableLowBatteryAlerts = true;
+    [ObservableProperty] private bool _showLaptop = true;
+
+    public ObservableCollection<BatteryRingItemViewModel> Devices { get; } = new();
+
+    public event Action? OpenRequested;
+    public event Action? CloseRequested;
+    public event Action? OpenBatterySettingsRequested;
+    public event Action? RefreshRequested;
+    public event Action<bool>? LowBatteryAlertsToggled;
+    public event Action<bool>? ShowLaptopToggled;
+
+    public void UpdateDevices(IReadOnlyList<BatteryDeviceSnapshot> devices, bool hasLaptopBattery, AppSettings settings)
+    {
+        HasLaptopBattery = hasLaptopBattery;
+        EnableLowBatteryAlerts = settings.EnableLowBatteryAlerts;
+        ShowLaptop = settings.BatteryShowLaptop;
+
+        Devices.Clear();
+
+        if (!settings.EnableBatteryMonitor || devices.Count == 0)
+        {
+            IsVisible = false;
+            IsAnyDeviceLow = false;
+            HasFooterWarning = false;
+            FooterWarningText = string.Empty;
+            ConnectedCountText = "0 connected";
+            ButtonTooltip = "Battery";
+            ButtonAutomationName = "Battery, no devices connected";
+            if (IsOpen)
+                ClosePopover();
+            return;
+        }
+
+        foreach (var d in devices)
+        {
+            bool isDimmed = d.IsDimmed || !d.IsLive || d.IsAsleep || !d.IsChargeKnown;
+            bool showCharging = d.IsCharging && d.IsChargeKnown;
+            string percentText = d.Percent >= 0 ? $"{d.Percent}%" : "—";
+            string tooltip = BuildDeviceTooltip(d, showCharging);
+
+            Devices.Add(new BatteryRingItemViewModel(
+                Key: d.Key,
+                Name: d.Name,
+                PercentText: percentText,
+                Percent: Math.Clamp(d.Percent, 0, 100),
+                Kind: d.Kind,
+                IsLow: d.IsLow,
+                IsCharging: showCharging,
+                IsDimmed: isDimmed,
+                Opacity: isDimmed ? 0.55 : 1.0,
+                TooltipText: tooltip,
+                IconResourceKey: ResolveIconKey(d.Kind)));
+        }
+
+        IsVisible = true;
+        ConnectedCountText = $"{devices.Count} connected";
+
+        var rep = BatterySnapshotNormalizer.SelectRepresentative(devices);
+        if (rep is not null)
+        {
+            RepresentativePercent = Math.Clamp(rep.Percent, 0, 100);
+            IsRepresentativeCharging = rep.IsCharging && rep.IsChargeKnown;
+
+            var lowDevices = devices.Where(d => d.IsLow).ToList();
+            IsAnyDeviceLow = lowDevices.Count > 0;
+
+            if (lowDevices.Count == 1)
+            {
+                FooterWarningText = $"{lowDevices[0].Name} low ({lowDevices[0].Percent}%)";
+                HasFooterWarning = true;
+            }
+            else if (lowDevices.Count > 1)
+            {
+                FooterWarningText = $"{lowDevices.Count} devices low";
+                HasFooterWarning = true;
+            }
+            else
+            {
+                FooterWarningText = string.Empty;
+                HasFooterWarning = false;
+            }
+
+            string statusSuffix = IsRepresentativeCharging
+                ? " · Charging"
+                : (!rep.IsLive || rep.IsAsleep ? FormatUpdatedSuffix(rep.LastReadingAtUtc) : string.Empty);
+
+            ButtonTooltip = $"Battery — {rep.Name} {rep.Percent}%{statusSuffix}";
+
+            string spokeCharging = IsRepresentativeCharging ? ", charging" : string.Empty;
+            string spokeLow = IsAnyDeviceLow ? ", low battery" : string.Empty;
+            ButtonAutomationName = $"Battery, {devices.Count} connected. Lowest: {rep.Name}, {rep.Percent} percent{spokeCharging}{spokeLow}";
+        }
+    }
+
+    [RelayCommand]
+    private void TogglePopover()
+    {
+        if (IsOpen)
+            ClosePopover();
+        else
+            OpenPopover();
+    }
+
+    public void OpenPopover()
+    {
+        if (!IsVisible || IsOpen)
+            return;
+        IsOpen = true;
+        OpenRequested?.Invoke();
+        RefreshRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    public void ClosePopover()
+    {
+        if (!IsOpen)
+            return;
+        IsOpen = false;
+        CloseRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void OpenBatterySettings()
+    {
+        ClosePopover();
+        OpenBatterySettingsRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ToggleLowAlerts()
+    {
+        bool next = !EnableLowBatteryAlerts;
+        EnableLowBatteryAlerts = next;
+        LowBatteryAlertsToggled?.Invoke(next);
+    }
+
+    [RelayCommand]
+    private void ToggleShowLaptop()
+    {
+        bool next = !ShowLaptop;
+        ShowLaptop = next;
+        ShowLaptopToggled?.Invoke(next);
+    }
+
+    public static string ResolveIconKey(BatteryDeviceKind kind) => kind switch
+    {
+        BatteryDeviceKind.Laptop => "IconLaptop",
+        BatteryDeviceKind.Headset => "IconHeadphones",
+        BatteryDeviceKind.Mouse => "IconMouse",
+        BatteryDeviceKind.Keyboard => "IconKeyboard",
+        BatteryDeviceKind.Gamepad => "IconGamepad",
+        _ => "IconBatteryDeviceGeneric"
+    };
+
+    private static string BuildDeviceTooltip(BatteryDeviceSnapshot d, bool showCharging)
+    {
+        var parts = new List<string> { $"{d.Name} — {d.Percent}%" };
+        if (!string.IsNullOrWhiteSpace(d.Via))
+            parts.Add(d.Via);
+        if (!string.IsNullOrWhiteSpace(d.Detail))
+            parts.Add(d.Detail);
+        if (showCharging)
+            parts.Add("Charging");
+        else if (d.IsFull)
+            parts.Add("Full");
+        else if (d.IsAsleep)
+            parts.Add("Sleeping");
+        else if (!d.IsLive || d.IsDimmed)
+            parts.Add("Last known");
+
+        if (d.LastReadingAtUtc is DateTimeOffset ts)
+        {
+            var local = ts.ToLocalTime();
+            parts.Add($"Updated {local:HH:mm}");
+        }
+
+        parts.Add($"Low alert: ≤ {d.EffectiveLowThreshold}%");
+        return string.Join(" · ", parts);
+    }
+
+    private static string FormatUpdatedSuffix(DateTimeOffset? ts) =>
+        ts.HasValue ? $" · Updated {ts.Value.ToLocalTime():HH:mm}" : string.Empty;
+}
