@@ -10,7 +10,7 @@ A Windows 10/11 Dynamic Island overlay built with **WPF** and **.NET 8** featuri
 
 ## Download (Windows 10/11)
 
-1. Tải **`FloatingIsland-v2.3.0-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.3.0-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
+1. Tải **`FloatingIsland-v2.3.1-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.3.1-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
 2. Chạy bộ cài hoặc giải nén rồi mở **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
 3. Từ bản **v2.0.0** trở đi, FloatingIsland hỗ trợ **tự kiểm tra và cập nhật ngay trong app** (kèm kiểm tra bắt buộc `SHA256SUMS.txt` và helper giám sát `FloatingIsland.Updater.exe`).
 
@@ -25,6 +25,7 @@ Mỗi lần phát hành lên GitHub Release **bắt buộc** chạy `scripts/bui
 
 ## Features
 
+- **Native-Hz Zero-Layout Animations & Triple-Buffered Liquid Glass:** Decoupled island and satellite morphs from WPF layout with target-size locking, GPU-scaled cached shadows, exact `NotchChrome` hit-testing, GPU `TranslateTransform` sliding glass pills, per-monitor refresh-rate detection, monotonic `Stopwatch` scheduling, and DirectComposition triple buffering.
 - **Liquid Glass Theme & Sliding Glass Buttons:** DirectComposition backdrop renderer with DXGI Duplication / OS-gated WGC capture, precompiled HLSL SM 5.0 Lumen-grade optical shaders, iOS Control Center clear glass buttons (`GlassBorder`), and spring-damped `LiquidGlassSelectionTrack` sliding pills.
 - **AI Coding Agent Live Monitoring:** Real-time hook integration for Antigravity, Claude Code, and Codex with `fullyIdle` session state, atomic persistence, 60-minute stale timeout, rotating diagnostic logging, and Settings telemetry.
 - **Live Media & FFT Spectrum Visualizer:** Displays active media sessions with album-art adaptive colors and a 4-band WASAPI loopback 1024-pt FFT spectrum visualizer.
