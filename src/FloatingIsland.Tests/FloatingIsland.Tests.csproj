@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -8,8 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FloatingIsland.Core\FloatingIsland.Core.csproj" />
     <ProjectReference Include="..\FloatingIsland.Platform\FloatingIsland.Platform.csproj" />
+    <ProjectReference Include="..\FloatingIsland.App\FloatingIsland.App.csproj" />
   </ItemGroup>
 
   <ItemGroup>

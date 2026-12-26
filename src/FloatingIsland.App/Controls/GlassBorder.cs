@@ -54,6 +54,7 @@ public sealed class GlassBorder : Border
     {
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        IsVisibleChanged += OnIsVisibleChanged;
     }
 
     private static CubicEase CreateFrozenEase()
@@ -72,6 +73,12 @@ public sealed class GlassBorder : Border
     {
         DetachHost();
         ResetInteractionState(snapScale: true);
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false)
+            ResetInteractionState(snapScale: true);
     }
 
     private void AttachHost(UIElement target)
@@ -119,9 +126,19 @@ public sealed class GlassBorder : Border
         if (e.Property == GlassButtonChrome.IsScopeEnabledProperty)
         {
             if (e.NewValue is not true)
+            {
                 ResetInteractionState(snapScale: true);
+            }
             else
+            {
+                if (_host is { IsEnabled: true, IsMouseOver: true })
+                {
+                    _isHovered = true;
+                    UpdatePointerFromEvent(Mouse.GetPosition(_host), _host);
+                    UpdateElasticScale();
+                }
                 InvalidateVisual();
+            }
         }
         else if (e.Property == GlassButtonChrome.IsLiquidGlassThemeProperty ||
                  e.Property == GlassButtonChrome.ReduceTransparencyProperty ||
@@ -152,10 +169,23 @@ public sealed class GlassBorder : Border
         if (!IsGlassActive() || _host is null || !_host.IsEnabled)
             return;
 
+        bool hoverChanged = false;
         if (!_isHovered)
+        {
             _isHovered = true;
+            hoverChanged = true;
+        }
 
+        double prevU = _pointerU;
+        double prevV = _pointerV;
         UpdatePointerFromEvent(e.GetPosition(_host), _host);
+        if (!hoverChanged &&
+            Math.Abs(_pointerU - prevU) < 0.005 &&
+            Math.Abs(_pointerV - prevV) < 0.005)
+        {
+            return;
+        }
+
         InvalidateVisual();
     }
 
@@ -342,15 +372,22 @@ public sealed class GlassBorder : Border
 
         if (spec.PreserveBaseFill)
         {
-            if (scope.ReduceTransparency)
+            if (scope.ReduceTransparency || baseBg is null || baseBg.Value.A < 0xD0)
             {
-                // Ensure low-alpha semantic fills (e.g. #264F7CFF, #33F59E0B) always sit on an opaque backing under Reduce Transparency.
+                // Ensure low-alpha semantic fills (e.g. #264F7CFF, #26F59E0B, #26EF4444) always sit on a dark glass backing
+                // (fully opaque under Reduce Transparency, high-alpha dark glass otherwise).
                 dc.PushClip(clipGeom);
                 try
                 {
-                    var opaqueBacking = new SolidColorBrush(ToWpfColor(spec.FillTop));
-                    opaqueBacking.Freeze();
-                    dc.DrawRectangle(opaqueBacking, null, bounds);
+                    Brush backingBrush = scope.ReduceTransparency
+                        ? new SolidColorBrush(ToWpfColor(spec.FillTop))
+                        : new LinearGradientBrush(
+                            ToWpfColor(spec.FillTop),
+                            ToWpfColor(spec.FillBottom),
+                            new Point(0.5, 0.0),
+                            new Point(0.5, 1.0));
+                    backingBrush.Freeze();
+                    dc.DrawRectangle(backingBrush, null, bounds);
                 }
                 finally
                 {
@@ -427,8 +464,7 @@ public sealed class GlassBorder : Border
             var rimGeom = BuildRoundedRectGeometry(rimRect, InsetCornerRadius(CornerRadius, 0.5));
 
             bool hasSemanticRim = false;
-            if (!spec.PreserveBaseFill &&
-                BorderBrush is SolidColorBrush borderScb &&
+            if (BorderBrush is SolidColorBrush borderScb &&
                 BorderThickness.Left > 0.0)
             {
                 var bArgb = new ArgbColor(borderScb.Color.A, borderScb.Color.R, borderScb.Color.G, borderScb.Color.B);

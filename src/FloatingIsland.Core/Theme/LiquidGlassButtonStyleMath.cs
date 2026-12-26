@@ -119,9 +119,13 @@ public static class LiquidGlassButtonStyleMath
             ? (isHovered || isPressed ? 160 : 120)
             : (isHovered || isPressed ? 82 : 48));
         byte innerStrokeAlpha = ClampByte(variant == GlassSurfaceVariant.Primary ? 96 : isHovered ? 52 : 34);
-        byte sheenAlpha = ClampByte(variant == GlassSurfaceVariant.Primary
-            ? 110
-            : (isPressed ? 36 : isHovered ? 32 : isActiveSurface ? 30 : 26));
+        byte sheenAlpha = ClampByte(preserveBaseFill
+            ? (isPressed ? 12 : isHovered ? 10 : 8)
+            : variant == GlassSurfaceVariant.Primary
+                ? 110
+                : variant == GlassSurfaceVariant.Card
+                    ? (isPressed ? 16 : isHovered ? 14 : 12)
+                    : (isPressed ? 36 : isHovered ? 32 : isActiveSurface ? 30 : 26));
 
         ArgbColor fillTop;
         ArgbColor fillBottom;
@@ -152,12 +156,25 @@ public static class LiquidGlassButtonStyleMath
             pointerGlowOpacity = isPressed ? 0.45 : isHovered ? 0.38 : 0.0;
             pointerGlowRadius = 0.78;
         }
+        else if (preserveBaseFill)
+        {
+            // Dark glass backing under low-alpha semantic/tinted fills (e.g. HeaderActivityChip)
+            // + restrained interior sheen/glow so colored text and fills keep crisp contrast.
+            byte backingTopA = opaque ? (byte)0xFF : (byte)0xF2;
+            byte backingBotA = opaque ? (byte)0xFF : (byte)0xF6;
+            fillTop = new(backingTopA, 0x0C, 0x0F, 0x16);
+            fillBottom = new(backingBotA, 0x08, 0x0B, 0x10);
+
+            pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
+            pointerGlowOpacity = isPressed ? 0.05 : isHovered ? 0.04 : 0.0;
+            pointerGlowRadius = 0.80;
+        }
         else
         {
-            // Dark translucent glass tuned for WCAG AA (>= 4.5:1) with #FFFFFF text even when SheenTop + PointerGlow stack.
+            // Dark translucent glass tuned for WCAG AA (>= 4.5:1) with #FFFFFF (and Card TextSecondary) even when SheenTop + PointerGlow stack.
             byte baseTopAlpha = variant switch
             {
-                GlassSurfaceVariant.Card => glassTheme ? (byte)0x94 : (byte)0xC4,
+                GlassSurfaceVariant.Card => glassTheme ? (byte)0xAA : (byte)0xC8,
                 GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment => glassTheme ? (byte)0x9C : (byte)0xCA,
                 GlassSurfaceVariant.Circle => glassTheme ? (byte)0x98 : (byte)0xC6,
                 GlassSurfaceVariant.Subtle => glassTheme ? (byte)0x90 : (byte)0xBE,
@@ -168,10 +185,31 @@ public static class LiquidGlassButtonStyleMath
             byte topR, topG, topB, botR, botG, botB;
             if (isActiveSurface)
             {
-                topR = 0x22; topG = 0x27; topB = 0x36;
-                botR = 0x16; botG = 0x1A; botB = 0x26;
+                if (variant == GlassSurfaceVariant.Card)
+                {
+                    topR = 0x1C; topG = 0x21; topB = 0x2E;
+                    botR = 0x14; botG = 0x18; botB = 0x22;
+                }
+                else
+                {
+                    topR = 0x22; topG = 0x27; topB = 0x36;
+                    botR = 0x16; botG = 0x1A; botB = 0x26;
+                }
                 baseTopAlpha = ClampByte(baseTopAlpha + 20);
                 baseBottomAlpha = ClampByte(baseBottomAlpha + 20);
+            }
+            else if (variant == GlassSurfaceVariant.Card)
+            {
+                if (glassTheme)
+                {
+                    topR = 0x12; topG = 0x16; topB = 0x1F;
+                    botR = 0x0C; botG = 0x0F; botB = 0x17;
+                }
+                else
+                {
+                    topR = 0x16; topG = 0x19; topB = 0x22;
+                    botR = 0x10; botG = 0x13; botB = 0x1B;
+                }
             }
             else if (glassTheme)
             {
@@ -186,7 +224,9 @@ public static class LiquidGlassButtonStyleMath
 
             if (isHovered || isPressed)
             {
-                byte lift = isPressed ? (byte)4 : (byte)6;
+                byte lift = variant == GlassSurfaceVariant.Card
+                    ? (isPressed ? (byte)2 : (byte)3)
+                    : (isPressed ? (byte)4 : (byte)6);
                 topR = ClampByte(topR + lift);
                 topG = ClampByte(topG + lift);
                 topB = ClampByte(topB + lift);
@@ -199,8 +239,8 @@ public static class LiquidGlassButtonStyleMath
             fillBottom = new(finalBotA, botR, botG, botB);
 
             pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
-            pointerGlowOpacity = preserveBaseFill
-                ? (isPressed ? 0.22 : isHovered ? 0.18 : 0.0)
+            pointerGlowOpacity = variant == GlassSurfaceVariant.Card
+                ? (isPressed ? 0.07 : isHovered ? 0.06 : 0.0)
                 : (isPressed ? 0.15 : isHovered ? 0.13 : 0.0);
             pointerGlowRadius = variant == GlassSurfaceVariant.Card ? 0.65 : 0.85;
         }

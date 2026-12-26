@@ -188,9 +188,15 @@ public sealed class LiquidGlassButtonStyleMathTests
     public void ResolveSurface_ContrastMeetsWcagAA()
     {
         var darkBackdrop = new ArgbColor(0xFF, 0x0C, 0x0C, 0x0F);
-        var liquidScrimBackdrop = new ArgbColor(0xFF, 0x5C, 0x5E, 0x64);
+        // True HLSL CrystalMaxScrim = 0.58 over white (#FFFFFF): round(255 * 0.42) = 107 = 0x6B.
+        var liquidScrimBackdrop = new ArgbColor(0xFF, 0x6B, 0x6B, 0x6B);
         var darkFg = new ArgbColor(0xFF, 0x0C, 0x0E, 0x14);
         var whiteFg = new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF);
+        var obsidianTextSecondary = new ArgbColor(0x99, 0xFF, 0xFF, 0xFF);
+        var liquidTextSecondary = new ArgbColor(0xE0, 0xFF, 0xFF, 0xFF);
+        var amberFg = new ArgbColor(0xFF, 0xF5, 0x9E, 0x0B);
+        var amberChipBg = new ArgbColor(0x26, 0xF5, 0x9E, 0x0B);
+        var redChipBg = new ArgbColor(0x26, 0xEF, 0x44, 0x44);
 
         var scopes = new[]
         {
@@ -252,7 +258,52 @@ public sealed class LiquidGlassButtonStyleMathTests
 
                     Assert.True(ContrastRatio(whiteFg, compositedTop) >= 4.5, $"{v} peak top contrast failed ({ContrastRatio(whiteFg, compositedTop):F2}:1) for {scope} {st}");
                     Assert.True(ContrastRatio(whiteFg, compositedBottom) >= 4.5, $"{v} bottom contrast failed ({ContrastRatio(whiteFg, compositedBottom):F2}:1) for {scope} {st}");
+
+                    if (v == GlassSurfaceVariant.Card)
+                    {
+                        var secFgRaw = scope.IsLiquidGlassTheme ? liquidTextSecondary : obsidianTextSecondary;
+                        var secFgTop = CompositeOver(secFgRaw, compositedTop);
+                        var secFgBottom = CompositeOver(secFgRaw, compositedBottom);
+                        Assert.True(ContrastRatio(secFgTop, compositedTop) >= 4.5, $"Card TextSecondary top contrast failed ({ContrastRatio(secFgTop, compositedTop):F2}:1) for {scope} {st}");
+                        Assert.True(ContrastRatio(secFgBottom, compositedBottom) >= 4.5, $"Card TextSecondary bottom contrast failed ({ContrastRatio(secFgBottom, compositedBottom):F2}:1) for {scope} {st}");
+                    }
                 }
+            }
+
+            foreach (var st in states)
+            {
+                var backdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency ? liquidScrimBackdrop : darkBackdrop;
+                var tintedAmber = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, st.Hovered, st.Pressed, st.Active, amberChipBg);
+                Assert.True(tintedAmber.PreserveBaseFill);
+                if (scope.ReduceTransparency)
+                    Assert.Equal(0xFF, tintedAmber.FillTop.A);
+                var ambBg = CompositeOver(tintedAmber.FillTop, backdrop);
+                ambBg = CompositeOver(amberChipBg, ambBg);
+                ambBg = CompositeOver(tintedAmber.SheenTop, ambBg);
+                if (st.Hovered || st.Pressed)
+                {
+                    byte glowA = (byte)Math.Clamp(Math.Round(tintedAmber.PointerGlowOpacity * 255.0), 0, 255);
+                    ambBg = CompositeOver(new ArgbColor(glowA, tintedAmber.PointerGlowColor.R, tintedAmber.PointerGlowColor.G, tintedAmber.PointerGlowColor.B), ambBg);
+                }
+                Assert.True(ContrastRatio(amberFg, ambBg) >= 4.5, $"Tinted amber contrast failed ({ContrastRatio(amberFg, ambBg):F2}:1) for {scope} {st}");
+
+                var tintedRed = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, st.Hovered, st.Pressed, st.Active, redChipBg);
+                var redBg = CompositeOver(tintedRed.FillTop, backdrop);
+                redBg = CompositeOver(redChipBg, redBg);
+                redBg = CompositeOver(tintedRed.SheenTop, redBg);
+                if (st.Hovered || st.Pressed)
+                {
+                    byte glowA = (byte)Math.Clamp(Math.Round(tintedRed.PointerGlowOpacity * 255.0), 0, 255);
+                    redBg = CompositeOver(new ArgbColor(glowA, tintedRed.PointerGlowColor.R, tintedRed.PointerGlowColor.G, tintedRed.PointerGlowColor.B), redBg);
+                }
+                Assert.True(ContrastRatio(whiteFg, redBg) >= 4.5, $"Tinted red chip contrast failed ({ContrastRatio(whiteFg, redBg):F2}:1) for {scope} {st}");
+
+                // Solid semantic fills must keep restrained sheen/glow wash so colored pills aren't blown out on hover/press.
+                var solidRed = LiquidGlassButtonStyleMath.ResolveSurface(
+                    GlassSurfaceVariant.Secondary, scope, st.Hovered, st.Pressed, st.Active, new ArgbColor(0xFF, 0xEF, 0x44, 0x44));
+                Assert.True(solidRed.PreserveBaseFill);
+                Assert.True(solidRed.PointerGlowOpacity <= 0.08, $"Semantic glow too high: {solidRed.PointerGlowOpacity}");
+                Assert.True(solidRed.SheenTop.A <= 16, $"Semantic sheen too high: {solidRed.SheenTop.A}");
             }
         }
     }

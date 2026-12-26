@@ -207,7 +207,19 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         var stopArr = doc["hooks"]!["Stop"]!.AsArray();
         Assert.Equal(2, stopArr.Count); // custom + single FloatingIsland entry
         Assert.Contains("--event Stop", stopArr[1]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Null(stopArr[1]!["matcher"]);
         Assert.Contains("--event SessionStart", doc["hooks"]!["SessionStart"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Null(doc["hooks"]!["SessionStart"]![0]!["matcher"]);
+        Assert.Contains("--event UserPromptSubmit", doc["hooks"]!["UserPromptSubmit"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Null(doc["hooks"]!["UserPromptSubmit"]![0]!["matcher"]);
+        Assert.Contains("--event PermissionRequest", doc["hooks"]!["PermissionRequest"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Null(doc["hooks"]!["PermissionRequest"]![0]!["matcher"]);
+        Assert.Contains("--event SessionEnd", doc["hooks"]!["SessionEnd"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Null(doc["hooks"]!["SessionEnd"]![0]!["matcher"]);
+        Assert.Equal(".*", doc["hooks"]!["PreToolUse"]![0]!["matcher"]!.GetValue<string>());
+        Assert.Equal(".*", doc["hooks"]!["PostToolUse"]![0]!["matcher"]!.GetValue<string>());
+        Assert.DoesNotContain("\\u0022", File.ReadAllText(codexPath));
+        Assert.DoesNotContain("\"", doc["hooks"]!["Stop"]![1]!["hooks"]![0]!["command"]!.GetValue<string>());
 
         mgr.UninstallCodexHook();
         Assert.False(mgr.IsCodexHookInstalled());
@@ -464,13 +476,14 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.NotNull(doc["permissions"]);
         var hooks = doc["hooks"]!.AsObject();
         Assert.Equal(2, hooks["Stop"]!.AsArray().Count); // existing + FloatingIsland
-        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event UserPromptSubmit", hooks["UserPromptSubmit"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
-        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event SessionEnd", hooks["SessionEnd"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
-        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event PermissionRequest", hooks["PermissionRequest"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
-        Assert.Equal("\"C:/Apps/v1/FloatingIsland.Hook.exe\" --agent claude --event Notification", hooks["Notification"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("C:/Apps/v1/FloatingIsland.Hook.exe --agent claude --event UserPromptSubmit", hooks["UserPromptSubmit"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("C:/Apps/v1/FloatingIsland.Hook.exe --agent claude --event SessionEnd", hooks["SessionEnd"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("C:/Apps/v1/FloatingIsland.Hook.exe --agent claude --event PermissionRequest", hooks["PermissionRequest"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.Equal("C:/Apps/v1/FloatingIsland.Hook.exe --agent claude --event Notification", hooks["Notification"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
         Assert.Equal(".*", hooks["PreToolUse"]![0]!["matcher"]!.GetValue<string>());
         Assert.Equal(".*", hooks["PostToolUse"]![0]!["matcher"]!.GetValue<string>());
         Assert.Null(hooks["Stop"]![1]!["matcher"]);
+        Assert.DoesNotContain("\\u0022", File.ReadAllText(claudePath));
 
         // Removing a single required event must mark hook as not current
         var missingEventPath = Path.Combine(_tempDir, "claude_missing_ev.json");
@@ -828,6 +841,90 @@ public sealed class AgentSessionAndHooksTests : IDisposable
 
         Assert.Equal(0, transitionCount);
         Assert.Empty(store.GetSessions());
+    }
+
+    [Fact]
+    public void HookConfigManager_RejectsLegacyQuotedAndEscapedQuoteCommandsAsNotCurrent()
+    {
+        const string exePath = @"C:\Apps\FloatingIsland.Hook.exe";
+        var agPath = Path.Combine(_tempDir, "ag_legacy.json");
+        var codexPath = Path.Combine(_tempDir, "codex_legacy.json");
+        var claudePath = Path.Combine(_tempDir, "claude_legacy.json");
+
+        var mgr = new HookConfigManager(exePath, agPath, codexPath, claudePath);
+        mgr.InstallAntigravityHook();
+        mgr.InstallCodexHook();
+        mgr.InstallClaudeCodeHook();
+
+        // Newly installed space-free commands are unquoted and current.
+        Assert.DoesNotContain("\"", JsonNode.Parse(File.ReadAllText(agPath))!["floating-island"]!["PreToolUse"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        Assert.True(mgr.IsAntigravityHookCurrent());
+        Assert.True(mgr.IsCodexHookCurrent());
+        Assert.True(mgr.IsClaudeCodeHookCurrent());
+
+        // Legacy quoted Antigravity command -> not current (forces startup auto-migration)
+        var jsonExe = exePath.Replace("\\", "\\\\");
+        File.WriteAllText(agPath, File.ReadAllText(agPath).Replace(jsonExe, $"\\\"{jsonExe}\\\""));
+        Assert.True(mgr.IsAntigravityHookInstalled());
+        Assert.False(mgr.IsAntigravityHookCurrent());
+
+        // Legacy quoted/escaped Codex command -> not current
+        File.WriteAllText(codexPath, File.ReadAllText(codexPath).Replace(jsonExe, $"\\u0022{jsonExe}\\u0022"));
+        Assert.True(mgr.IsCodexHookInstalled());
+        Assert.False(mgr.IsCodexHookCurrent());
+
+        // Legacy quoted Claude command -> not current
+        var claudeExe = exePath.Replace('\\', '/');
+        File.WriteAllText(claudePath, File.ReadAllText(claudePath).Replace(claudeExe, $"\\\"{claudeExe}\\\""));
+        Assert.True(mgr.IsClaudeCodeHookInstalled());
+        Assert.False(mgr.IsClaudeCodeHookCurrent());
+    }
+
+    [Fact]
+    public async Task HookExecutable_AntigravityCommandWorksUnderEscapedCmdExeInvocation()
+    {
+        var hookExe = FindHookExecutable();
+        Assert.NotNull(hookExe);
+
+        var livePipe = "FloatingIsland.CmdQuoteTest." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var mgr = new HookConfigManager(hookExe);
+        var cmd = $"{mgr.BuildAntigravityCommand("PreToolUse")} --pipe {livePipe}";
+        // Simulate Go/CreateProcess exec.Command("cmd", "/c", command) where internal quotes are backslash-escaped
+        var cmdArgs = $"/c \"{cmd.Replace("\"", "\\\"")}\"";
+
+        var psi = new ProcessStartInfo("cmd.exe", cmdArgs)
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        using var proc = Process.Start(psi)!;
+        await proc.StandardInput.WriteAsync(
+            """{"conversationId":"conv-cmd-test","hookEventName":"PreToolUse","cwd":"G:\\FloatingIsland","toolCall":{"name":"run_command","args":{"CommandLine":"dotnet test"}}}""");
+        proc.StandardInput.Close();
+
+        var stdout = await proc.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var stderr = await proc.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(proc.ExitCode == 0, $"cmd.exe failed (exit {proc.ExitCode}): {stderr}");
+        Assert.Equal("{}", stdout.Trim());
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(AgentKind.Antigravity, received.Agent);
+        Assert.Equal("conv-cmd-test", received.SessionId);
+        Assert.Equal("PreToolUse", received.EventName);
+        Assert.Equal("run_command", received.ToolName);
+        Assert.Equal("FloatingIsland", received.WorkspaceName);
     }
 
     private static string? FindHookExecutable()

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -52,8 +53,22 @@ public sealed class HookConfigManager
         return entry.ToJsonString().Contains(HookExeMarker, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static readonly (string Name, bool WithMatcher)[] CodexHookEvents =
+    [
+        ("SessionStart", false),
+        ("UserPromptSubmit", false),
+        ("PreToolUse", true),
+        ("PostToolUse", true),
+        ("PermissionRequest", false),
+        ("Stop", false),
+        ("SessionEnd", false)
+    ];
+
     public bool IsAntigravityHookCurrent()
     {
+        if (FileContainsEscapedQuote(_antigravityHooksPath))
+            return false;
+
         var root = TryReadJsonObject(_antigravityHooksPath);
         if (root is null || !root.TryGetPropertyValue(AntigravityHookKey, out var entry) || entry is not JsonObject entryObj)
             return false;
@@ -68,9 +83,9 @@ public sealed class HookConfigManager
                 : arr[0] as JsonObject;
 
             var cmd = TryGetCommandString(handler);
+            var expectedCmd = BuildAntigravityCommand(eventName);
             return cmd is not null &&
-                   cmd.Contains(_hookExePath, StringComparison.OrdinalIgnoreCase) &&
-                   cmd.Contains($"--event {eventName}", StringComparison.Ordinal);
+                   string.Equals(cmd.Trim(), expectedCmd, StringComparison.OrdinalIgnoreCase);
         }
 
         return HasEventWithCurrentExe("SessionStart", grouped: false) &&
@@ -86,7 +101,7 @@ public sealed class HookConfigManager
         JsonObject MakeHandler(string eventName) => new()
         {
             ["type"] = "command",
-            ["command"] = $"\"{_hookExePath}\" --agent antigravity --event {eventName}",
+            ["command"] = BuildAntigravityCommand(eventName),
             ["timeout"] = 5
         };
 
@@ -132,25 +147,31 @@ public sealed class HookConfigManager
 
     public bool IsCodexHookCurrent()
     {
+        if (FileContainsEscapedQuote(_codexHooksPath))
+            return false;
+
         var root = TryReadJsonObject(_codexHooksPath);
         if (root is null || root["hooks"] is not JsonObject hooksObj)
             return false;
 
-        bool HasEventWithCurrentExe(string eventName)
+        bool HasEventWithCurrentExe(string eventName, bool withMatcher)
         {
             if (hooksObj[eventName] is not JsonArray arr || arr.Count == 0)
                 return false;
 
+            var expectedCmd = BuildCodexCommand(eventName);
             foreach (var item in arr)
             {
                 if (item is JsonObject obj && obj["hooks"] is JsonArray innerHooks)
                 {
+                    if (withMatcher && obj["matcher"] is not JsonValue matcherVal)
+                        continue;
+
                     foreach (var inner in innerHooks)
                     {
                         var cmd = TryGetCommandString(inner as JsonObject);
                         if (cmd is not null &&
-                            cmd.Contains(_hookExePath, StringComparison.OrdinalIgnoreCase) &&
-                            cmd.Contains($"--event {eventName}", StringComparison.Ordinal))
+                            string.Equals(cmd.Trim(), expectedCmd, StringComparison.OrdinalIgnoreCase))
                         {
                             return true;
                         }
@@ -160,10 +181,13 @@ public sealed class HookConfigManager
             return false;
         }
 
-        return HasEventWithCurrentExe("SessionStart") &&
-               HasEventWithCurrentExe("PreToolUse") &&
-               HasEventWithCurrentExe("PostToolUse") &&
-               HasEventWithCurrentExe("Stop");
+        foreach (var (eventName, withMatcher) in CodexHookEvents)
+        {
+            if (!HasEventWithCurrentExe(eventName, withMatcher))
+                return false;
+        }
+
+        return true;
     }
 
     public void InstallCodexHook()
@@ -175,24 +199,24 @@ public sealed class HookConfigManager
             root["hooks"] = hooksObj;
         }
 
-        var events = new[] { "SessionStart", "PreToolUse", "PostToolUse", "Stop" };
-
-        foreach (var ev in events)
+        foreach (var (ev, withMatcher) in CodexHookEvents)
         {
-            var cmd = $"\"{_hookExePath}\" --agent codex --event {ev}";
+            var cmd = BuildCodexCommand(ev);
             var arr = hooksObj[ev] as JsonArray ?? new JsonArray();
             RemoveFloatingIslandHookEntries(arr);
-            arr.Add(new JsonObject
-            {
-                ["matcher"] = ".*",
-                ["hooks"] = new JsonArray(
-                    new JsonObject
-                    {
-                        ["type"] = "command",
-                        ["command"] = cmd,
-                        ["timeout"] = 5
-                    })
-            });
+
+            var block = new JsonObject();
+            if (withMatcher)
+                block["matcher"] = ".*";
+            block["hooks"] = new JsonArray(
+                new JsonObject
+                {
+                    ["type"] = "command",
+                    ["command"] = cmd,
+                    ["timeout"] = 5
+                });
+
+            arr.Add(block);
             hooksObj[ev] = arr;
         }
 
@@ -232,18 +256,19 @@ public sealed class HookConfigManager
 
     public bool IsClaudeCodeHookCurrent()
     {
+        if (FileContainsEscapedQuote(_claudeCodeHooksPath))
+            return false;
+
         var root = TryReadJsonObject(_claudeCodeHooksPath);
         if (root is null || root["hooks"] is not JsonObject hooksObj)
             return false;
-
-        var normalizedExePath = _hookExePath.Replace('\\', '/');
 
         bool HasEventWithCurrentExe(string eventName)
         {
             if (hooksObj[eventName] is not JsonArray arr || arr.Count == 0)
                 return false;
 
-            var expectedCmd = $"\"{normalizedExePath}\" --agent claude --event {eventName}";
+            var expectedCmd = BuildClaudeCommand(eventName);
             foreach (var item in arr)
             {
                 if (item is JsonObject obj && obj["hooks"] is JsonArray innerHooks)
@@ -291,10 +316,9 @@ public sealed class HookConfigManager
             (Name: "SessionEnd", WithMatcher: false)
         };
 
-        var normalizedExePath = _hookExePath.Replace('\\', '/');
         foreach (var (ev, withMatcher) in events)
         {
-            var cmd = $"\"{normalizedExePath}\" --agent claude --event {ev}";
+            var cmd = BuildClaudeCommand(ev);
             var arr = hooksObj[ev] as JsonArray ?? new JsonArray();
             RemoveFloatingIslandHookEntries(arr);
 
@@ -379,6 +403,79 @@ public sealed class HookConfigManager
             }
         }
         return changed;
+    }
+
+    public string BuildAntigravityCommand(string eventName) =>
+        $"{FormatWindowsCommandExePath(_hookExePath)} --agent antigravity --event {eventName}";
+
+    public string BuildCodexCommand(string eventName) =>
+        $"{FormatWindowsCommandExePath(_hookExePath)} --agent codex --event {eventName}";
+
+    public string BuildClaudeCommand(string eventName) =>
+        $"{FormatClaudeCommandExePath(_hookExePath)} --agent claude --event {eventName}";
+
+    private static string FormatWindowsCommandExePath(string exePath)
+    {
+        var cleaned = exePath.Trim().Trim('"');
+        if (!cleaned.Any(char.IsWhiteSpace))
+            return cleaned;
+
+        if (OperatingSystem.IsWindows() && File.Exists(cleaned))
+        {
+            var shortPath = TryGetShortPathName(cleaned);
+            if (!string.IsNullOrWhiteSpace(shortPath) && !shortPath.Any(char.IsWhiteSpace))
+                return shortPath;
+        }
+
+        return $"\"{cleaned}\"";
+    }
+
+    private static string FormatClaudeCommandExePath(string exePath)
+    {
+        var normalized = exePath.Trim().Trim('"').Replace('\\', '/');
+        if (!normalized.Any(char.IsWhiteSpace))
+            return normalized;
+
+        return $"\"{normalized}\"";
+    }
+
+    private static string? TryGetShortPathName(string path)
+    {
+        try
+        {
+            uint required = GetShortPathNameW(path, null, 0);
+            if (required == 0)
+                return null;
+
+            var buffer = new char[required];
+            uint written = GetShortPathNameW(path, buffer, required);
+            if (written == 0 || written >= required)
+                return null;
+
+            return new string(buffer, 0, (int)written);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetShortPathNameW(string lpszLongPath, char[]? lpszShortPath, uint cchBuffer);
+
+    private static bool FileContainsEscapedQuote(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return false;
+
+            return File.ReadAllText(path).Contains("\\u0022", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string? TryGetCommandString(JsonObject? obj)
