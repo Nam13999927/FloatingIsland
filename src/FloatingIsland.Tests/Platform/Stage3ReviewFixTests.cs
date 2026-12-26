@@ -91,19 +91,4 @@ public sealed class Stage3ReviewFixTests
         Assert.Equal(0, stateChangedAfterPause);
         service.Dispose();
     }
-
-    [Fact]
-    public void BluetoothBatteryService_CanonicalSelection_UsesDeterministicLowestIdPerName()
-    {
-        var list = new[]
-        {
-            ("z-id", "AirPods Pro", 80),
-            ("a-id", "AirPods Pro", 80),
-            ("m-id", "MX Master 3S", 50)
-        };
-
-        var selected = BluetoothBatteryService.DeduplicateByCanonicalName(list);
-        Assert.Equal(2, selected.Count);
-        Assert.Equal("a-id", selected.First(d => d.Name == "AirPods Pro").Id);
-    }
 }

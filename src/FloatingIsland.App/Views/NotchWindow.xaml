@@ -3014,6 +3014,52 @@
 
                             <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="8,0" VerticalAlignment="Center" />
 
+                            <Button x:Name="BtnBattery"
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="{Binding Battery.ButtonAutomationName}"
+                                    ToolTip="{Binding Battery.ButtonTooltip}"
+                                    PreviewMouseLeftButtonDown="BatteryButton_PreviewMouseLeftButtonDown"
+                                    Click="BatteryButton_Click"
+                                    MouseRightButtonUp="BatteryButton_MouseRightButtonUp">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource UtilityCircleButtonStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Battery.IsVisible}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <Grid Width="24" Height="24">
+                                    <controls:BatteryStatusGlyph Percent="{Binding Battery.RepresentativePercent}"
+                                                                 IsLow="{Binding Battery.IsAnyDeviceLow}"
+                                                                 IsCharging="{Binding Battery.IsRepresentativeCharging}"
+                                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center" />
+                                    <Ellipse x:Name="BatteryLowDot"
+                                             Width="6" Height="6"
+                                             Fill="#EF4444"
+                                             HorizontalAlignment="Right"
+                                             VerticalAlignment="Top"
+                                             Margin="0,1,0,0"
+                                             Opacity="0"
+                                             IsHitTestVisible="False">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Battery.IsAnyDeviceLow}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                </Grid>
+                            </Button>
+
                             <Button x:Name="BtnSettings" Style="{StaticResource UtilityCircleButtonStyle}"
                                     AutomationProperties.Name="Settings"
                                     Click="SettingsButton_Click" ToolTip="Settings">
@@ -3582,6 +3628,161 @@
                 </Grid>
                 </Grid>
             </Border>
+
+            <!-- Layer 4: Unclipped Battery Rings Popover Overlay (no blocking scrim; single-click pass-through on island) -->
+            <Grid x:Name="BatteryPopoverHost"
+                  Width="392"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  Margin="252,60,0,0"
+                  Visibility="Collapsed"
+                  Opacity="0"
+                  IsHitTestVisible="False">
+                <Grid.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="BatteryPopoverScaleTransform" ScaleX="0.94" ScaleY="0.94" CenterX="336" CenterY="0" />
+                        <TranslateTransform x:Name="BatteryPopoverTranslateTransform" Y="-4" />
+                    </TransformGroup>
+                </Grid.RenderTransform>
+
+                <!-- Subtle top caret aligned to BtnBattery center -->
+                <Polygon Points="0,7 7,0 14,7"
+                         Fill="{DynamicResource NotchBgBrush}"
+                         Stroke="{DynamicResource ShellRimBrush}"
+                         StrokeThickness="1"
+                         HorizontalAlignment="Left"
+                         VerticalAlignment="Top"
+                         Margin="329,-6,0,0"
+                         IsHitTestVisible="False" />
+
+                <!-- Single elevated GlassBorder card (zero nested card borders) -->
+                <controls:GlassBorder x:Name="BatteryPopoverCard"
+                                      Variant="Tinted"
+                                      Background="{DynamicResource NotchBgBrush}"
+                                      BorderBrush="{DynamicResource ShellRimBrush}"
+                                      BorderThickness="1"
+                                      CornerRadius="24"
+                                      Padding="16"
+                                      MaxHeight="330">
+                    <controls:GlassBorder.Effect>
+                        <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="8" Direction="270" Opacity="0.45" />
+                    </controls:GlassBorder.Effect>
+
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header -->
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock Text="Battery"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Battery.ConnectedCountText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Max 4 rings per row; wraps and scrolls vertically when > 4 -->
+                        <ScrollViewer Grid.Row="1"
+                                      MaxHeight="224"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="BatteryRingsItemsControl"
+                                          ItemsSource="{Binding Battery.Devices}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="4" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,4,2,8"
+                                                    HorizontalAlignment="Center"
+                                                    Opacity="{Binding Opacity}"
+                                                    ToolTip="{Binding TooltipText}">
+                                            <controls:BatteryRingControl x:Name="DeviceRing"
+                                                                         Percent="{Binding Percent}"
+                                                                         IsLow="{Binding IsLow}"
+                                                                         IsCharging="{Binding IsCharging}"
+                                                                         IconBrush="{DynamicResource TextPrimaryBrush}"
+                                                                         ReducedMotion="{Binding DataContext.IsReducedMotion, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         Tag="{Binding IconResourceKey}"
+                                                                         Loaded="BatteryRingControl_Loaded"
+                                                                         HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding PercentText}"
+                                                       FontSize="14"
+                                                       FontWeight="SemiBold"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       Margin="0,6,0,0" />
+                                            <TextBlock Text="{Binding Name}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       MaxWidth="82"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       HorizontalAlignment="Center"
+                                                       Margin="0,1,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- Footer -->
+                        <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                            <Border Height="1" Background="{DynamicResource HairlineBrush}" Margin="0,0,0,10" />
+                            <Grid>
+                                <TextBlock Text="{Binding Battery.FooterWarningText}"
+                                           FontSize="11"
+                                           FontWeight="Medium"
+                                           Foreground="#EF4444"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Center"
+                                           MaxWidth="210"
+                                           TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Battery.HasFooterWarning}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <Button Content="Battery Settings…"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Cursor="Hand"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource AccentPrimaryBrush}"
+                                        Click="BatterySettingsLink_Click"
+                                        FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="Transparent" Padding="6,2" CornerRadius="6">
+                                                <ContentPresenter />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </controls:GlassBorder>
+            </Grid>
         </Grid>
         </Grid>
     </Grid>

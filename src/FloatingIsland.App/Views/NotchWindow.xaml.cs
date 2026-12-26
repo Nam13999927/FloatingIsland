@@ -119,6 +119,11 @@ public partial class NotchWindow : Window
     private string? _lastAnnouncedToastKey;
     private int _openPopupCount;
     private ContextMenu? _activeFocusContextMenu;
+    private ContextMenu? _activeBatteryContextMenu;
+    private readonly BatteryPopoverDismissGuard _batteryDismissGuard = new();
+    private readonly BatteryPopoverHoverGraceTracker _batteryHoverGrace = new();
+    private bool _suppressBatteryClickAfterPreview;
+    private bool _lastBatteryLowVisible;
 
     // Liquid Glass GPU host state (allocated ONLY while LiquidGlass live mode is active)
     private static readonly SolidColorBrush HitTestTransparentBrush = CreateFrozenHitTestBrush();
@@ -260,6 +265,10 @@ public partial class NotchWindow : Window
         _viewModel.NowTab.LyricsPositionJumped += OnPillLyricsPositionJumped;
         _viewModel.LocalSendTab.PropertyChanged += OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged += OnPeersCollectionChanged;
+        _viewModel.Battery.OpenRequested += OnBatteryPopoverOpenRequested;
+        _viewModel.Battery.CloseRequested += OnBatteryPopoverCloseRequested;
+        _viewModel.Battery.PropertyChanged += OnBatteryViewModelPropertyChanged;
+        MainIslandLayer.PreviewMouseDown += MainIslandLayer_PreviewMouseDown;
         _animator.FrameStepped += OnAnimatorFrameStepped;
         _animator.Settled += OnAnimatorSettled;
         Loaded += OnNotchWindowLoaded;
@@ -863,8 +872,9 @@ public partial class NotchWindow : Window
                 ? IslandScaleCalculator.ComputeTopDragCatchStripRect(_scaleProfile.CollapsedScale, FixedCanvasWidth)
                 : null;
             LogicalRect? satRect = GetCurrentSatelliteRect();
+            LogicalRect? batPopRect = GetCurrentBatteryPopoverRect();
 
-            if (!IslandPointerTracker.IsPointInteractive(dipX, dipY, shellRect, dragStrip, _viewModel.IsWindowMovingOrResizing, satRect))
+            if (!IslandPointerTracker.IsPointInteractive(dipX, dipY, shellRect, dragStrip, _viewModel.IsWindowMovingOrResizing, satRect, batPopRect))
             {
                 handled = true;
                 return (IntPtr)WindowActivationHelper.HtTransparent;
@@ -1807,6 +1817,32 @@ public partial class NotchWindow : Window
         var dragStrip = IslandScaleCalculator.ComputeTopDragCatchStripRect(_scaleProfile.CollapsedScale, FixedCanvasWidth);
         var topTriggerStrip = new LogicalRect(dragStrip.Left, 0.0, dragStrip.Width, Math.Max(4.0, 4.0 * _scaleProfile.CollapsedScale));
 
+        LogicalRect? batteryPopoverRect = GetCurrentBatteryPopoverRect();
+        if (_viewModel.Battery.IsOpen)
+        {
+            if (_batteryDismissGuard.CheckForegroundChanged())
+            {
+                _viewModel.Battery.ClosePopover();
+                batteryPopoverRect = null;
+            }
+            else if (batteryPopoverRect is { } popRect)
+            {
+                var btnRect = GetCurrentBatteryButtonRect();
+                var combined = BatteryPopoverPolicy.ComputeCombinedKeepOpenRect(GetCurrentShellRect(), popRect, btnRect);
+                bool insideCombined = combined.Contains(dipX, dipY);
+                if (!keepOpen && _batteryHoverGrace.Evaluate(insideCombined, DateTimeOffset.UtcNow))
+                {
+                    _viewModel.Battery.ClosePopover();
+                    batteryPopoverRect = null;
+                }
+                else
+                {
+                    // Update hook keep-open screen bounds in case layout/monitor moved.
+                    _batteryDismissGuard.UpdateBounds(CanvasDipToScreenRect(combined));
+                }
+            }
+        }
+
         bool isInside = _pointerTracker.Evaluate(
             new IslandPointerInput(
                 dipX, dipY,
@@ -1817,7 +1853,8 @@ public partial class NotchWindow : Window
                 _viewModel.IsWindowMovingOrResizing,
                 keepOpen,
                 GetCurrentSatelliteRect(),
-                topTriggerStrip),
+                topTriggerStrip,
+                batteryPopoverRect),
             DateTimeOffset.UtcNow);
 
         _viewModel.IncomingApproval.IsPointerHovering = isInside && _viewModel.VisualState == NotchVisualState.IncomingApproval;
@@ -1943,10 +1980,12 @@ public partial class NotchWindow : Window
         _lastTab = _viewModel.ActiveTab;
 
         if (previousState == NotchVisualState.Expanded &&
-            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult &&
-            IsKeyboardFocusWithin)
+            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult)
         {
-            Keyboard.ClearFocus();
+            if (_viewModel.Battery.IsOpen)
+                _viewModel.Battery.ClosePopover();
+            if (IsKeyboardFocusWithin)
+                Keyboard.ClearFocus();
         }
 
         if (state == NotchVisualState.Hidden)
@@ -2540,12 +2579,11 @@ public partial class NotchWindow : Window
 
     private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab)
     {
-        double btExtra = _viewModel.NowTab.HasBluetoothDevices ? 36.0 : 0.0;
         return tab switch
         {
             NotchTabKind.Now => _viewModel.NowTab.HasMedia
-                ? (620.0, 280.0 + btExtra)
-                : (620.0, (_viewModel.NowTab.IsNoMediaFocusSelected ? 304.0 : 264.0) + btExtra),
+                ? (620.0, 280.0)
+                : (620.0, _viewModel.NowTab.IsNoMediaFocusSelected ? 304.0 : 264.0),
             NotchTabKind.Clipboard => (620.0, 320.0),
             NotchTabKind.FileTray => (620.0, 308.0),
             NotchTabKind.Notes => (620.0, 320.0),
@@ -2585,6 +2623,12 @@ public partial class NotchWindow : Window
     {
         if (e.Key == Key.Escape)
         {
+            if (_viewModel.Battery.IsOpen)
+            {
+                _viewModel.Battery.ClosePopover();
+                e.Handled = true;
+                return;
+            }
             bool wasIncoming = _viewModel.VisualState == NotchVisualState.IncomingApproval;
             bool wasQrShare = _viewModel.VisualState == NotchVisualState.QrShare;
             bool wasCaptureResult = _viewModel.VisualState == NotchVisualState.CaptureResult;
@@ -2870,6 +2914,263 @@ public partial class NotchWindow : Window
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.OpenSettingsCommand.Execute(null);
+    }
+
+    private void BatteryButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel.Battery.IsOpen)
+        {
+            _viewModel.Battery.ClosePopover();
+            _suppressBatteryClickAfterPreview = true;
+        }
+    }
+
+    private void BatteryButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_suppressBatteryClickAfterPreview)
+        {
+            _suppressBatteryClickAfterPreview = false;
+            return;
+        }
+        if (_activeFocusContextMenu is { IsOpen: true } fm)
+            fm.IsOpen = false;
+        if (_activeBatteryContextMenu is { IsOpen: true } bm)
+            bm.IsOpen = false;
+        _viewModel.Battery.TogglePopoverCommand.Execute(null);
+    }
+
+    private void BatteryButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel.Battery.IsOpen)
+            _viewModel.Battery.ClosePopover();
+        if (_activeFocusContextMenu is { IsOpen: true } fm)
+            fm.IsOpen = false;
+        if (_activeBatteryContextMenu is { IsOpen: true } prev)
+            prev.IsOpen = false;
+
+        var menu = new ContextMenu();
+        bool countedOpen = false;
+        menu.Opened += (_, _) =>
+        {
+            if (!countedOpen)
+            {
+                countedOpen = true;
+                SetPopupOpen(true);
+            }
+        };
+        menu.Closed += (_, _) =>
+        {
+            if (countedOpen)
+            {
+                countedOpen = false;
+                SetPopupOpen(false);
+            }
+            if (ReferenceEquals(_activeBatteryContextMenu, menu))
+                _activeBatteryContextMenu = null;
+        };
+
+        var alertsItem = new MenuItem
+        {
+            Header = "Low Battery Alerts",
+            IsCheckable = true,
+            IsChecked = _viewModel.Battery.EnableLowBatteryAlerts
+        };
+        alertsItem.Click += (_, _) => _viewModel.Battery.ToggleLowAlertsCommand.Execute(null);
+        menu.Items.Add(alertsItem);
+
+        if (_viewModel.Battery.HasLaptopBattery)
+        {
+            var laptopItem = new MenuItem
+            {
+                Header = "Show Laptop",
+                IsCheckable = true,
+                IsChecked = _viewModel.Battery.ShowLaptop
+            };
+            laptopItem.Click += (_, _) => _viewModel.Battery.ToggleShowLaptopCommand.Execute(null);
+            menu.Items.Add(laptopItem);
+        }
+
+        menu.Items.Add(new Separator());
+        var settingsItem = new MenuItem { Header = "Battery Settings…" };
+        settingsItem.Click += (_, _) => _viewModel.Battery.OpenBatterySettingsCommand.Execute(null);
+        menu.Items.Add(settingsItem);
+
+        _activeBatteryContextMenu = menu;
+        menu.PlacementTarget = BtnBattery;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void BatterySettingsLink_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.Battery.OpenBatterySettingsCommand.Execute(null);
+    }
+
+    private void BatteryRingControl_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.BatteryRingControl ring)
+        {
+            if (ring.Tag is string key && TryFindResource(key) is Geometry geo)
+                ring.IconData = geo;
+            if (_viewModel.Battery.IsOpen)
+                ring.TriggerSweepAnimation();
+        }
+    }
+
+    private void MainIslandLayer_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_viewModel.Battery.IsOpen || e.OriginalSource is not DependencyObject src)
+            return;
+
+        bool hitInsidePopover = IsDescendantOf(src, BatteryPopoverCard);
+        bool hitBatteryButton = IsDescendantOf(src, BtnBattery);
+        var action = BatteryPopoverPolicy.EvaluateIslandClickDismiss(true, hitInsidePopover, hitBatteryButton);
+        if (action == BatteryPopoverClickAction.CloseAndPassThrough)
+        {
+            // Never set e.Handled = true so tabs/buttons/Settings fire in the same single click.
+            _viewModel.Battery.ClosePopover();
+        }
+    }
+
+    private void OnBatteryPopoverOpenRequested()
+    {
+        _batteryHoverGrace.Reset();
+        BatteryPopoverHost.Visibility = Visibility.Visible;
+        BatteryPopoverHost.IsHitTestVisible = true;
+        BatteryPopoverHost.UpdateLayout();
+
+        if (_animator.ReducedMotion)
+        {
+            BatteryPopoverHost.BeginAnimation(OpacityProperty, null);
+            BatteryPopoverScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            BatteryPopoverScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            BatteryPopoverTranslateTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            BatteryPopoverHost.Opacity = 1.0;
+            BatteryPopoverScaleTransform.ScaleX = 1.0;
+            BatteryPopoverScaleTransform.ScaleY = 1.0;
+            BatteryPopoverTranslateTransform.Y = 0.0;
+        }
+        else
+        {
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            var dur = TimeSpan.FromMilliseconds(160);
+            BatteryPopoverHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, dur) { EasingFunction = ease });
+            BatteryPopoverScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(0.94, 1.0, dur) { EasingFunction = ease });
+            BatteryPopoverScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(0.94, 1.0, dur) { EasingFunction = ease });
+            BatteryPopoverTranslateTransform.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(-4.0, 0.0, dur) { EasingFunction = ease });
+        }
+
+        // One-shot sweep on visible ring controls
+        TriggerBatteryRingSweeps(BatteryRingsItemsControl);
+
+        var popRect = GetCurrentBatteryPopoverRect() ?? new LogicalRect(252, 60, 392, 200);
+        var btnRect = GetCurrentBatteryButtonRect();
+        var combined = BatteryPopoverPolicy.ComputeCombinedKeepOpenRect(GetCurrentShellRect(), popRect, btnRect);
+        var fg = WindowActivationHelper.GetForegroundWindowHandle();
+        _batteryDismissGuard.Activate(CanvasDipToScreenRect(combined), fg, () =>
+        {
+            Dispatcher.BeginInvoke(() => _viewModel.Battery.ClosePopover());
+        });
+    }
+
+    private void OnBatteryPopoverCloseRequested()
+    {
+        _batteryDismissGuard.Deactivate();
+        _batteryHoverGrace.Reset();
+        BatteryPopoverHost.IsHitTestVisible = false;
+        BatteryPopoverHost.BeginAnimation(OpacityProperty, null);
+        BatteryPopoverHost.Opacity = 0.0;
+        BatteryPopoverHost.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnBatteryViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(BatteryPopoverViewModel.IsAnyDeviceLow))
+        {
+            bool isLow = _viewModel.Battery.IsAnyDeviceLow;
+            if (isLow && !_lastBatteryLowVisible)
+            {
+                if (_animator.ReducedMotion)
+                {
+                    BatteryLowDot.BeginAnimation(OpacityProperty, null);
+                    BatteryLowDot.Opacity = 1.0;
+                }
+                else
+                {
+                    BatteryLowDot.BeginAnimation(OpacityProperty,
+                        new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180)));
+                }
+            }
+            else if (!isLow)
+            {
+                BatteryLowDot.BeginAnimation(OpacityProperty, null);
+                BatteryLowDot.Opacity = 0.0;
+            }
+            _lastBatteryLowVisible = isLow;
+        }
+    }
+
+    private LogicalRect? GetCurrentBatteryPopoverRect()
+    {
+        if (!_viewModel.Battery.IsOpen || BatteryPopoverHost.Visibility != Visibility.Visible)
+            return null;
+
+        double h = BatteryPopoverCard.ActualHeight > 1 ? BatteryPopoverCard.ActualHeight : 180.0;
+        double w = BatteryPopoverHost.Width > 1 ? BatteryPopoverHost.Width : 392.0;
+        var raw = new LogicalRect(252.0, _curTopOffset + 52.0, w, h + 10.0);
+        return IslandScaleCalculator.ScaleRectAroundTopCenter(raw, _curMainScale, BaseLayoutWidth, FixedCanvasWidth);
+    }
+
+    private LogicalRect GetCurrentBatteryButtonRect()
+    {
+        var raw = new LogicalRect(572.0, _curTopOffset + 16.0, 32.0, 40.0);
+        return IslandScaleCalculator.ScaleRectAroundTopCenter(raw, _curMainScale, BaseLayoutWidth, FixedCanvasWidth);
+    }
+
+    private BatteryScreenRect CanvasDipToScreenRect(LogicalRect rect)
+    {
+        var (scaleX, _) = GetEffectiveDpiScale();
+        double monitorWidthDip = _cachedMonitor.Bounds.Width / (scaleX > 0 ? scaleX : 1.0);
+        double canvasLeftDip = (monitorWidthDip - FixedCanvasWidth) / 2.0;
+        int left = _cachedMonitor.Bounds.Left + (int)Math.Round((rect.Left + canvasLeftDip) * scaleX);
+        int top = _cachedMonitor.Bounds.Top + (int)Math.Round(rect.Top * scaleX);
+        int width = (int)Math.Round(rect.Width * scaleX);
+        int height = (int)Math.Round(rect.Height * scaleX);
+        return new BatteryScreenRect(left, top, width, height);
+    }
+
+    private static bool IsDescendantOf(DependencyObject source, DependencyObject ancestor)
+    {
+        DependencyObject? cur = source;
+        while (cur is not null)
+        {
+            if (ReferenceEquals(cur, ancestor))
+                return true;
+            cur = cur is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(cur)
+                : LogicalTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
+    private static void TriggerBatteryRingSweeps(DependencyObject root)
+    {
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Controls.BatteryRingControl ring)
+            {
+                if (ring.Tag is string key && ring.TryFindResource(key) is Geometry geo)
+                    ring.IconData = geo;
+                ring.TriggerSweepAnimation();
+            }
+            else
+            {
+                TriggerBatteryRingSweeps(child);
+            }
+        }
     }
 
     private void HeaderActivityChip_Click(object sender, RoutedEventArgs e)
@@ -3159,6 +3460,11 @@ public partial class NotchWindow : Window
         _viewModel.NowTab.SetPillLyricsVisibility(false);
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged -= OnPeersCollectionChanged;
+        _viewModel.Battery.OpenRequested -= OnBatteryPopoverOpenRequested;
+        _viewModel.Battery.CloseRequested -= OnBatteryPopoverCloseRequested;
+        _viewModel.Battery.PropertyChanged -= OnBatteryViewModelPropertyChanged;
+        MainIslandLayer.PreviewMouseDown -= MainIslandLayer_PreviewMouseDown;
+        _batteryDismissGuard.Dispose();
         _animator.FrameStepped -= OnAnimatorFrameStepped;
         _animator.Settled -= OnAnimatorSettled;
         PreviewMouseMove -= OnNotchWindowPreviewMouseMove;

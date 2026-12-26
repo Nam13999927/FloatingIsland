@@ -39,6 +39,7 @@
       <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.runtimeconfig.json" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.runtimeconfig.json')" />
       <HookRuntimeFiles Include="$(HookOutputDir)FloatingIsland.Hook.deps.json" Condition="Exists('$(HookOutputDir)FloatingIsland.Hook.deps.json')" />
       <HookRuntimeFiles Include="$(UpdaterOutputDir)FloatingIsland.Updater.exe" Condition="Exists('$(UpdaterOutputDir)FloatingIsland.Updater.exe')" />
+      <HookRuntimeFiles Include="..\FloatingIsland.BatteryHelper\bin\Release\FloatingIsland.BatteryHelper.exe" Condition="Exists('..\FloatingIsland.BatteryHelper\bin\Release\FloatingIsland.BatteryHelper.exe')" />
     </ItemGroup>
     <Copy SourceFiles="@(HookRuntimeFiles)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
   </Target>

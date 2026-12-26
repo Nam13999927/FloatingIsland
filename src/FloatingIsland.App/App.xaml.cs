@@ -65,7 +65,7 @@ public partial class App : Application
     private MicPrivacyService? _micPrivacyService;
     private CameraPrivacyService? _cameraPrivacyService;
     private FocusTimerService? _focusTimerService;
-    private BluetoothBatteryService? _bluetoothBatteryService;
+    private BatteryMonitorService? _batteryMonitorService;
     private GlobalHotkeyService? _globalHotkeyService;
     private WindowStateDetector? _windowStateDetector;
     private NotchWindow? _notchWindow;
@@ -174,7 +174,7 @@ public partial class App : Application
         _micPrivacyService = new MicPrivacyService();
         _cameraPrivacyService = new CameraPrivacyService();
         _focusTimerService = new FocusTimerService();
-        _bluetoothBatteryService = new BluetoothBatteryService();
+        _batteryMonitorService = new BatteryMonitorService(_settings);
         _globalHotkeyService = new GlobalHotkeyService();
 
         _nowTabVm = new NowTabViewModel(
@@ -372,14 +372,15 @@ public partial class App : Application
                 notchVm.UpdateCameraPrivacy(false, Array.Empty<string>());
             }
 
-            if (_settings.EnableBluetoothBattery)
+            if (_settings.EnableBatteryMonitor)
             {
-                _bluetoothBatteryService.Start();
+                _batteryMonitorService.UpdateSettings(_settings);
+                _batteryMonitorService.Start();
             }
             else
             {
-                _bluetoothBatteryService.Stop();
-                nowVm.UpdateBluetoothDevices(Array.Empty<BluetoothBatteryDevice>());
+                _batteryMonitorService.Stop();
+                notchVm.Battery.UpdateDevices(Array.Empty<BatteryDeviceSnapshot>(), _batteryMonitorService.HasLaptopBattery, _settings);
             }
         }
 
@@ -406,22 +407,38 @@ public partial class App : Application
         };
         notchVm.ToggleMicMuteRequested += () => _micPrivacyService.ToggleDefaultMicMute();
 
-        _bluetoothBatteryService.DevicesChanged += () =>
+        void SyncBatteryUi()
         {
-            if (_settings.EnableBluetoothBattery)
-                nowVm.UpdateBluetoothDevices(_bluetoothBatteryService.Devices);
-        };
-        _bluetoothBatteryService.AlertRaised += ev =>
+            Dispatcher.BeginInvoke(() =>
+                notchVm.Battery.UpdateDevices(_batteryMonitorService.Devices, _batteryMonitorService.HasLaptopBattery, _settings));
+        }
+
+        _batteryMonitorService.DevicesChanged += SyncBatteryUi;
+        _batteryMonitorService.AlertRaised += ev =>
         {
-            if (!_settings.EnableBluetoothBattery)
+            if (!_settings.EnableBatteryMonitor || !_settings.EnableLowBatteryAlerts)
                 return;
             Dispatcher.BeginInvoke(() =>
             {
-                if (ev.Kind == BluetoothBatteryEventKind.LowBattery)
-                    notchVm.ShowTransientToast("Pin Bluetooth yếu", $"{ev.Device.Name} · {ev.Device.BatteryPercent}%", "Alert");
-                else
-                    notchVm.ShowTransientToast("Đã kết nối Bluetooth", $"{ev.Device.Name} · {ev.Device.BatteryPercent}%", "Check");
+                string title = ev.Kind == BatteryAlertKind.CriticalBattery ? "Pin thiết bị nguy cấp" : "Pin thiết bị yếu";
+                notchVm.ShowTransientToast(title, $"{ev.Device.Name} — {ev.Device.Percent}%", "Alert");
             });
+        };
+
+        notchVm.Battery.RefreshRequested += () => _ = _batteryMonitorService.RequestRefreshAsync();
+        notchVm.Battery.LowBatteryAlertsToggled += enabled =>
+        {
+            _settings.EnableLowBatteryAlerts = enabled;
+            _settingsStore.Save(_settings);
+            _batteryMonitorService.UpdateSettings(_settings);
+            SyncBatteryUi();
+        };
+        notchVm.Battery.ShowLaptopToggled += enabled =>
+        {
+            _settings.BatteryShowLaptop = enabled;
+            _settingsStore.Save(_settings);
+            _batteryMonitorService.UpdateSettings(_settings);
+            SyncBatteryUi();
         };
 
         _globalHotkeyService.HotkeyPressed += id =>
@@ -475,7 +492,8 @@ public partial class App : Application
                 _updateCoordinator,
                 _trustedDeviceStore,
                 nowVm,
-                _agentSessionStore);
+                _agentSessionStore,
+                _batteryMonitorService);
 
             if (targetSection.HasValue)
                 settingsVm.ActiveSection = targetSection.Value;
@@ -500,6 +518,12 @@ public partial class App : Application
             {
                 _notchWindow.RefreshSettings();
                 ApplyStage3FlyoutStates();
+            };
+            settingsVm.BatterySettingsChanged += () =>
+            {
+                ApplyStage3FlyoutStates();
+                _batteryMonitorService.UpdateSettings(_settings);
+                SyncBatteryUi();
             };
             settingsVm.SettingsApplied += () =>
             {
@@ -566,6 +590,7 @@ public partial class App : Application
         _updateToastFlushTimer.Start();
 
         notchVm.OpenSettingsRequested += OpenSettings;
+        notchVm.OpenBatterySettingsRequested += () => OpenSettingsAt(SettingsSection.Battery);
 
         _localSendServer.IncomingTransferRequested += async req =>
         {
@@ -863,7 +888,7 @@ public partial class App : Application
         _brightnessMonitor?.Dispose();
         _micPrivacyService?.Dispose();
         _cameraPrivacyService?.Dispose();
-        _bluetoothBatteryService?.Dispose();
+        _batteryMonitorService?.Dispose();
         _captureTabVm?.Dispose();
         _recorderService?.Dispose();
         CapturedImageHelper.CleanupTempCaptureFiles();

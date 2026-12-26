@@ -64,5 +64,10 @@ dotnet test src/FloatingIsland.Tests/FloatingIsland.Tests.csproj
 - `src/FloatingIsland.Core/` — Domain models, settings store, DPAPI security helpers, LocalSend v2 client/discovery, clipboard, notes, AI agent store/watchers, and Telegram notifier.
 - `src/FloatingIsland.Platform/` — Windows integrations: SMTC media session, WASAPI FFT spectrum capture, Apple Music lyrics automation, clipboard Win32 helper, and window/fullscreen detection.
 - `src/FloatingIsland.Hook/` — Lightweight CLI hook forwarding AI agent lifecycle events to the app over a named pipe.
+- `src/FloatingIsland.BatteryHelper/` — Headless native C++ battery polling helper wrapping the GUI-free driver core of [Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) (GPL-3.0).
 - `src/FloatingIsland.Tests/` — Unit and integration test suite.
 - `docs/` — Design specs and implementation plans.
+
+## License & Attribution
+
+Distributed builds of `FloatingIsland` are licensed under **GNU GPL-3.0** (see [LICENSE](LICENSE)). The wireless peripheral battery polling core in `src/FloatingIsland.BatteryHelper/upstream/` is derived from [krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) under GPL-3.0; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

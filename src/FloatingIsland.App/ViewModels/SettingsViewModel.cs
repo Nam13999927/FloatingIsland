@@ -11,9 +11,11 @@ using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Notch;
 using FloatingIsland.Core.Security;
+using FloatingIsland.Core.SystemFlyouts;
 using FloatingIsland.Core.Telegram;
 using FloatingIsland.Core.Updates;
 using FloatingIsland.Platform.Media;
+using FloatingIsland.Platform.SystemFlyouts;
 using FloatingIsland.Platform.Windowing;
 using Microsoft.Win32;
 
@@ -26,9 +28,104 @@ public enum SettingsSection
     Clipboard,
     Capture,
     SystemFlyouts,
+    Battery,
     AiAgents,
     Telegram,
     About
+}
+
+public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
+{
+    private readonly Action _onChanged;
+    private readonly Action<BatteryDeviceRuleItemViewModel> _onRemove;
+    private bool _suppressChange;
+
+    public string Key { get; }
+    public string Name { get; }
+    public BatteryDeviceKind Kind { get; }
+    public string Via { get; }
+    public bool IsOnline { get; }
+    public string StatusText { get; }
+    public bool CanRemove => !IsOnline;
+    public IReadOnlyList<string> LowOptions { get; }
+    public IReadOnlyList<string> CriticalOptions { get; }
+
+    [ObservableProperty] private bool _alertsEnabled;
+    [ObservableProperty] private int? _lowThresholdPercent;
+    [ObservableProperty] private int? _criticalThresholdPercent;
+    [ObservableProperty] private string _selectedLowOption = string.Empty;
+    [ObservableProperty] private string _selectedCriticalOption = string.Empty;
+
+    public BatteryDeviceRuleItemViewModel(
+        string key,
+        string name,
+        BatteryDeviceKind kind,
+        string via,
+        bool isOnline,
+        int? currentPercent,
+        bool alertsEnabled,
+        int? lowThreshold,
+        int? criticalThreshold,
+        int defaultLow,
+        Action onChanged,
+        Action<BatteryDeviceRuleItemViewModel> onRemove)
+    {
+        Key = key;
+        Name = name;
+        Kind = kind;
+        Via = via;
+        IsOnline = isOnline;
+        StatusText = isOnline && currentPercent.HasValue ? $"{currentPercent.Value}%" : "Ngoại tuyến";
+        _onChanged = onChanged;
+        _onRemove = onRemove;
+
+        var lowList = new List<string> { $"Mặc định ({defaultLow}%)" };
+        foreach (var v in new[] { 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 })
+            lowList.Add($"{v}%");
+        LowOptions = lowList;
+
+        var critList = new List<string> { "Tự động / Mặc định" };
+        foreach (var v in new[] { 5, 8, 10, 12, 15, 20, 25, 30 })
+            critList.Add($"{v}%");
+        CriticalOptions = critList;
+
+        _suppressChange = true;
+        _alertsEnabled = alertsEnabled;
+        _lowThresholdPercent = lowThreshold;
+        _criticalThresholdPercent = criticalThreshold;
+        _selectedLowOption = lowThreshold.HasValue ? $"{lowThreshold.Value}%" : lowList[0];
+        _selectedCriticalOption = criticalThreshold.HasValue ? $"{criticalThreshold.Value}%" : critList[0];
+        _suppressChange = false;
+    }
+
+    partial void OnAlertsEnabledChanged(bool value)
+    {
+        if (!_suppressChange) _onChanged();
+    }
+
+    partial void OnSelectedLowOptionChanged(string value)
+    {
+        if (_suppressChange) return;
+        LowThresholdPercent = ParsePercentOption(value);
+        _onChanged();
+    }
+
+    partial void OnSelectedCriticalOptionChanged(string value)
+    {
+        if (_suppressChange) return;
+        CriticalThresholdPercent = ParsePercentOption(value);
+        _onChanged();
+    }
+
+    [RelayCommand]
+    private void RemoveOffline() => _onRemove(this);
+
+    private static int? ParsePercentOption(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !text.EndsWith('%') || text.StartsWith("Mặc định", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return int.TryParse(text.TrimEnd('%'), out int v) ? v : null;
+    }
 }
 
 public sealed record DeviceCandidateItem(string Fingerprint, string Alias, string DisplayLabel);
@@ -49,6 +146,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly UpdateCoordinator? _updateCoordinator;
     private readonly NowTabViewModel? _nowTabVm;
     private readonly AgentSessionStore? _agentSessionStore;
+    private readonly BatteryMonitorService? _batteryMonitorService;
     private readonly DispatcherTimer _visualSaveTimer;
     private bool _isLoading = true;
     private bool _initialAntigravityHookEnabled;
@@ -253,8 +351,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _enableMicPrivacyIndicator;
     [ObservableProperty] private bool _enableCameraPrivacyIndicator;
     [ObservableProperty] private bool _maskSensitivePreviewsByDefault;
-    [ObservableProperty] private bool _enableBluetoothBattery;
     [ObservableProperty] private bool _startWithWindows;
+
+    // Battery Monitor Settings
+    [ObservableProperty] private bool _enableBatteryMonitor = true;
+    [ObservableProperty] private bool _batteryShowLaptop = true;
+    [ObservableProperty] private bool _enableLowBatteryAlerts = true;
+    [ObservableProperty] private int _batteryDefaultLowThresholdPercent = 20;
+    [ObservableProperty] private int _batteryDefaultCriticalThresholdPercent = 10;
+    [ObservableProperty] private string _batteryHelperStatus = "Chưa khởi động";
+    [ObservableProperty] private string _batteryDiagStatus = string.Empty;
+    [ObservableProperty] private bool _hasBatteryLaptopHardware;
+    public ObservableCollection<BatteryDeviceRuleItemViewModel> BatteryDeviceRules { get; } = new();
+    public event Action? BatterySettingsChanged;
 
     // Self-Update (About Page)
     [ObservableProperty] private bool _autoCheckUpdates = true;
@@ -317,7 +426,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         UpdateCoordinator? updateCoordinator = null,
         TrustedDeviceStore? trustedDeviceStore = null,
         NowTabViewModel? nowTabVm = null,
-        AgentSessionStore? agentSessionStore = null)
+        AgentSessionStore? agentSessionStore = null,
+        BatteryMonitorService? batteryMonitorService = null)
     {
         _settings = settings;
         _settingsStore = settingsStore;
@@ -333,6 +443,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _updateCoordinator = updateCoordinator;
         _nowTabVm = nowTabVm;
         _agentSessionStore = agentSessionStore;
+        _batteryMonitorService = batteryMonitorService;
+
+        if (_batteryMonitorService is not null)
+        {
+            _batteryMonitorService.DevicesChanged += OnBatteryServiceChanged;
+            _batteryMonitorService.HelperStatusChanged += HandleBatteryHelperStatusChanged;
+        }
 
         if (_nowTabVm is not null)
             _nowTabVm.LyricsTimingSettingsChanged += OnLyricsTimingSettingsChanged;
@@ -433,7 +550,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         EnableMicPrivacyIndicator = _settings.EnableMicPrivacyIndicator;
         EnableCameraPrivacyIndicator = _settings.EnableCameraPrivacyIndicator;
         MaskSensitivePreviewsByDefault = _settings.MaskSensitivePreviewsByDefault;
-        EnableBluetoothBattery = _settings.EnableBluetoothBattery;
+        EnableBatteryMonitor = _settings.EnableBatteryMonitor;
+        BatteryShowLaptop = _settings.BatteryShowLaptop;
+        EnableLowBatteryAlerts = _settings.EnableLowBatteryAlerts;
+        BatteryDefaultLowThresholdPercent = Math.Clamp(_settings.BatteryDefaultLowThresholdPercent, 5, 50);
+        BatteryDefaultCriticalThresholdPercent = Math.Clamp(_settings.BatteryDefaultCriticalThresholdPercent, 5, 30);
+        HasBatteryLaptopHardware = _batteryMonitorService?.HasLaptopBattery ?? false;
+        BatteryHelperStatus = _batteryMonitorService?.HelperStatus ?? "Không khả dụng";
+        RebuildBatteryDeviceRules();
         StartWithWindows = WindowsStartupService.IsEnabled();
         _settings.StartWithWindows = StartWithWindows;
         AutoCheckUpdates = _settings.AutoCheckUpdates;
@@ -519,7 +643,173 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnEnableMicPrivacyIndicatorChanged(bool value) => ApplyStage3Live();
     partial void OnEnableCameraPrivacyIndicatorChanged(bool value) => ApplyStage3Live();
     partial void OnMaskSensitivePreviewsByDefaultChanged(bool value) => ApplyStage3Live();
-    partial void OnEnableBluetoothBatteryChanged(bool value) => ApplyStage3Live();
+    partial void OnEnableBatteryMonitorChanged(bool value) => ApplyBatteryLive();
+    partial void OnBatteryShowLaptopChanged(bool value) => ApplyBatteryLive();
+    partial void OnEnableLowBatteryAlertsChanged(bool value) => ApplyBatteryLive();
+    partial void OnBatteryDefaultLowThresholdPercentChanged(int value)
+    {
+        if (_isLoading) return;
+        int clampedLow = Math.Clamp(value, 5, 50);
+        if (clampedLow != value)
+        {
+            BatteryDefaultLowThresholdPercent = clampedLow;
+            return;
+        }
+        if (BatteryDefaultCriticalThresholdPercent >= clampedLow && clampedLow > 5)
+            BatteryDefaultCriticalThresholdPercent = Math.Max(5, clampedLow - 1);
+        ApplyBatteryLive();
+        RebuildBatteryDeviceRules();
+    }
+    partial void OnBatteryDefaultCriticalThresholdPercentChanged(int value)
+    {
+        if (_isLoading) return;
+        int maxCrit = Math.Max(5, Math.Min(30, BatteryDefaultLowThresholdPercent - 1));
+        int clamped = Math.Clamp(value, 5, maxCrit);
+        if (clamped != value)
+        {
+            BatteryDefaultCriticalThresholdPercent = clamped;
+            return;
+        }
+        ApplyBatteryLive();
+    }
+
+    private void ApplyBatteryLive()
+    {
+        if (_isLoading) return;
+        _settings.EnableBatteryMonitor = EnableBatteryMonitor;
+        _settings.BatteryShowLaptop = BatteryShowLaptop;
+        _settings.EnableLowBatteryAlerts = EnableLowBatteryAlerts;
+        _settings.BatteryDefaultLowThresholdPercent = Math.Clamp(BatteryDefaultLowThresholdPercent, 5, 50);
+        _settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(BatteryDefaultCriticalThresholdPercent, 5, 30);
+        BatterySettingsChanged?.Invoke();
+        _visualSaveTimer.Stop();
+        _visualSaveTimer.Start();
+    }
+
+    private void OnBatteryServiceChanged()
+    {
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            HasBatteryLaptopHardware = _batteryMonitorService?.HasLaptopBattery ?? false;
+            RebuildBatteryDeviceRules();
+        });
+    }
+
+    private void HandleBatteryHelperStatusChanged(string status)
+    {
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => BatteryHelperStatus = status);
+    }
+
+    private void RebuildBatteryDeviceRules()
+    {
+        var prefMap = _settings.BatteryDevicePreferences
+            .Where(p => !string.IsNullOrWhiteSpace(p.Key))
+            .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var known = _batteryMonitorService?.KnownDevices ?? Array.Empty<RawBatteryDeviceReading>();
+        var live = _batteryMonitorService?.Devices ?? Array.Empty<BatteryDeviceSnapshot>();
+        var liveByKey = live.ToDictionary(d => d.Key, d => d, StringComparer.OrdinalIgnoreCase);
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        BatteryDeviceRules.Clear();
+
+        foreach (var k in known)
+        {
+            if (string.IsNullOrWhiteSpace(k.Key) || !seenKeys.Add(k.Key))
+                continue;
+            prefMap.TryGetValue(k.Key, out var pref);
+            liveByKey.TryGetValue(k.Key, out var snap);
+            AddRuleItem(k.Key, k.Name, k.Kind, k.Via, snap is not null, snap?.Percent, pref);
+        }
+
+        foreach (var pref in prefMap.Values)
+        {
+            if (!seenKeys.Add(pref.Key))
+                continue;
+            AddRuleItem(pref.Key, string.IsNullOrWhiteSpace(pref.LastKnownName) ? pref.Key : pref.LastKnownName, pref.Kind, pref.Via, false, null, pref);
+        }
+    }
+
+    private void AddRuleItem(string key, string name, BatteryDeviceKind kind, string via, bool isOnline, int? pct, BatteryDevicePreference? pref)
+    {
+        BatteryDeviceRules.Add(new BatteryDeviceRuleItemViewModel(
+            key, name, kind, via, isOnline, pct,
+            alertsEnabled: pref?.AlertsEnabled ?? true,
+            lowThreshold: pref?.LowThresholdPercent,
+            criticalThreshold: pref?.CriticalThresholdPercent,
+            defaultLow: BatteryDefaultLowThresholdPercent,
+            onChanged: SaveBatteryDeviceRulePreferences,
+            onRemove: RemoveOfflineBatteryRule));
+    }
+
+    private void SaveBatteryDeviceRulePreferences()
+    {
+        var map = _settings.BatteryDevicePreferences
+            .Where(p => !string.IsNullOrWhiteSpace(p.Key))
+            .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in BatteryDeviceRules)
+        {
+            bool isDefault = item.AlertsEnabled && item.LowThresholdPercent is null && item.CriticalThresholdPercent is null;
+            if (isDefault && !map.ContainsKey(item.Key))
+                continue;
+
+            map[item.Key] = new BatteryDevicePreference
+            {
+                Key = item.Key,
+                LastKnownName = item.Name,
+                Kind = item.Kind,
+                Via = item.Via,
+                AlertsEnabled = item.AlertsEnabled,
+                LowThresholdPercent = item.LowThresholdPercent,
+                CriticalThresholdPercent = item.CriticalThresholdPercent
+            };
+        }
+
+        _settings.BatteryDevicePreferences = map.Values.ToList();
+        BatterySettingsChanged?.Invoke();
+        _visualSaveTimer.Stop();
+        _visualSaveTimer.Start();
+    }
+
+    private void RemoveOfflineBatteryRule(BatteryDeviceRuleItemViewModel item)
+    {
+        _settings.BatteryDevicePreferences.RemoveAll(p => string.Equals(p.Key, item.Key, StringComparison.OrdinalIgnoreCase));
+        BatteryDeviceRules.Remove(item);
+        BatterySettingsChanged?.Invoke();
+        _visualSaveTimer.Stop();
+        _visualSaveTimer.Start();
+    }
+
+    [RelayCommand]
+    private async Task RefreshBatteryNowAsync()
+    {
+        if (_batteryMonitorService is null)
+            return;
+        BatteryDiagStatus = "Đang làm mới…";
+        await _batteryMonitorService.RequestRefreshAsync(force: true);
+        BatteryDiagStatus = "Đã làm mới.";
+    }
+
+    [RelayCommand]
+    private async Task CopyHidDiagnosticsAsync()
+    {
+        if (_batteryMonitorService is null)
+            return;
+        BatteryDiagStatus = "Đang thu thập chẩn đoán HID…";
+        var text = await _batteryMonitorService.DumpHidDiagnosticsAsync();
+        try
+        {
+            System.Windows.Clipboard.SetText(text);
+            BatteryDiagStatus = "Đã sao chép chẩn đoán HID vào clipboard.";
+        }
+        catch (Exception ex)
+        {
+            BatteryDiagStatus = $"Không sao chép được: {ex.Message}";
+        }
+    }
 
     private void ApplyStage3Live()
     {
@@ -533,7 +823,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
         _settings.EnableCameraPrivacyIndicator = EnableCameraPrivacyIndicator;
         _settings.MaskSensitivePreviewsByDefault = MaskSensitivePreviewsByDefault;
-        _settings.EnableBluetoothBattery = EnableBluetoothBattery;
         Stage3SettingsChanged?.Invoke();
         _visualSaveTimer.Stop();
         _visualSaveTimer.Start();
@@ -1024,7 +1313,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.EnableMicPrivacyIndicator = EnableMicPrivacyIndicator;
         _settings.EnableCameraPrivacyIndicator = EnableCameraPrivacyIndicator;
         _settings.MaskSensitivePreviewsByDefault = MaskSensitivePreviewsByDefault;
-        _settings.EnableBluetoothBattery = EnableBluetoothBattery;
+        _settings.EnableBatteryMonitor = EnableBatteryMonitor;
+        _settings.BatteryShowLaptop = BatteryShowLaptop;
+        _settings.EnableLowBatteryAlerts = EnableLowBatteryAlerts;
+        _settings.BatteryDefaultLowThresholdPercent = Math.Clamp(BatteryDefaultLowThresholdPercent, 5, 50);
+        _settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(BatteryDefaultCriticalThresholdPercent, 5, 30);
         _settings.StartWithWindows = StartWithWindows;
         _settings.AutoCheckUpdates = AutoCheckUpdates;
         _updateCoordinator?.SyncAutoCheckSetting();
@@ -1185,6 +1478,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _trustedDeviceStore.DevicesChanged -= OnTrustedDevicesChanged;
         if (_updateCoordinator is not null)
             _updateCoordinator.StateChanged -= OnUpdateStateChanged;
+        if (_batteryMonitorService is not null)
+        {
+            _batteryMonitorService.DevicesChanged -= OnBatteryServiceChanged;
+            _batteryMonitorService.HelperStatusChanged -= HandleBatteryHelperStatusChanged;
+        }
         if (_visualSaveTimer.IsEnabled)
         {
             _visualSaveTimer.Stop();

@@ -100,11 +100,6 @@ public sealed partial class AgentSessionItemViewModel : ObservableObject
     }
 }
 
-public sealed record BluetoothBatteryChipItem(string Id, string Name, int BatteryPercent, string Category)
-{
-    public bool IsLowBattery => BatteryPercent < BluetoothBatteryAlertTracker.LowThreshold;
-}
-
 public enum NowRightPaneKind
 {
     Lyrics,
@@ -234,10 +229,6 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _selectedAgentIndexText = string.Empty;
 
     public ObservableCollection<AgentSessionItemViewModel> AgentSessions { get; } = new();
-    public ObservableCollection<BluetoothBatteryChipItem> BluetoothDevices { get; } = new();
-
-    [ObservableProperty] private bool _hasBluetoothDevices;
-
     public event Action<AgentSessionInfo>? AgentSessionCompleted;
     public event Action<AgentSessionInfo>? AgentSessionApprovalRequested;
     public event Action? LayoutHeightHintChanged;
@@ -545,25 +536,6 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             else if (!wantCalibration && _calibrationTimer.IsEnabled)
                 _calibrationTimer.Stop();
         }
-    }
-
-    public void UpdateBluetoothDevices(IReadOnlyList<BluetoothBatteryDevice> devices)
-    {
-        bool hadDevices = HasBluetoothDevices;
-        void Apply()
-        {
-            BluetoothDevices.Clear();
-            foreach (var d in devices)
-                BluetoothDevices.Add(new BluetoothBatteryChipItem(d.Id, d.Name, d.BatteryPercent, d.Category));
-            HasBluetoothDevices = BluetoothDevices.Count > 0;
-            if (hadDevices != HasBluetoothDevices)
-                LayoutHeightHintChanged?.Invoke();
-        }
-
-        if (Application.Current?.Dispatcher is { } disp && !disp.CheckAccess())
-            disp.BeginInvoke(Apply);
-        else
-            Apply();
     }
 
     public void RefreshVisualPreferences()

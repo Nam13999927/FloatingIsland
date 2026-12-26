@@ -127,6 +127,35 @@ if (-not $SkipPublish) {
     }
     Copy-Item $UpdaterExe (Join-Path $PublishDir "FloatingIsland.Updater.exe") -Force
 
+    Write-Host "Building FloatingIsland.BatteryHelper (native C++ x64 /MT)..." -ForegroundColor Cyan
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $RepoRoot "scripts\build-battery-helper.ps1") -Configuration Release
+    if ($LASTEXITCODE -ne 0) { throw "FloatingIsland.BatteryHelper build failed with exit code $LASTEXITCODE" }
+
+    $BatteryHelperExe = Join-Path $RepoRoot "src\FloatingIsland.BatteryHelper\bin\Release\FloatingIsland.BatteryHelper.exe"
+    if (-not (Test-Path $BatteryHelperExe)) {
+        throw "FloatingIsland.BatteryHelper.exe not found at $BatteryHelperExe"
+    }
+    $PublishedBatteryHelperExe = Join-Path $PublishDir "FloatingIsland.BatteryHelper.exe"
+    Copy-Item $BatteryHelperExe $PublishedBatteryHelperExe -Force
+
+    Write-Host "Running post-publish smoke test on FloatingIsland.BatteryHelper.exe --once..." -ForegroundColor Cyan
+    $BatOut = & $PublishedBatteryHelperExe --once
+    if ($LASTEXITCODE -ne 0) {
+        throw "BatteryHelper smoke test failed with exit code $LASTEXITCODE"
+    }
+    $BatJson = $BatOut | ConvertFrom-Json
+    if ($BatJson.version -ne 1 -or $null -eq $BatJson.devices) {
+        throw "BatteryHelper smoke test returned unexpected JSON: $BatOut"
+    }
+    Write-Host "BatteryHelper smoke test PASSED ($($BatJson.devices.Count) device(s) detected)." -ForegroundColor Green
+
+    foreach ($LegalFile in @("LICENSE", "THIRD_PARTY_NOTICES.md")) {
+        $LegalPath = Join-Path $RepoRoot $LegalFile
+        if (Test-Path $LegalPath) {
+            Copy-Item $LegalPath (Join-Path $PublishDir $LegalFile) -Force
+        }
+    }
+
     Remove-Item (Join-Path $PublishDir "*.pdb"), (Join-Path $PublishDir "ScreenRecorderLib.xml") -ErrorAction SilentlyContinue
 }
 

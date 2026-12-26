@@ -382,6 +382,35 @@
                         </Button.Template>
                     </Button>
 
+                    <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Battery}"
+                            AutomationProperties.Name="Pin thiết bị"
+                            Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0" Height="32" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <controls:BatteryStatusGlyph Percent="75"
+                                                                     Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                     Margin="0,0,8,0"
+                                                                     VerticalAlignment="Center" />
+                                        <TextBlock x:Name="Lbl" Text="Pin thiết bị" Style="{StaticResource SubtitleTextStyle}"
+                                                   FontWeight="Medium" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Battery}">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                        <Setter TargetName="Lbl" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
+                                        <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
                     <Button Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.About}"
                             AutomationProperties.Name="Giới thiệu"
                             Margin="0,0,0,4" MinHeight="40" Cursor="Hand" FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}">
@@ -1859,6 +1888,43 @@
                                                              AutomationProperties.Name="Che nội dung nhạy cảm mặc định"
                                                              IsChecked="{Binding MaskSensitivePreviewsByDefault, Mode=TwoWay}" />
                             </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 5B. BATTERY MONITOR PAGE -->
+                <StackPanel>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSection}" Value="{x:Static vm:SettingsSection.Battery}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+
+                    <TextBlock Text="Pin thiết bị" Style="{StaticResource TitleTextStyle}" FontSize="15" FontWeight="Bold" />
+                    <TextBlock Text="Nút pin trên cụm phải mở popover vòng pin cho laptop, Bluetooth, tai nghe, tay cầm và chuột/phím 2.4 GHz."
+                               Style="{StaticResource SubtitleTextStyle}" TextWrapping="Wrap" Margin="0,4,0,16" />
+
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Theo dõi pin thiết bị" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện nút pin cạnh bánh răng khi có thiết bị đang kết nối." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             AutomationProperties.Name="Theo dõi pin thiết bị"
+                                                             IsChecked="{Binding EnableBatteryMonitor, Mode=TwoWay}" />
+                            </Grid>
                             <Separator Background="{DynamicResource HairlineBrush}" />
 
                             <Grid Margin="0,12">
@@ -1867,13 +1933,145 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="Pin thiết bị Bluetooth" Style="{StaticResource TitleTextStyle}" FontSize="12" />
-                                    <TextBlock Text="Hiện chip pin gọn trong tab Now và nhắc nhẹ khi pin xuống dưới 20%." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Hiện pin laptop" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Tự ẩn nếu máy bàn không có pin tích hợp." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                             AutomationProperties.Name="Pin thiết bị Bluetooth"
-                                                             IsChecked="{Binding EnableBluetoothBattery, Mode=TwoWay}" />
+                                                             AutomationProperties.Name="Hiện pin laptop"
+                                                             IsChecked="{Binding BatteryShowLaptop, Mode=TwoWay}" />
                             </Grid>
+                            <Separator Background="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Cảnh báo pin yếu" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Hiện toast ngắn trên đảo khi pin chạm ngưỡng cảnh báo hoặc nguy cấp (không tự mở popover)." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             AutomationProperties.Name="Cảnh báo pin yếu"
+                                                             IsChecked="{Binding EnableLowBatteryAlerts, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Global Default Thresholds -->
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Ngưỡng cảnh báo mặc định" Style="{StaticResource TitleTextStyle}" FontSize="12" Margin="0,0,0,10" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Cảnh báo (Warning)" Style="{StaticResource SubtitleTextStyle}" VerticalAlignment="Center" />
+                                <Slider Grid.Column="1" Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        Value="{Binding BatteryDefaultLowThresholdPercent, Mode=TwoWay}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding BatteryDefaultLowThresholdPercent, StringFormat={}{0}%}"
+                                           Style="{StaticResource TitleTextStyle}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Nguy cấp (Critical)" Style="{StaticResource SubtitleTextStyle}" VerticalAlignment="Center" />
+                                <Slider Grid.Column="1" Minimum="5" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Value="{Binding BatteryDefaultCriticalThresholdPercent, Mode=TwoWay}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding BatteryDefaultCriticalThresholdPercent, StringFormat={}{0}%}"
+                                           Style="{StaticResource TitleTextStyle}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Per-device alert thresholds -->
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Cảnh báo theo từng thiết bị" Style="{StaticResource TitleTextStyle}" FontSize="12" Margin="0,0,0,4" />
+                            <TextBlock Text="Tùy chỉnh ngưỡng cảnh báo và nguy cấp riêng cho từng thiết bị đã từng kết nối." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                            <ItemsControl ItemsSource="{Binding BatteryDeviceRules}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                                BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource TitleTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <TextBlock Text="{Binding Via}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
+                                                        <TextBlock Text=" · " Style="{StaticResource CaptionTextStyle}" FontSize="10" />
+                                                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <ComboBox Grid.Column="1" Width="116" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                          ItemsSource="{Binding LowOptions}"
+                                                          SelectedItem="{Binding SelectedLowOption, Mode=TwoWay}"
+                                                          ToolTip="Ngưỡng cảnh báo" />
+
+                                                <ComboBox Grid.Column="2" Width="126" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                          ItemsSource="{Binding CriticalOptions}"
+                                                          SelectedItem="{Binding SelectedCriticalOption, Mode=TwoWay}"
+                                                          ToolTip="Ngưỡng nguy cấp" />
+
+                                                <controls:ModernToggleSwitch Grid.Column="3" VerticalAlignment="Center"
+                                                                             IsChecked="{Binding AlertsEnabled, Mode=TwoWay}"
+                                                                             ToolTip="Bật/tắt cảnh báo thiết bị này" />
+
+                                                <Button Grid.Column="4" Content="×" Width="24" Height="24" Margin="6,0,0,0"
+                                                        Cursor="Hand" ToolTip="Xóa thiết bị ngoại tuyến"
+                                                        Command="{Binding RemoveOfflineCommand}"
+                                                        Style="{StaticResource PillActionButtonStyle}"
+                                                        Padding="0">
+                                                    <Button.Visibility>
+                                                        <Binding Path="CanRemove">
+                                                            <Binding.Converter>
+                                                                <BooleanToVisibilityConverter />
+                                                            </Binding.Converter>
+                                                        </Binding>
+                                                    </Button.Visibility>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Diagnostics -->
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Chẩn đoán" Style="{StaticResource TitleTextStyle}" FontSize="12" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding BatteryHelperStatus, StringFormat=Trạng thái helper: {0}}"
+                                       Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Làm mới ngay" Command="{Binding RefreshBatteryNowCommand}"
+                                        Style="{StaticResource PillActionButtonStyle}" Margin="0,0,8,0" />
+                                <Button Content="Sao chép chẩn đoán HID" Command="{Binding CopyHidDiagnosticsCommand}"
+                                        Style="{StaticResource PillActionButtonStyle}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding BatteryDiagStatus}" Style="{StaticResource CaptionTextStyle}"
+                                       Margin="0,8,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -2135,7 +2333,8 @@
                             <TextBlock Text="Cam kết cục bộ" Style="{StaticResource TitleTextStyle}" Margin="0,0,0,8" />
                             <TextBlock Text="• Tệp, Clipboard, Khay tệp và Ghi chú chỉ lưu trên máy tính và mạng LAN (LocalSend v2)." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
                             <TextBlock Text="• Lời bài hát đồng bộ (tùy chọn) chỉ đọc từ hai nguồn mở lrc.red và LRCLIB rồi lưu đệm cục bộ." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
-                            <TextBlock Text="• Không đăng nhập, không lưu tệp lên đám mây, không thu thập dữ liệu sử dụng." Style="{StaticResource SubtitleTextStyle}" />
+                            <TextBlock Text="• Không đăng nhập, không lưu tệp lên đám mây, không thu thập dữ liệu sử dụng." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,4" />
+                            <TextBlock Text="• Lõi đọc pin thiết bị 2.4 GHz/Bluetooth dựa trên Wireless-Device-Battery-Monitor (krisgfx9, GPL-3.0)." Style="{StaticResource SubtitleTextStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

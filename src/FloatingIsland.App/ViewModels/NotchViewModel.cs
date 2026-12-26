@@ -123,6 +123,7 @@ public sealed partial class NotchViewModel : ObservableObject
     [ObservableProperty] private string _focusRemainingText = "25:00";
 
     public NowTabViewModel NowTab { get; }
+    public BatteryPopoverViewModel Battery { get; } = new();
     public LocalSendTabViewModel LocalSendTab { get; }
     public ClipboardTabViewModel? ClipboardTab { get; }
     public NotesTabViewModel? NotesTab { get; }
@@ -130,6 +131,7 @@ public sealed partial class NotchViewModel : ObservableObject
     public QrShareViewModel? QrShare { get; }
     public CaptureTabViewModel? CaptureTab { get; }
     public event Action? OpenSettingsRequested;
+    public event Action? OpenBatterySettingsRequested;
     public event Action? ToastStateChanged;
     public event Action? IncomingStateChanged;
     public event Action? QrShareStateChanged;
@@ -161,6 +163,7 @@ public sealed partial class NotchViewModel : ObservableObject
         _focusTimer = focusTimer ?? nowTab.FocusTimer;
         _showClockDateOnPill = _settings.ShowClockDateOnPill;
         _isNotchShape = _settings.IslandShape == IslandShape.Notch;
+        Battery.OpenBatterySettingsRequested += () => OpenBatterySettingsRequested?.Invoke();
 
         if (QrShare is not null)
         {
