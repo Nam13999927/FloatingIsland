@@ -91,7 +91,8 @@ public static class LiquidGlassButtonStyleMath
         bool isHovered,
         bool isPressed,
         bool isActiveSurface,
-        ArgbColor? baseBackground = null)
+        ArgbColor? baseBackground = null,
+        bool isKeyboardFocused = false)
     {
         if (!scope.IsEnabled || variant == GlassSurfaceVariant.None)
             return GlassButtonSurfaceSpec.Disabled;
@@ -100,36 +101,40 @@ public static class LiquidGlassButtonStyleMath
                                 (variant is GlassSurfaceVariant.Secondary or GlassSurfaceVariant.Subtle or GlassSurfaceVariant.Circle &&
                                  HasSemanticBaseFill(baseBackground));
 
-        // Clean at rest: Subtle/Tab/Segment stay flat until hovered, pressed, active, or carrying a semantic tint.
-        if (variant is GlassSurfaceVariant.Subtle or GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment &&
-            !isHovered && !isPressed && !isActiveSurface && !preserveBaseFill)
+        // Strict Cách 1:
+        // - Tracked Tab/Segment render glass ONLY when selected (never on bare hover/focus).
+        // - Standalone controls stay flat at rest and light up on hover, press, keyboard focus, or active state.
+        if (variant is GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment)
         {
-            return GlassButtonSurfaceSpec.Disabled;
+            if (!isActiveSurface && !preserveBaseFill)
+                return GlassButtonSurfaceSpec.Disabled;
+        }
+        else if (variant is GlassSurfaceVariant.Circle or GlassSurfaceVariant.Secondary or GlassSurfaceVariant.Subtle or GlassSurfaceVariant.Card)
+        {
+            if (!isHovered && !isPressed && !isKeyboardFocused && !isActiveSurface && !preserveBaseFill)
+                return GlassButtonSurfaceSpec.Disabled;
         }
 
         var (hoverScale, pressScale) = GetScales(variant);
         bool glassTheme = scope.IsLiquidGlassTheme;
         bool opaque = scope.ReduceTransparency;
+        bool interactiveLift = isHovered || isKeyboardFocused;
 
-        double stateBoost = isPressed ? 0.14 : isHovered ? 0.08 : isActiveSurface ? 0.06 : 0.0;
-        byte rimTopAlpha = ClampByte(variant == GlassSurfaceVariant.Primary
-            ? (isPressed ? 245 : isHovered ? 235 : 210)
-            : (isPressed ? 205 : isHovered ? 185 : isActiveSurface ? 155 : glassTheme ? 128 : 118));
-        byte rimBottomAlpha = ClampByte(variant == GlassSurfaceVariant.Primary
-            ? (isHovered || isPressed ? 160 : 120)
-            : (isHovered || isPressed ? 82 : 48));
-        byte innerStrokeAlpha = ClampByte(variant == GlassSurfaceVariant.Primary ? 96 : isHovered ? 52 : 34);
-        byte sheenAlpha = ClampByte(preserveBaseFill
-            ? (isPressed ? 12 : isHovered ? 10 : 8)
-            : variant == GlassSurfaceVariant.Primary
-                ? 110
-                : variant == GlassSurfaceVariant.Card
-                    ? (isPressed ? 16 : isHovered ? 14 : 12)
-                    : (isPressed ? 36 : isHovered ? 32 : isActiveSurface ? 30 : 26));
+        byte rimTopAlpha = variant == GlassSurfaceVariant.Primary
+            ? (isPressed ? (byte)245 : interactiveLift ? (byte)235 : (byte)210)
+            : preserveBaseFill
+                ? (isPressed ? (byte)180 : interactiveLift ? (byte)160 : (byte)132)
+                : (isPressed ? (byte)192 : interactiveLift ? (byte)172 : (byte)148);
+
+        byte rimBottomAlpha = variant == GlassSurfaceVariant.Primary
+            ? (isPressed || interactiveLift ? (byte)155 : (byte)120)
+            : preserveBaseFill
+                ? (isPressed || interactiveLift ? (byte)72 : (byte)48)
+                : (isPressed || interactiveLift ? (byte)82 : (byte)58);
 
         ArgbColor fillTop;
         ArgbColor fillBottom;
-        ArgbColor pointerGlowColor;
+        ArgbColor pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
         double pointerGlowOpacity;
         double pointerGlowRadius;
 
@@ -152,108 +157,128 @@ public static class LiquidGlassButtonStyleMath
                 fillBottom = isPressed ? new(0xE2, 0xD3, 0xDD, 0xEB) : new(0xEA, 0xDF, 0xE7, 0xF3);
             }
 
-            pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
-            pointerGlowOpacity = isPressed ? 0.45 : isHovered ? 0.38 : 0.0;
+            pointerGlowOpacity = isPressed ? 0.35 : isHovered ? 0.28 : 0.0;
             pointerGlowRadius = 0.78;
         }
         else if (preserveBaseFill)
         {
-            // Dark glass backing under low-alpha semantic/tinted fills (e.g. HeaderActivityChip)
-            // + restrained interior sheen/glow so colored text and fills keep crisp contrast.
-            byte backingTopA = opaque ? (byte)0xFF : (byte)0xF2;
-            byte backingBotA = opaque ? (byte)0xFF : (byte)0xF6;
-            fillTop = new(backingTopA, 0x0C, 0x0F, 0x16);
-            fillBottom = new(backingBotA, 0x08, 0x0B, 0x10);
-
-            pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
-            pointerGlowOpacity = isPressed ? 0.05 : isHovered ? 0.04 : 0.0;
-            pointerGlowRadius = 0.80;
-        }
-        else
-        {
-            // Dark translucent glass tuned for WCAG AA (>= 4.5:1) with #FFFFFF (and Card TextSecondary) even when SheenTop + PointerGlow stack.
-            byte baseTopAlpha = variant switch
+            // Preserve vibrant semantic colors directly on dark themes;
+            // apply dark backing only on LiquidGlass or ReduceTransparency for contrast safety.
+            if (opaque)
             {
-                GlassSurfaceVariant.Card => glassTheme ? (byte)0xAA : (byte)0xC8,
-                GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment => glassTheme ? (byte)0x9C : (byte)0xCA,
-                GlassSurfaceVariant.Circle => glassTheme ? (byte)0x98 : (byte)0xC6,
-                GlassSurfaceVariant.Subtle => glassTheme ? (byte)0x90 : (byte)0xBE,
-                _ => glassTheme ? (byte)0x96 : (byte)0xC4
-            };
-            byte baseBottomAlpha = ClampByte(baseTopAlpha + 22);
-
-            byte topR, topG, topB, botR, botG, botB;
-            if (isActiveSurface)
-            {
-                if (variant == GlassSurfaceVariant.Card)
-                {
-                    topR = 0x1C; topG = 0x21; topB = 0x2E;
-                    botR = 0x14; botG = 0x18; botB = 0x22;
-                }
-                else
-                {
-                    topR = 0x22; topG = 0x27; topB = 0x36;
-                    botR = 0x16; botG = 0x1A; botB = 0x26;
-                }
-                baseTopAlpha = ClampByte(baseTopAlpha + 20);
-                baseBottomAlpha = ClampByte(baseBottomAlpha + 20);
-            }
-            else if (variant == GlassSurfaceVariant.Card)
-            {
-                if (glassTheme)
-                {
-                    topR = 0x12; topG = 0x16; topB = 0x1F;
-                    botR = 0x0C; botG = 0x0F; botB = 0x17;
-                }
-                else
-                {
-                    topR = 0x16; topG = 0x19; topB = 0x22;
-                    botR = 0x10; botG = 0x13; botB = 0x1B;
-                }
+                fillTop = new(0xFF, 0x0C, 0x0F, 0x16);
+                fillBottom = new(0xFF, 0x08, 0x0B, 0x10);
             }
             else if (glassTheme)
             {
-                topR = 0x16; topG = 0x1A; topB = 0x24;
-                botR = 0x0E; botG = 0x12; botB = 0x1C;
+                fillTop = new(0xEE, 0x0C, 0x0F, 0x16);
+                fillBottom = new(0xF2, 0x08, 0x0B, 0x10);
             }
             else
             {
-                topR = 0x1F; topG = 0x23; topB = 0x2E;
-                botR = 0x14; botG = 0x17; botB = 0x20;
+                fillTop = new(0x00, 0x00, 0x00, 0x00);
+                fillBottom = new(0x00, 0x00, 0x00, 0x00);
             }
 
-            if (isHovered || isPressed)
+            pointerGlowOpacity = isPressed ? 0.05 : isHovered ? 0.04 : 0.0;
+            pointerGlowRadius = 0.80;
+        }
+        else if (opaque)
+        {
+            // Reduce Transparency: opaque frosted silver-slate (>= 4.8:1 for Card TextSecondary).
+            if (variant == GlassSurfaceVariant.Card)
             {
-                byte lift = variant == GlassSurfaceVariant.Card
-                    ? (isPressed ? (byte)2 : (byte)3)
-                    : (isPressed ? (byte)4 : (byte)6);
-                topR = ClampByte(topR + lift);
-                topG = ClampByte(topG + lift);
-                topB = ClampByte(topB + lift);
+                byte lift = isPressed ? (byte)2 : interactiveLift ? (byte)4 : (byte)0;
+                fillTop = new(0xFF, ClampByte(0x30 + lift), ClampByte(0x36 + lift), ClampByte(0x42 + lift));
+                fillBottom = new(0xFF, ClampByte(0x28 + lift), ClampByte(0x2D + lift), ClampByte(0x38 + lift));
+                pointerGlowOpacity = isPressed ? 0.04 : isHovered ? 0.03 : 0.0;
+                pointerGlowRadius = 0.70;
             }
-
-            byte finalTopA = opaque ? (byte)0xFF : ClampByte(baseTopAlpha + (int)Math.Round(stateBoost * 70));
-            byte finalBotA = opaque ? (byte)0xFF : ClampByte(baseBottomAlpha + (int)Math.Round(stateBoost * 70));
-
-            fillTop = new(finalTopA, topR, topG, topB);
-            fillBottom = new(finalBotA, botR, botG, botB);
-
-            pointerGlowColor = new(0xFF, 0xFF, 0xFF, 0xFF);
-            pointerGlowOpacity = variant == GlassSurfaceVariant.Card
-                ? (isPressed ? 0.07 : isHovered ? 0.06 : 0.0)
-                : (isPressed ? 0.15 : isHovered ? 0.13 : 0.0);
-            pointerGlowRadius = variant == GlassSurfaceVariant.Card ? 0.65 : 0.85;
+            else
+            {
+                byte lift = isPressed ? (byte)4 : interactiveLift ? (byte)6 : (byte)0;
+                fillTop = new(0xFF, ClampByte(0x3A + lift), ClampByte(0x40 + lift), ClampByte(0x4D + lift));
+                fillBottom = new(0xFF, ClampByte(0x2F + lift), ClampByte(0x34 + lift), ClampByte(0x40 + lift));
+                pointerGlowOpacity = isPressed ? 0.08 : isHovered ? 0.06 : 0.0;
+                pointerGlowRadius = 0.82;
+            }
+        }
+        else if (glassTheme)
+        {
+            if (variant is GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment)
+            {
+                // Tracked pill sits over NavTrackBgBrush (#660C1018) over #6B6B6B worst-case scrim -> RGB(69, 71, 74).
+                byte topA = isPressed ? (byte)0x36 : interactiveLift ? (byte)0x32 : (byte)0x2E;
+                byte botA = isPressed ? (byte)0x2C : interactiveLift ? (byte)0x28 : (byte)0x24;
+                fillTop = new(topA, 0xF4, 0xF7, 0xFC);
+                fillBottom = new(botA, 0xEB, 0xF0, 0xF8);
+                pointerGlowOpacity = isPressed ? 0.06 : isHovered ? 0.05 : 0.0;
+                pointerGlowRadius = 0.85;
+            }
+            else if (variant == GlassSurfaceVariant.Card)
+            {
+                // Standalone Card protects #E0FFFFFF TextSecondary over bare #6B6B6B scrim.
+                byte topA = isPressed ? (byte)0x32 : (byte)0x2C;
+                byte botA = isPressed ? (byte)0x28 : (byte)0x22;
+                fillTop = new(topA, 0x26, 0x2C, 0x38);
+                fillBottom = new(botA, 0x1E, 0x24, 0x30);
+                pointerGlowOpacity = isPressed ? 0.04 : isHovered ? 0.03 : 0.0;
+                pointerGlowRadius = 0.70;
+            }
+            else
+            {
+                // Option A: lighter neutral-cool translucent wash (~7-8%) on bare #6B6B6B LiquidGlass controls.
+                byte topA = isPressed ? (byte)0x14 : (byte)0x12;
+                byte botA = isPressed ? (byte)0x10 : (byte)0x0E;
+                fillTop = new(topA, 0xD8, 0xE0, 0xEC);
+                fillBottom = new(botA, 0xD0, 0xD8, 0xE6);
+                pointerGlowOpacity = isPressed ? 0.0 : isHovered ? 0.02 : 0.0;
+                pointerGlowRadius = 0.82;
+            }
+        }
+        else
+        {
+            // Dark themes (Obsidian / MidnightGlass / AdaptiveTint):
+            // Authentic iPhone Control Center resting neutral-cool translucent white (~18-20%).
+            if (variant is GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment)
+            {
+                byte topA = isPressed ? (byte)0x46 : interactiveLift ? (byte)0x3E : (byte)0x34;
+                byte botA = isPressed ? (byte)0x38 : interactiveLift ? (byte)0x32 : (byte)0x2A;
+                fillTop = new(topA, 0xF4, 0xF7, 0xFC);
+                fillBottom = new(botA, 0xEB, 0xF0, 0xF8);
+                pointerGlowOpacity = isPressed ? 0.12 : isHovered ? 0.10 : 0.0;
+                pointerGlowRadius = 0.85;
+            }
+            else if (variant == GlassSurfaceVariant.Card)
+            {
+                byte topA = isPressed ? (byte)0x2C : (byte)0x26;
+                byte botA = isPressed ? (byte)0x22 : (byte)0x1E;
+                fillTop = new(topA, 0xF4, 0xF7, 0xFC);
+                fillBottom = new(botA, 0xEB, 0xF0, 0xF8);
+                pointerGlowOpacity = isPressed ? 0.06 : isHovered ? 0.05 : 0.0;
+                pointerGlowRadius = 0.68;
+            }
+            else
+            {
+                byte topA = isPressed ? (byte)0x40 : interactiveLift ? (byte)0x36 : (byte)0x32;
+                byte botA = isPressed ? (byte)0x34 : interactiveLift ? (byte)0x2C : (byte)0x28;
+                fillTop = new(topA, 0xF4, 0xF7, 0xFC);
+                fillBottom = new(botA, 0xEB, 0xF0, 0xF8);
+                pointerGlowOpacity = isPressed ? 0.11 : isHovered ? 0.09 : 0.0;
+                pointerGlowRadius = 0.82;
+            }
         }
 
+        // Clean 2-layer optics: NO heavy meniscus sheen band, NO inner dark stroke, NO outer drop shadow.
         return new GlassButtonSurfaceSpec(
             ShouldRenderGlass: true,
             PreserveBaseFill: preserveBaseFill,
             FillTop: fillTop,
             FillBottom: fillBottom,
-            SheenTop: new(sheenAlpha, 0xFF, 0xFF, 0xFF),
+            SheenTop: new(0, 0xFF, 0xFF, 0xFF),
             RimTopLeft: new(rimTopAlpha, 0xFF, 0xFF, 0xFF),
             RimBottomRight: new(rimBottomAlpha, 0xFF, 0xFF, 0xFF),
-            InnerDepthStroke: new(innerStrokeAlpha, 0x00, 0x00, 0x00),
+            InnerDepthStroke: new(0, 0x00, 0x00, 0x00),
             PointerGlowColor: pointerGlowColor,
             PointerGlowOpacity: pointerGlowOpacity,
             PointerGlowRadiusRatio: pointerGlowRadius,

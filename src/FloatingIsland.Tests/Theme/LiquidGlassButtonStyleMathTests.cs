@@ -58,58 +58,128 @@ public sealed class LiquidGlassButtonStyleMathTests
         var disabled = new GlassButtonScopeState(false, true, false);
         var enabled = new GlassButtonScopeState(true, true, false);
 
-        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Primary, disabled, true, true, true).ShouldRenderGlass);
-        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, disabled, false, false, false).ShouldRenderGlass);
-        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.None, enabled, true, true, true).ShouldRenderGlass);
+        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Primary, disabled, true, true, true, isKeyboardFocused: true).ShouldRenderGlass);
+        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, disabled, false, false, false, isKeyboardFocused: true).ShouldRenderGlass);
+        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.None, enabled, true, true, true, isKeyboardFocused: true).ShouldRenderGlass);
     }
 
     [Fact]
-    public void ResolveSurface_SubtleTabSegment_CleanAtRest_BloomsOnHoverOrActive()
+    public void ResolveSurface_Way1_TabAndSegment_OnlyActiveRendersGlass()
     {
-        var scope = new GlassButtonScopeState(true, true, false);
+        var scopes = new[]
+        {
+            new GlassButtonScopeState(true, false, false),
+            new GlassButtonScopeState(true, true, false)
+        };
 
-        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Subtle, scope, false, false, false).ShouldRenderGlass);
-        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tab, scope, false, false, false).ShouldRenderGlass);
-        Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Segment, scope, false, false, false).ShouldRenderGlass);
+        foreach (var scope in scopes)
+        {
+            foreach (var v in new[] { GlassSurfaceVariant.Tab, GlassSurfaceVariant.Segment })
+            {
+                Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, isHovered: false, isPressed: false, isActiveSurface: false).ShouldRenderGlass);
+                Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, isHovered: true, isPressed: false, isActiveSurface: false).ShouldRenderGlass);
+                Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, isHovered: false, isPressed: true, isActiveSurface: false).ShouldRenderGlass);
+                Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, isHovered: false, isPressed: false, isActiveSurface: false, isKeyboardFocused: true).ShouldRenderGlass);
 
-        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Subtle, scope, true, false, false).ShouldRenderGlass);
-        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Subtle, scope, false, true, false).ShouldRenderGlass);
-        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tab, scope, false, false, true).ShouldRenderGlass);
-        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Segment, scope, false, false, true).ShouldRenderGlass);
+                Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, isHovered: false, isPressed: false, isActiveSurface: true).ShouldRenderGlass);
+                Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, isHovered: true, isPressed: false, isActiveSurface: true).ShouldRenderGlass);
+            }
+        }
     }
 
     [Fact]
-    public void ResolveSurface_Tinted_PreservesBaseFill_AndAddsGlassChrome()
+    public void ResolveSurface_Way1_StandaloneControls_FlatAtRest_LitOnHoverPressFocusOrActive()
     {
-        var scope = new GlassButtonScopeState(true, false, false);
-        var spec = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, false, false, false);
-        Assert.True(spec.ShouldRenderGlass);
-        Assert.True(spec.PreserveBaseFill);
+        var scopes = new[]
+        {
+            new GlassButtonScopeState(true, false, false),
+            new GlassButtonScopeState(true, true, false)
+        };
+
+        var standalone = new[]
+        {
+            GlassSurfaceVariant.Circle,
+            GlassSurfaceVariant.Secondary,
+            GlassSurfaceVariant.Subtle,
+            GlassSurfaceVariant.Card
+        };
+
+        foreach (var scope in scopes)
+        {
+            foreach (var v in standalone)
+            {
+                Assert.False(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, false, false, false, isKeyboardFocused: false).ShouldRenderGlass, $"{v} must stay flat at rest for {scope}");
+                Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, true, false, false, isKeyboardFocused: false).ShouldRenderGlass);
+                Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, false, true, false, isKeyboardFocused: false).ShouldRenderGlass);
+                Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, false, false, false, isKeyboardFocused: true).ShouldRenderGlass);
+                Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(v, scope, false, false, true, isKeyboardFocused: false).ShouldRenderGlass);
+
+                // Keyboard focus alone must NOT turn on the pointer-tracking spotlight.
+                var focusOnly = LiquidGlassButtonStyleMath.ResolveSurface(v, scope, false, false, false, isKeyboardFocused: true);
+                Assert.Equal(0.0, focusOnly.PointerGlowOpacity, 4);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveSurface_ControlCenterNeutralGlass_HasCleanOptics_AndExpectedRgbRange()
+    {
+        var darkScope = new GlassButtonScopeState(true, false, false);
+        var tabActive = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tab, darkScope, false, false, true);
+
+        Assert.True(tabActive.ShouldRenderGlass);
+        Assert.Equal(0, tabActive.SheenTop.A);
+        Assert.Equal(0, tabActive.InnerDepthStroke.A);
+        Assert.True(tabActive.RimTopLeft.A >= 130);
+        Assert.True(tabActive.RimBottomRight.A >= 45);
+
+        // Composited over #18181E dark track matches iPhone Control Center resting neutral grey (RGB ~58-78).
+        var blended = CompositeOver(tabActive.FillTop, new ArgbColor(0xFF, 0x18, 0x18, 0x1E));
+        Assert.InRange(blended.R, 58, 78);
+        Assert.InRange(blended.G, 58, 78);
+        Assert.InRange(blended.B, 58, 82);
+    }
+
+    [Fact]
+    public void ResolveSurface_Tinted_TransparentBackingOnDark_DarkBackingOnLiquidGlassOrReduceTransparency()
+    {
+        var darkSpec = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, new GlassButtonScopeState(true, false, false), false, false, false);
+        Assert.True(darkSpec.ShouldRenderGlass);
+        Assert.True(darkSpec.PreserveBaseFill);
+        Assert.Equal(0, darkSpec.FillTop.A);
+        Assert.Equal(0, darkSpec.FillBottom.A);
+
+        var liquidSpec = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, new GlassButtonScopeState(true, true, false), false, false, false);
+        Assert.True(liquidSpec.ShouldRenderGlass);
+        Assert.True(liquidSpec.PreserveBaseFill);
+        Assert.True(liquidSpec.FillTop.A >= 0xE0);
+
+        var opaqueSpec = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, new GlassButtonScopeState(true, false, true), false, false, false);
+        Assert.True(opaqueSpec.PreserveBaseFill);
+        Assert.Equal(0xFF, opaqueSpec.FillTop.A);
+        Assert.Equal(0xFF, opaqueSpec.FillBottom.A);
     }
 
     [Fact]
     public void HasSemanticBaseFill_IdentifiesSemanticOverrides_AndIgnoresNeutrals()
     {
-        // Semantic fills should be preserved
-        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x4F, 0x7C, 0xFF))); // AccentPrimary
-        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0xF5, 0x9E, 0x0B))); // AccentAmber
-        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF))); // PrimaryActionBg
-        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x26, 0x4F, 0x7C, 0xFF))); // WorkingBg
-        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x33, 0xF5, 0x9E, 0x0B))); // Paused amber
-        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x2E, 0xFF, 0x9F, 0x0A))); // Deferred amber
+        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x4F, 0x7C, 0xFF)));
+        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0xF5, 0x9E, 0x0B)));
+        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF)));
+        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x26, 0x4F, 0x7C, 0xFF)));
+        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x33, 0xF5, 0x9E, 0x0B)));
+        Assert.True(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x2E, 0xFF, 0x9F, 0x0A)));
 
-        // Translucent neutral white overlays and near-transparent tints must NOT false-positive as semantic.
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x1F, 0xFF, 0xFF, 0xFF))); // #1FFFFFFF
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x26, 0xFF, 0xFF, 0xFF))); // #26FFFFFF
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x01, 0xFF, 0x00, 0x00))); // alpha too low
-
-        // Neutral theme surfaces / transparent should NOT be treated as semantic
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x1F, 0xFF, 0xFF, 0xFF)));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x26, 0xFF, 0xFF, 0xFF)));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x01, 0xFF, 0x00, 0x00)));
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(null));
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x00, 0xFF, 0xFF, 0xFF)));
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x22, 0x22, 0x2B))); // CardHoverBg Obsidian
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x38, 0x38, 0x44))); // NavActiveBg Obsidian
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x94, 0x1E, 0x26, 0x36))); // CardSelectedBg LiquidGlass
-        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x75, 0x12, 0x16, 0x22))); // UtilityCircleBg LiquidGlass
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x22, 0x22, 0x2B)));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0xFF, 0x38, 0x38, 0x44)));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x94, 0x1E, 0x26, 0x36)));
+        Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(new ArgbColor(0x75, 0x12, 0x16, 0x22)));
+
         var adaptive = ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, new ArgbColor(0xFF, 0xFF, 0x30, 0x30));
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(adaptive.CardBg));
         Assert.False(LiquidGlassButtonStyleMath.HasSemanticBaseFill(adaptive.CardHoverBg));
@@ -124,26 +194,15 @@ public sealed class LiquidGlassButtonStyleMathTests
         var amber = new ArgbColor(0x33, 0xF5, 0x9E, 0x0B);
         var white = new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF);
 
-        var secAccent = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, false, false, false, accent);
-        Assert.True(secAccent.ShouldRenderGlass);
-        Assert.True(secAccent.PreserveBaseFill);
-
-        var secWhite = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, false, false, false, white);
-        Assert.True(secWhite.ShouldRenderGlass);
-        Assert.True(secWhite.PreserveBaseFill);
-
-        var subtleAmber = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Subtle, scope, false, false, false, amber);
-        Assert.True(subtleAmber.ShouldRenderGlass);
-        Assert.True(subtleAmber.PreserveBaseFill);
-
-        var circleAccent = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Circle, scope, false, false, false, accent);
-        Assert.True(circleAccent.ShouldRenderGlass);
-        Assert.True(circleAccent.PreserveBaseFill);
+        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, false, false, false, accent).PreserveBaseFill);
+        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, false, false, false, white).PreserveBaseFill);
+        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Subtle, scope, false, false, false, amber).PreserveBaseFill);
+        Assert.True(LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Circle, scope, false, false, false, accent).PreserveBaseFill);
 
         var neutral = new ArgbColor(0xFF, 0x22, 0x22, 0x2B);
-        var secNeutral = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, false, false, false, neutral);
-        Assert.True(secNeutral.ShouldRenderGlass);
-        Assert.False(secNeutral.PreserveBaseFill);
+        var secNeutralHover = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Secondary, scope, true, false, false, neutral);
+        Assert.True(secNeutralHover.ShouldRenderGlass);
+        Assert.False(secNeutralHover.PreserveBaseFill);
     }
 
     [Fact]
@@ -170,18 +229,20 @@ public sealed class LiquidGlassButtonStyleMathTests
     }
 
     [Fact]
-    public void ResolveSurface_LiquidGlassTheme_IsMoreTranslucentThanOpaqueTheme()
+    public void ResolveSurface_LiquidGlassStandaloneOptionA_UsesLighterTintThanDarkTheme()
     {
         var liquid = LiquidGlassButtonStyleMath.ResolveSurface(
             GlassSurfaceVariant.Secondary,
             new GlassButtonScopeState(true, true, false),
-            isHovered: false, isPressed: false, isActiveSurface: false);
+            isHovered: true, isPressed: false, isActiveSurface: false);
         var obsidian = LiquidGlassButtonStyleMath.ResolveSurface(
             GlassSurfaceVariant.Secondary,
             new GlassButtonScopeState(true, false, false),
-            isHovered: false, isPressed: false, isActiveSurface: false);
+            isHovered: true, isPressed: false, isActiveSurface: false);
 
         Assert.True(liquid.FillTop.A < obsidian.FillTop.A);
+        Assert.InRange(liquid.FillTop.A, 0x10, 0x1A);
+        Assert.InRange(obsidian.FillTop.A, 0x2E, 0x40);
     }
 
     [Fact]
@@ -189,7 +250,9 @@ public sealed class LiquidGlassButtonStyleMathTests
     {
         var darkBackdrop = new ArgbColor(0xFF, 0x0C, 0x0C, 0x0F);
         // True HLSL CrystalMaxScrim = 0.58 over white (#FFFFFF): round(255 * 0.42) = 107 = 0x6B.
-        var liquidScrimBackdrop = new ArgbColor(0xFF, 0x6B, 0x6B, 0x6B);
+        var liquidBareBackdrop = new ArgbColor(0xFF, 0x6B, 0x6B, 0x6B);
+        // Tracked Tab/Segment sits inside NavTrackBgBrush (#660C1018) over #6B6B6B -> RGB(69, 71, 74).
+        var liquidTrackBackdrop = CompositeOver(new ArgbColor(0x66, 0x0C, 0x10, 0x18), liquidBareBackdrop);
         var darkFg = new ArgbColor(0xFF, 0x0C, 0x0E, 0x14);
         var whiteFg = new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF);
         var obsidianTextSecondary = new ArgbColor(0x99, 0xFF, 0xFF, 0xFF);
@@ -218,19 +281,20 @@ public sealed class LiquidGlassButtonStyleMathTests
 
         var states = new[]
         {
-            (Hovered: false, Pressed: false, Active: false),
-            (Hovered: false, Pressed: false, Active: true),
-            (Hovered: true, Pressed: false, Active: false),
-            (Hovered: true, Pressed: false, Active: true),
-            (Hovered: true, Pressed: true, Active: false),
-            (Hovered: true, Pressed: true, Active: true)
+            (Hovered: false, Pressed: false, Active: false, Focused: false),
+            (Hovered: false, Pressed: false, Active: true, Focused: false),
+            (Hovered: false, Pressed: false, Active: false, Focused: true),
+            (Hovered: true, Pressed: false, Active: false, Focused: false),
+            (Hovered: true, Pressed: false, Active: true, Focused: false),
+            (Hovered: true, Pressed: true, Active: false, Focused: false),
+            (Hovered: true, Pressed: true, Active: true, Focused: false)
         };
 
         foreach (var scope in scopes)
         {
             foreach (var st in states)
             {
-                var primary = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Primary, scope, st.Hovered, st.Pressed, st.Active);
+                var primary = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Primary, scope, st.Hovered, st.Pressed, st.Active, isKeyboardFocused: st.Focused);
                 var pTop = CompositeOver(primary.FillTop, darkBackdrop);
                 var pBottom = CompositeOver(primary.FillBottom, darkBackdrop);
                 Assert.True(ContrastRatio(darkFg, pTop) >= 7.0, $"Primary top contrast failed for {scope} {st}");
@@ -241,11 +305,14 @@ public sealed class LiquidGlassButtonStyleMathTests
             {
                 foreach (var st in states)
                 {
-                    var spec = LiquidGlassButtonStyleMath.ResolveSurface(v, scope, st.Hovered, st.Pressed, st.Active);
+                    var spec = LiquidGlassButtonStyleMath.ResolveSurface(v, scope, st.Hovered, st.Pressed, st.Active, isKeyboardFocused: st.Focused);
                     if (!spec.ShouldRenderGlass)
                         continue;
 
-                    var backdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency ? liquidScrimBackdrop : darkBackdrop;
+                    var backdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency
+                        ? (v is GlassSurfaceVariant.Tab or GlassSurfaceVariant.Segment ? liquidTrackBackdrop : liquidBareBackdrop)
+                        : darkBackdrop;
+
                     var compositedTop = CompositeOver(spec.FillTop, backdrop);
                     compositedTop = CompositeOver(spec.SheenTop, compositedTop);
                     if (st.Hovered || st.Pressed)
@@ -272,8 +339,8 @@ public sealed class LiquidGlassButtonStyleMathTests
 
             foreach (var st in states)
             {
-                var backdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency ? liquidScrimBackdrop : darkBackdrop;
-                var tintedAmber = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, st.Hovered, st.Pressed, st.Active, amberChipBg);
+                var backdrop = scope.IsLiquidGlassTheme && !scope.ReduceTransparency ? liquidBareBackdrop : darkBackdrop;
+                var tintedAmber = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, st.Hovered, st.Pressed, st.Active, amberChipBg, st.Focused);
                 Assert.True(tintedAmber.PreserveBaseFill);
                 if (scope.ReduceTransparency)
                     Assert.Equal(0xFF, tintedAmber.FillTop.A);
@@ -287,7 +354,7 @@ public sealed class LiquidGlassButtonStyleMathTests
                 }
                 Assert.True(ContrastRatio(amberFg, ambBg) >= 4.5, $"Tinted amber contrast failed ({ContrastRatio(amberFg, ambBg):F2}:1) for {scope} {st}");
 
-                var tintedRed = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, st.Hovered, st.Pressed, st.Active, redChipBg);
+                var tintedRed = LiquidGlassButtonStyleMath.ResolveSurface(GlassSurfaceVariant.Tinted, scope, st.Hovered, st.Pressed, st.Active, redChipBg, st.Focused);
                 var redBg = CompositeOver(tintedRed.FillTop, backdrop);
                 redBg = CompositeOver(redChipBg, redBg);
                 redBg = CompositeOver(tintedRed.SheenTop, redBg);
@@ -298,9 +365,8 @@ public sealed class LiquidGlassButtonStyleMathTests
                 }
                 Assert.True(ContrastRatio(whiteFg, redBg) >= 4.5, $"Tinted red chip contrast failed ({ContrastRatio(whiteFg, redBg):F2}:1) for {scope} {st}");
 
-                // Solid semantic fills must keep restrained sheen/glow wash so colored pills aren't blown out on hover/press.
                 var solidRed = LiquidGlassButtonStyleMath.ResolveSurface(
-                    GlassSurfaceVariant.Secondary, scope, st.Hovered, st.Pressed, st.Active, new ArgbColor(0xFF, 0xEF, 0x44, 0x44));
+                    GlassSurfaceVariant.Secondary, scope, st.Hovered, st.Pressed, st.Active, new ArgbColor(0xFF, 0xEF, 0x44, 0x44), st.Focused);
                 Assert.True(solidRed.PreserveBaseFill);
                 Assert.True(solidRed.PointerGlowOpacity <= 0.08, $"Semantic glow too high: {solidRed.PointerGlowOpacity}");
                 Assert.True(solidRed.SheenTop.A <= 16, $"Semantic sheen too high: {solidRed.SheenTop.A}");
