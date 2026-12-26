@@ -49,7 +49,7 @@
                         AutomationProperties.Name="Capture region">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                            <controls:GlassBorder x:Name="Bd" Variant="Card" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel>
                                     <DockPanel>
@@ -63,14 +63,18 @@
                                     <TextBlock Text="Region" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
                                     <TextBlock Text="Drag to select &amp; copy" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                 </StackPanel>
-                            </Border>
+                            </controls:GlassBorder>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                 </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                        <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
-                                </Trigger>
+                                </MultiDataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
@@ -80,7 +84,7 @@
                         AutomationProperties.Name="Capture full screen">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                            <controls:GlassBorder x:Name="Bd" Variant="Card" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel>
                                     <Path Data="{StaticResource IconMonitor}" Style="{StaticResource LucideIconPathStyle}"
@@ -88,14 +92,18 @@
                                     <TextBlock Text="Full Screen" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
                                     <TextBlock Text="Current island display" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                 </StackPanel>
-                            </Border>
+                            </controls:GlassBorder>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                 </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                        <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
-                                </Trigger>
+                                </MultiDataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
@@ -105,7 +113,7 @@
                         AutomationProperties.Name="Capture window">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                            <controls:GlassBorder x:Name="Bd" Variant="Card" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel>
                                     <Path Data="{StaticResource IconSquare}" Style="{StaticResource LucideIconPathStyle}"
@@ -113,14 +121,18 @@
                                     <TextBlock Text="Window" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
                                     <TextBlock Text="Hover to pick a window" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                 </StackPanel>
-                            </Border>
+                            </controls:GlassBorder>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                 </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                        <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
-                                </Trigger>
+                                </MultiDataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
@@ -232,7 +244,7 @@
                             AutomationProperties.Name="Record full screen">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                <controls:GlassBorder x:Name="Bd" Variant="Card" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                         BorderThickness="1" CornerRadius="12" Padding="12">
                                     <StackPanel VerticalAlignment="Center">
                                         <Path Data="{StaticResource IconMonitor}" Style="{StaticResource LucideIconPathStyle}"
@@ -240,12 +252,13 @@
                                         <TextBlock Text="Full Screen" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
                                         <TextBlock Text="Current island display" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                     </StackPanel>
-                                </Border>
+                                </controls:GlassBorder>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding IsRecordRegionMode}" Value="False">
+                                        <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentRedBrush}" />
                                     </DataTrigger>
@@ -258,7 +271,7 @@
                             AutomationProperties.Name="Record region">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                <controls:GlassBorder x:Name="Bd" Variant="Card" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
                                         BorderThickness="1" CornerRadius="12" Padding="12">
                                     <StackPanel VerticalAlignment="Center">
                                         <Path Data="{StaticResource IconCrop}" Style="{StaticResource LucideIconPathStyle}"
@@ -266,12 +279,13 @@
                                         <TextBlock Text="Region" Style="{StaticResource BaseTextStyle}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,4" />
                                         <TextBlock Text="Single monitor area" Style="{StaticResource CaptionTextStyle}" FontSize="11" />
                                     </StackPanel>
-                                </Border>
+                                </controls:GlassBorder>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
                                     </Trigger>
                                     <DataTrigger Binding="{Binding IsRecordRegionMode}" Value="True">
+                                        <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                                         <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentRedBrush}" />
                                     </DataTrigger>
@@ -360,17 +374,25 @@
                                     Command="{Binding StopRecordingCommand}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                                        <controls:GlassBorder x:Name="Bd" Variant="Tinted" Background="{StaticResource AccentRedBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
                                             <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFFFF"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
+                                        </controls:GlassBorder>
                                         <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                    <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
                                                 <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
+                                            </MultiDataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                    <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
                                                 <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
-                                            </Trigger>
+                                            </MultiDataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Button.Template>
@@ -391,19 +413,27 @@
                             </Button.Style>
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd" Background="{StaticResource AccentRedBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                                    <controls:GlassBorder x:Name="Bd" Variant="Tinted" Background="{StaticResource AccentRedBrush}" CornerRadius="16" Padding="{TemplateBinding Padding}">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="8" Height="8" Fill="#FFFFFFFF" Margin="0,0,8,0" />
                                             <TextBlock Text="Start recording" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFFFF" />
                                         </StackPanel>
-                                    </Border>
+                                    </controls:GlassBorder>
                                     <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
                                             <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
-                                        </Trigger>
-                                        <Trigger Property="IsPressed" Value="True">
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
                                             <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
-                                        </Trigger>
+                                        </MultiDataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Button.Template>

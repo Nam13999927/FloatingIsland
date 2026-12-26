@@ -116,7 +116,7 @@ public sealed class ExpandingNavTabButton : Button
     {
         base.OnPropertyChanged(e);
         if (e.Property == IsPressedProperty && _pillBorder is not null)
-            _pillBorder.Opacity = IsPressed ? 0.82 : 1.0;
+            _pillBorder.Opacity = IsPressed && !GlassButtonChrome.GetIsScopeEnabled(this) ? 0.82 : 1.0;
     }
 
     private static void OnVisualStatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -213,7 +213,7 @@ public sealed class ExpandingNavTabButton : Button
             else
                 _pillBorder.Background = Brushes.Transparent;
 
-            _pillBorder.Opacity = IsPressed ? 0.82 : 1.0;
+            _pillBorder.Opacity = IsPressed && !GlassButtonChrome.GetIsScopeEnabled(this) ? 0.82 : 1.0;
         }
     }
 

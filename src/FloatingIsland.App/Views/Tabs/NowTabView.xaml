@@ -134,14 +134,15 @@
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
+                                    <controls:GlassBorder x:Name="Bd" Variant="Secondary" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
+                                    </controls:GlassBorder>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset15Selected}" Value="True">
+                                            <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                             <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
@@ -154,14 +155,15 @@
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}" Margin="0,0,6,0">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
+                                    <controls:GlassBorder x:Name="Bd" Variant="Secondary" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
+                                    </controls:GlassBorder>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset25Selected}" Value="True">
+                                            <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                             <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
@@ -174,14 +176,15 @@
                                 Cursor="Hand" FocusVisualStyle="{StaticResource PillFocusVisualStyle}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
+                                    <controls:GlassBorder x:Name="Bd" Variant="Secondary" CornerRadius="10" Padding="10,4" Background="{DynamicResource CardHoverBgBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                         <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
+                                    </controls:GlassBorder>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsPreset45Selected}" Value="True">
+                                            <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                             <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                         </DataTrigger>
@@ -395,16 +398,24 @@
                                 </Button.Style>
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bd" Background="{DynamicResource PrimaryActionBgBrush}" CornerRadius="19">
+                                        <controls:GlassBorder x:Name="Bd" Variant="Primary" Background="{DynamicResource PrimaryActionBgBrush}" CornerRadius="19">
                                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
+                                        </controls:GlassBorder>
                                         <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                    <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
                                                 <Setter TargetName="Bd" Property="Opacity" Value="0.9" />
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
+                                            </MultiDataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                    <Condition Binding="{Binding (controls:GlassButtonChrome.IsScopeEnabled), RelativeSource={RelativeSource Self}}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
                                                 <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
-                                            </Trigger>
+                                            </MultiDataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Button.Template>
@@ -472,13 +483,14 @@
                                         ToolTip="{Binding LyricsProviderTooltip}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
+                                            <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="11" Padding="10,0" Background="Transparent">
                                                 <TextBlock x:Name="Txt" Text="Lyrics" FontSize="11" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                            VerticalAlignment="Center" HorizontalAlignment="Center" />
-                                            </Border>
+                                            </controls:GlassBorder>
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsLyricsPaneSelected}" Value="True">
+                                                    <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                 </DataTrigger>
@@ -491,7 +503,7 @@
                                         AutomationProperties.Name="Agent pane">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
+                                            <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="11" Padding="10,0" Background="Transparent">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Ellipse Width="6" Height="6" Fill="{StaticResource AccentAmberBrush}"
                                                              Margin="0,0,5,0" VerticalAlignment="Center">
@@ -524,9 +536,10 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                 </StackPanel>
-                                            </Border>
+                                            </controls:GlassBorder>
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsAgentPaneSelected}" Value="True">
+                                                    <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                 </DataTrigger>
@@ -539,7 +552,7 @@
                                         AutomationProperties.Name="Focus pane">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Bd" CornerRadius="11" Padding="10,0" Background="Transparent">
+                                            <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="11" Padding="10,0" Background="Transparent">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Ellipse Width="6" Height="6" Fill="#6366F1"
                                                              Margin="0,0,5,0" VerticalAlignment="Center">
@@ -558,9 +571,10 @@
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center" />
                                                 </StackPanel>
-                                            </Border>
+                                            </controls:GlassBorder>
                                             <ControlTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsFocusPaneSelected}" Value="True">
+                                                    <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                                     <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                 </DataTrigger>
@@ -938,7 +952,7 @@
                                         AutomationProperties.Name="Agent pane">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Background="Transparent">
+                                                <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="10" Padding="10,0" Background="Transparent">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Ellipse Width="6" Height="6" Fill="{StaticResource AccentAmberBrush}" Margin="0,0,5,0" VerticalAlignment="Center">
                                                             <Ellipse.Style>
@@ -955,9 +969,10 @@
                                                         <TextBlock x:Name="Txt" Text="Agents" FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                                     </StackPanel>
-                                                </Border>
+                                                </controls:GlassBorder>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="False">
+                                                        <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                                         <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                                     </DataTrigger>
@@ -969,7 +984,7 @@
                                         AutomationProperties.Name="Focus pane">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Background="Transparent">
+                                                <controls:GlassBorder x:Name="Bd" Variant="Tab" CornerRadius="10" Padding="10,0" Background="Transparent">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Ellipse Width="6" Height="6" Fill="#6366F1" Margin="0,0,5,0" VerticalAlignment="Center">
                                                             <Ellipse.Style>
@@ -986,9 +1001,10 @@
                                                         <TextBlock x:Name="Txt" Text="Focus" FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                                     </StackPanel>
-                                                </Border>
+                                                </controls:GlassBorder>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsNoMediaFocusSelected}" Value="True">
+                                                        <Setter TargetName="Bd" Property="IsActiveSurface" Value="True" />
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
                                                         <Setter TargetName="Txt" Property="Foreground" Value="{DynamicResource SelectionFgBrush}" />
                                                     </DataTrigger>

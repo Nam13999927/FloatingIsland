@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using FloatingIsland.Core.Theme;
 using FloatingIsland.Core.UI;
 
 namespace FloatingIsland.App.Controls;
@@ -217,7 +218,8 @@ public sealed class SegmentedControl : ContentControl
     {
         var template = new ControlTemplate(typeof(RadioButton));
 
-        var borderFactory = new FrameworkElementFactory(typeof(Border)) { Name = "SegBd" };
+        var borderFactory = new FrameworkElementFactory(typeof(GlassBorder)) { Name = "SegBd" };
+        borderFactory.SetValue(GlassBorder.VariantProperty, GlassSurfaceVariant.Segment);
         borderFactory.SetValue(Border.HeightProperty, 24.0);
         borderFactory.SetValue(Border.BackgroundProperty, Brushes.Transparent);
         borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
@@ -249,6 +251,7 @@ public sealed class SegmentedControl : ContentControl
         template.Triggers.Add(hoverTrigger);
 
         var checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+        checkedTrigger.Setters.Add(new Setter(GlassBorder.IsActiveSurfaceProperty, true, "SegBd"));
         checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("NavActiveBgBrush"), "SegBd"));
         checkedTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("SelectionFgBrush"), "SegTxt"));
         checkedTrigger.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold, "SegTxt"));

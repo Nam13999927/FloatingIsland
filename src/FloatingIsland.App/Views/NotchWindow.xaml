@@ -2566,7 +2566,7 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="ChipBd" Background="#266366F1" BorderBrush="#4D6366F1" BorderThickness="1"
+                                                    <controls:GlassBorder x:Name="ChipBd" Variant="Tinted" Background="#266366F1" BorderBrush="#4D6366F1" BorderThickness="1"
                                                             CornerRadius="14" Padding="10,0" Height="28">
                                                         <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                                                             <!-- FocusTimer -->
@@ -2788,7 +2788,7 @@
                                                                            Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </Grid>
-                                                    </Border>
+                                                    </controls:GlassBorder>
                                                     <ControlTemplate.Triggers>
                                                         <DataTrigger Binding="{Binding HeaderActivityKind}" Value="{x:Static notch:SatelliteActivityKind.AgentWorking}">
                                                             <Setter TargetName="ChipBd" Property="Background" Value="#2638BDF8" />
