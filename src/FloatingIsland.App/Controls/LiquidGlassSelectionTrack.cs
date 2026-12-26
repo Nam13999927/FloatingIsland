@@ -27,9 +27,14 @@ public sealed class LiquidGlassSelectionTrack : Decorator
                 OnPillCornerRadiusChanged));
 
     private readonly GlassBorder _indicatorPill;
+    private readonly Border _pillTransformHost;
+    private readonly TranslateTransform _pillTranslate = new();
     private LiquidGlassPillSpringState _spring;
     private double _targetY;
     private double _targetHeight;
+    private double _lastArrangedWidth = double.NaN;
+    private double _lastArrangedY = double.NaN;
+    private double _lastArrangedHeight = double.NaN;
     private bool _isAnimating;
     private bool _snapOnNextLayout = true;
     private long _lastFrameTicks;
@@ -87,7 +92,13 @@ public sealed class LiquidGlassSelectionTrack : Decorator
             CornerRadius = PillCornerRadius,
             Visibility = Visibility.Collapsed
         };
-        AddVisualChild(_indicatorPill);
+        _pillTransformHost = new Border
+        {
+            Child = _indicatorPill,
+            IsHitTestVisible = false,
+            RenderTransform = _pillTranslate
+        };
+        AddVisualChild(_pillTransformHost);
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -105,7 +116,7 @@ public sealed class LiquidGlassSelectionTrack : Decorator
     protected override Visual GetVisualChild(int index)
     {
         if (index == 0)
-            return _indicatorPill;
+            return _pillTransformHost;
         if (index == 1 && Child is not null)
             return Child;
         throw new ArgumentOutOfRangeException(nameof(index));
@@ -113,7 +124,7 @@ public sealed class LiquidGlassSelectionTrack : Decorator
 
     protected override Size MeasureOverride(Size constraint)
     {
-        _indicatorPill.Measure(new Size(Math.Max(0.0, _spring.Width), Math.Max(0.0, _targetHeight)));
+        _pillTransformHost.Measure(new Size(Math.Max(0.0, _spring.Width), Math.Max(0.0, _targetHeight)));
         if (Child is null)
             return new Size(0.0, 0.0);
 
@@ -126,9 +137,21 @@ public sealed class LiquidGlassSelectionTrack : Decorator
         Child?.Arrange(new Rect(arrangeSize));
 
         if (_indicatorPill.Visibility == Visibility.Visible && _spring.IsInitialized && _spring.Width > 0.0 && _targetHeight > 0.0)
-            _indicatorPill.Arrange(new Rect(_spring.X, _targetY, _spring.Width, _targetHeight));
+        {
+            _pillTransformHost.Arrange(new Rect(0.0, _targetY, _spring.Width, _targetHeight));
+            _pillTranslate.X = _spring.X;
+            _lastArrangedWidth = _spring.Width;
+            _lastArrangedY = _targetY;
+            _lastArrangedHeight = _targetHeight;
+        }
         else
-            _indicatorPill.Arrange(new Rect(0.0, 0.0, 0.0, 0.0));
+        {
+            _pillTransformHost.Arrange(new Rect(0.0, 0.0, 0.0, 0.0));
+            _pillTranslate.X = 0.0;
+            _lastArrangedWidth = double.NaN;
+            _lastArrangedY = double.NaN;
+            _lastArrangedHeight = double.NaN;
+        }
 
         return arrangeSize;
     }
@@ -357,9 +380,21 @@ public sealed class LiquidGlassSelectionTrack : Decorator
         _targetY = targetRect.Y;
         _targetHeight = targetRect.Height;
         _lastActiveItem = active;
-        _indicatorPill.Visibility = Visibility.Visible;
+        if (_indicatorPill.Visibility != Visibility.Visible)
+            _indicatorPill.Visibility = Visibility.Visible;
 
-        InvalidateArrange();
+        _pillTranslate.X = _spring.X;
+        if (double.IsNaN(_lastArrangedWidth) ||
+            Math.Abs(_spring.Width - _lastArrangedWidth) > 0.25 ||
+            Math.Abs(_targetY - _lastArrangedY) > 0.25 ||
+            Math.Abs(_targetHeight - _lastArrangedHeight) > 0.25)
+        {
+            _pillTransformHost.Measure(new Size(Math.Max(0.0, _spring.Width), Math.Max(0.0, _targetHeight)));
+            _pillTransformHost.Arrange(new Rect(0.0, _targetY, _spring.Width, _targetHeight));
+            _lastArrangedWidth = _spring.Width;
+            _lastArrangedY = _targetY;
+            _lastArrangedHeight = _targetHeight;
+        }
 
         if (settled)
             StopAnimation();

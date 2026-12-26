@@ -282,6 +282,90 @@ public sealed class LiquidGlassSelectionTrackWpfTests
         return (window, track, btn1, btn2);
     }
 
+    private sealed class CountingStackPanel : StackPanel
+    {
+        public int ArrangeCount { get; private set; }
+
+        protected override Size ArrangeOverride(Size arrangeSize)
+        {
+            ArrangeCount++;
+            return base.ArrangeOverride(arrangeSize);
+        }
+    }
+
+    [Fact]
+    public void Track_HorizontalSlide_DoesNotRearrangeChildPanel()
+    {
+        RunOnStaThread(() =>
+        {
+            var panel = new CountingStackPanel { Orientation = Orientation.Horizontal };
+            var btn1 = new Button { Width = 60, Height = 32, Content = "A" };
+            var btn2 = new Button { Width = 60, Height = 32, Content = "B" };
+            LiquidGlassSelectionTrack.SetIsItemSelected(btn1, true);
+            panel.Children.Add(btn1);
+            panel.Children.Add(btn2);
+
+            var track = new LiquidGlassSelectionTrack
+            {
+                Child = panel,
+                PillCornerRadius = new CornerRadius(12)
+            };
+            var window = new Window
+            {
+                Width = 300,
+                Height = 80,
+                Left = -20000,
+                Top = -20000,
+                ShowActivated = false,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Opacity = 0.0,
+                ShowInTaskbar = false,
+                Content = track
+            };
+
+            GlassButtonChrome.ApplyToWindow(
+                window,
+                LiquidGlassButtonStyleMath.ResolveScope(true, IslandTheme.LiquidGlass, false, false));
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                PumpDispatcherFor(TimeSpan.FromMilliseconds(20));
+
+                int arrangeBefore = panel.ArrangeCount;
+                int layoutUpdatedCount = 0;
+                void OnLayoutUpdated(object? s, EventArgs e) => layoutUpdatedCount++;
+                track.LayoutUpdated += OnLayoutUpdated;
+                try
+                {
+                    LiquidGlassSelectionTrack.SetIsItemSelected(btn1, false);
+                    LiquidGlassSelectionTrack.SetIsItemSelected(btn2, true);
+                    WaitUntilSettled(track);
+                }
+                finally
+                {
+                    track.LayoutUpdated -= OnLayoutUpdated;
+                }
+
+                Assert.True(track.CurrentPillRect.X > 30.0, $"Expected pill to slide toward btn2, got X={track.CurrentPillRect.X}");
+                if (SystemParameters.ClientAreaAnimation)
+                {
+                    Assert.True(track.RenderTickCount > 0, "Expected spring render ticks during horizontal slide.");
+                    Assert.True(
+                        layoutUpdatedCount <= 1,
+                        $"Expected <=1 LayoutUpdated across {track.RenderTickCount} slide ticks (was 55 before GPU transform fix), got {layoutUpdatedCount}.");
+                }
+                Assert.Equal(arrangeBefore, panel.ArrangeCount);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void WaitUntilSettled(LiquidGlassSelectionTrack track)
     {
         var deadline = DateTime.UtcNow.AddSeconds(2);
