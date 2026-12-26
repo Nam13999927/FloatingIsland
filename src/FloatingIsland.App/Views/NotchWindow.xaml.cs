@@ -268,6 +268,7 @@ public partial class NotchWindow : Window
         _viewModel.Battery.OpenRequested += OnBatteryPopoverOpenRequested;
         _viewModel.Battery.CloseRequested += OnBatteryPopoverCloseRequested;
         _viewModel.Battery.PropertyChanged += OnBatteryViewModelPropertyChanged;
+        BtnBattery.LostMouseCapture += (_, _) => _suppressBatteryClickAfterPreview = false;
         MainIslandLayer.PreviewMouseDown += MainIslandLayer_PreviewMouseDown;
         _animator.FrameStepped += OnAnimatorFrameStepped;
         _animator.Settled += OnAnimatorSettled;
@@ -1818,6 +1819,7 @@ public partial class NotchWindow : Window
         var topTriggerStrip = new LogicalRect(dragStrip.Left, 0.0, dragStrip.Width, Math.Max(4.0, 4.0 * _scaleProfile.CollapsedScale));
 
         LogicalRect? batteryPopoverRect = GetCurrentBatteryPopoverRect();
+        bool batteryGraceKeepOpen = false;
         if (_viewModel.Battery.IsOpen)
         {
             if (_batteryDismissGuard.CheckForegroundChanged())
@@ -1833,11 +1835,13 @@ public partial class NotchWindow : Window
                 if (!keepOpen && _batteryHoverGrace.Evaluate(insideCombined, DateTimeOffset.UtcNow))
                 {
                     _viewModel.Battery.ClosePopover();
+                    _viewModel.ResetCollapseDelay();
                     batteryPopoverRect = null;
                 }
                 else
                 {
-                    // Update hook keep-open screen bounds in case layout/monitor moved.
+                    // Hold island expanded during the 400 ms hover-leave grace so NotchStateMachine (300 ms) doesn't preempt it.
+                    batteryGraceKeepOpen = true;
                     _batteryDismissGuard.UpdateBounds(CanvasDipToScreenRect(combined));
                 }
             }
@@ -1851,7 +1855,7 @@ public partial class NotchWindow : Window
                 GetCurrentShellRect(),
                 GetTargetShellRect(),
                 _viewModel.IsWindowMovingOrResizing,
-                keepOpen,
+                keepOpen || batteryGraceKeepOpen,
                 GetCurrentSatelliteRect(),
                 topTriggerStrip,
                 batteryPopoverRect),
@@ -1979,13 +1983,14 @@ public partial class NotchWindow : Window
         _lastInlineActivityKind = _viewModel.InlineActivityKind;
         _lastTab = _viewModel.ActiveTab;
 
+        if (state != NotchVisualState.Expanded && _viewModel.Battery.IsOpen)
+            _viewModel.Battery.ClosePopover();
+
         if (previousState == NotchVisualState.Expanded &&
-            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult)
+            state is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult &&
+            IsKeyboardFocusWithin)
         {
-            if (_viewModel.Battery.IsOpen)
-                _viewModel.Battery.ClosePopover();
-            if (IsKeyboardFocusWithin)
-                Keyboard.ClearFocus();
+            Keyboard.ClearFocus();
         }
 
         if (state == NotchVisualState.Hidden)
@@ -2922,6 +2927,10 @@ public partial class NotchWindow : Window
         {
             _viewModel.Battery.ClosePopover();
             _suppressBatteryClickAfterPreview = true;
+        }
+        else
+        {
+            _suppressBatteryClickAfterPreview = false;
         }
     }
 

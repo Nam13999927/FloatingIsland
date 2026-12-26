@@ -253,8 +253,10 @@ private:
 
 struct StreamState {
     std::atomic<bool> stop{false};
-    std::atomic<bool> pollRequested{true};
-    std::atomic<std::uint64_t> earliestPollTick{0};
+    std::mutex pollMutex;
+    bool pollRequested = true;
+    std::uint64_t earliestPollTick = 0;
+    std::mutex handleMutex;
     HANDLE wakeEvent = nullptr;
     HWND hwnd = nullptr;
     HidEventListener* listener = nullptr;
@@ -262,33 +264,40 @@ struct StreamState {
 
 StreamState* g_streamState = nullptr;
 
-class RefreshSink final : public IRefreshSink {
-public:
-    explicit RefreshSink(StreamState& state) : state_(state) {}
-
-    void RequestRefresh(std::uint32_t delayMs) override {
-        const std::uint64_t target = GetTickCount64() + delayMs;
-        std::uint64_t prev = state_.earliestPollTick.load();
-        if (!state_.pollRequested.load() || target < prev)
-            state_.earliestPollTick.store(target);
-        state_.pollRequested.store(true);
-        if (state_.wakeEvent)
-            SetEvent(state_.wakeEvent);
-    }
-
-private:
-    StreamState& state_;
-};
-
-void RequestPollAfter(StreamState& state, std::uint32_t delayMs) {
-    const std::uint64_t target = GetTickCount64() + delayMs;
-    std::uint64_t prev = state.earliestPollTick.load();
-    if (!state.pollRequested.load() || target < prev)
-        state.earliestPollTick.store(target);
-    state.pollRequested.store(true);
+void SignalWake(StreamState& state) {
+    std::lock_guard<std::mutex> lock(state.handleMutex);
     if (state.wakeEvent)
         SetEvent(state.wakeEvent);
 }
+
+void PostQuitToWindow(StreamState& state) {
+    std::lock_guard<std::mutex> lock(state.handleMutex);
+    if (state.hwnd)
+        PostMessageW(state.hwnd, kMsgQuit, 0, 0);
+}
+
+void RequestPollAfter(StreamState& state, std::uint32_t delayMs) {
+    const std::uint64_t target = GetTickCount64() + delayMs;
+    {
+        std::lock_guard<std::mutex> lock(state.pollMutex);
+        if (!state.pollRequested || target < state.earliestPollTick)
+            state.earliestPollTick = target;
+        state.pollRequested = true;
+    }
+    SignalWake(state);
+}
+
+class RefreshSink final : public IRefreshSink {
+public:
+    explicit RefreshSink(std::shared_ptr<StreamState> state) : state_(std::move(state)) {}
+
+    void RequestRefresh(std::uint32_t delayMs) override {
+        RequestPollAfter(*state_, delayMs);
+    }
+
+private:
+    std::shared_ptr<StreamState> state_;
+};
 
 LRESULT CALLBACK HiddenWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (msg == WM_DEVICECHANGE && g_streamState) {
@@ -304,20 +313,20 @@ LRESULT CALLBACK HiddenWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-void RunStdinReader(StreamState& state) {
+void RunStdinReader(std::shared_ptr<StreamState> state) {
     HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
     if (hIn == INVALID_HANDLE_VALUE || hIn == nullptr)
         return;
 
     std::string pending;
     char buf[256];
-    while (!state.stop.load()) {
+    while (!state->stop.load()) {
         DWORD readBytes = 0;
         if (!ReadFile(hIn, buf, sizeof(buf), &readBytes, nullptr) || readBytes == 0) {
             // EOF / parent closed pipe -> clean shutdown.
-            state.stop.store(true);
-            if (state.wakeEvent) SetEvent(state.wakeEvent);
-            if (state.hwnd) PostMessageW(state.hwnd, kMsgQuit, 0, 0);
+            state->stop.store(true);
+            SignalWake(*state);
+            PostQuitToWindow(*state);
             break;
         }
         pending.append(buf, buf + readBytes);
@@ -328,11 +337,11 @@ void RunStdinReader(StreamState& state) {
             while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
                 line.pop_back();
             if (line == "refresh") {
-                RequestPollAfter(state, 0);
+                RequestPollAfter(*state, 0);
             } else if (line == "quit") {
-                state.stop.store(true);
-                if (state.wakeEvent) SetEvent(state.wakeEvent);
-                if (state.hwnd) PostMessageW(state.hwnd, kMsgQuit, 0, 0);
+                state->stop.store(true);
+                SignalWake(*state);
+                PostQuitToWindow(*state);
                 return;
             }
         }
@@ -340,9 +349,9 @@ void RunStdinReader(StreamState& state) {
 }
 
 int RunStreamMode() {
-    StreamState state;
-    state.wakeEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    g_streamState = &state;
+    auto state = std::make_shared<StreamState>();
+    state->wakeEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    g_streamState = state.get();
 
     WNDCLASSW wc{};
     wc.lpfnWndProc = HiddenWndProc;
@@ -350,38 +359,41 @@ int RunStreamMode() {
     wc.lpszClassName = L"FloatingIslandBatteryHelperMsgWnd";
     RegisterClassW(&wc);
 
-    state.hwnd = CreateWindowExW(
+    state->hwnd = CreateWindowExW(
         0, wc.lpszClassName, L"", 0,
         0, 0, 0, 0,
         HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
 
     RefreshSink sink(state);
     HidEventListener listener(HidEventDecoders());
-    state.listener = &listener;
+    state->listener = &listener;
     listener.Start(sink);
 
-    std::thread pollThread([&state]() {
+    std::thread pollThread([state]() {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         PollEngine engine;
         std::uint64_t nextPeriodicTick = GetTickCount64();
-        while (!state.stop.load()) {
+        while (!state->stop.load()) {
             const std::uint64_t now = GetTickCount64();
             bool doPoll = false;
             DWORD waitMs = 1000;
 
-            if (state.pollRequested.load()) {
-                const std::uint64_t target = state.earliestPollTick.load();
-                if (now >= target) {
-                    state.pollRequested.store(false);
+            {
+                std::lock_guard<std::mutex> lock(state->pollMutex);
+                if (state->pollRequested) {
+                    if (now >= state->earliestPollTick) {
+                        state->pollRequested = false;
+                        doPoll = true;
+                    } else {
+                        const std::uint64_t diff = state->earliestPollTick - now;
+                        waitMs = diff > 1000 ? 1000 : static_cast<DWORD>(diff);
+                    }
+                } else if (now >= nextPeriodicTick) {
                     doPoll = true;
                 } else {
-                    const std::uint64_t diff = target - now;
+                    const std::uint64_t diff = nextPeriodicTick - now;
                     waitMs = diff > 1000 ? 1000 : static_cast<DWORD>(diff);
                 }
-            } else if (now >= nextPeriodicTick) {
-                doPoll = true;
-            } else {
-                const std::uint64_t diff = nextPeriodicTick - now;
-                waitMs = diff > 1000 ? 1000 : static_cast<DWORD>(diff);
             }
 
             if (doPoll) {
@@ -391,31 +403,50 @@ int RunStreamMode() {
                 continue;
             }
 
-            WaitForSingleObject(state.wakeEvent, waitMs);
+            HANDLE ev = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(state->handleMutex);
+                ev = state->wakeEvent;
+            }
+            if (ev)
+                WaitForSingleObject(ev, waitMs);
+            else
+                Sleep(waitMs);
         }
+        CoUninitialize();
     });
 
-    std::thread stdinThread([&state]() { RunStdinReader(state); });
+    std::thread stdinThread([state]() { RunStdinReader(state); });
     stdinThread.detach();
 
     MSG msg{};
-    while (!state.stop.load() && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    while (!state->stop.load() && GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
 
-    state.stop.store(true);
-    if (state.wakeEvent)
-        SetEvent(state.wakeEvent);
+    state->stop.store(true);
+    SignalWake(*state);
     if (pollThread.joinable())
         pollThread.join();
 
+    state->listener = nullptr;
     listener.Stop();
     ShutdownDevices();
-    if (state.hwnd)
-        DestroyWindow(state.hwnd);
-    if (state.wakeEvent)
-        CloseHandle(state.wakeEvent);
+
+    HWND hwndToDestroy = nullptr;
+    HANDLE evToClose = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(state->handleMutex);
+        hwndToDestroy = state->hwnd;
+        state->hwnd = nullptr;
+        evToClose = state->wakeEvent;
+        state->wakeEvent = nullptr;
+    }
+    if (hwndToDestroy)
+        DestroyWindow(hwndToDestroy);
+    if (evToClose)
+        CloseHandle(evToClose);
     g_streamState = nullptr;
     return 0;
 }

@@ -19,6 +19,7 @@ public sealed class BatteryMonitorService : IDisposable
     private IReadOnlyList<BatteryDeviceSnapshot> _devices = Array.Empty<BatteryDeviceSnapshot>();
     private IReadOnlyList<RawBatteryDeviceReading> _knownDevices = Array.Empty<RawBatteryDeviceReading>();
     private bool _hasLaptopBattery;
+    private bool _waitingForFirstHelperSnapshot;
     private bool _disposed;
 
     public IReadOnlyList<BatteryDeviceSnapshot> Devices
@@ -46,6 +47,7 @@ public sealed class BatteryMonitorService : IDisposable
     {
         _settings = settings;
         _helper = new BatteryHelperClient(helperPath);
+        _waitingForFirstHelperSnapshot = _helper.HelperExists;
         _helper.SnapshotReceived += OnHelperSnapshot;
         _helper.StatusChanged += s => HelperStatusChanged?.Invoke(s);
     }
@@ -66,10 +68,8 @@ public sealed class BatteryMonitorService : IDisposable
             if (_disposed)
                 return;
 
-            if (_helper.HelperExists)
-            {
-                _helper.Start();
-            }
+            // Always invoke Start() so a missing helper binary sets the fallback HelperStatus cleanly.
+            _helper.Start();
 
             if (_fallbackCts is null)
             {
@@ -115,13 +115,34 @@ public sealed class BatteryMonitorService : IDisposable
     public Task<string> DumpHidDiagnosticsAsync(CancellationToken ct = default) =>
         _helper.DumpHidDiagnosticsAsync(ct);
 
+    internal void ApplyTestReadings(IReadOnlyList<RawBatteryDeviceReading> readings, bool isHelperSnapshot)
+    {
+        bool suppressAlertsThisPass = false;
+        lock (_gate)
+        {
+            _lastHelperReadings = readings;
+            if (isHelperSnapshot && _waitingForFirstHelperSnapshot)
+            {
+                _waitingForFirstHelperSnapshot = false;
+                suppressAlertsThisPass = true;
+            }
+        }
+        RecomputeAndPublish(raiseAlerts: true, suppressAlertsOnly: suppressAlertsThisPass);
+    }
+
     private void OnHelperSnapshot(BatteryHelperSnapshot snapshot)
     {
+        bool suppressAlertsThisPass = false;
         lock (_gate)
         {
             _lastHelperReadings = snapshot.Devices;
+            if (_waitingForFirstHelperSnapshot)
+            {
+                _waitingForFirstHelperSnapshot = false;
+                suppressAlertsThisPass = true;
+            }
         }
-        RecomputeAndPublish(raiseAlerts: true);
+        RecomputeAndPublish(raiseAlerts: true, suppressAlertsOnly: suppressAlertsThisPass);
     }
 
     private async Task LaptopAndFallbackLoopAsync(CancellationToken ct)
@@ -209,7 +230,7 @@ public sealed class BatteryMonitorService : IDisposable
         }
     }
 
-    private void RecomputeAndPublish(bool raiseAlerts)
+    private void RecomputeAndPublish(bool raiseAlerts, bool suppressAlertsOnly = false)
     {
         IReadOnlyList<BatteryAlertEvent> alerts = Array.Empty<BatteryAlertEvent>();
         bool changed;
@@ -240,7 +261,14 @@ public sealed class BatteryMonitorService : IDisposable
             _knownDevices = known;
 
             if (raiseAlerts && _settings.EnableBatteryMonitor)
-                alerts = _tracker.Update(visible, _settings.EnableLowBatteryAlerts);
+            {
+                // Before the first helper snapshot arrives, keep _initialized=false (seedOnly=true).
+                // On the first helper snapshot (suppressAlertsOnly=true), finalize seeding with alerts disabled
+                // so the very next live drop evaluates and fires alerts cleanly.
+                bool alertsAllowed = !suppressAlertsOnly && _settings.EnableLowBatteryAlerts;
+                bool keepUnseeded = _waitingForFirstHelperSnapshot;
+                alerts = _tracker.Update(visible, alertsAllowed, seedOnly: keepUnseeded);
+            }
         }
 
         if (changed)

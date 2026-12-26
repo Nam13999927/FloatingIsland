@@ -19,6 +19,7 @@ public sealed class BatteryHelperClient : IDisposable
     private static readonly TimeSpan RefreshDebounce = TimeSpan.FromSeconds(3);
 
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _stdinLock = new(1, 1);
     private readonly string _helperPath;
     private IntPtr _jobHandle;
     private Process? _process;
@@ -62,7 +63,7 @@ public sealed class BatteryHelperClient : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || _cts is not null)
+            if (_disposed || (_supervisorTask is not null && !_supervisorTask.IsCompleted))
                 return;
 
             if (!HelperExists)
@@ -80,26 +81,19 @@ public sealed class BatteryHelperClient : IDisposable
     public void Stop()
     {
         CancellationTokenSource? cts;
-        Process? proc;
+        Task? supTask;
         StreamWriter? stdin;
         lock (_gate)
         {
             cts = _cts;
             _cts = null;
-            proc = _process;
-            _process = null;
+            supTask = _supervisorTask;
             stdin = _stdin;
             _stdin = null;
             IsRunning = false;
         }
 
-        if (cts is not null)
-        {
-            try { cts.Cancel(); } catch { }
-            cts.Dispose();
-        }
-
-        if (stdin is not null)
+        if (stdin is not null && _stdinLock.Wait(200))
         {
             try
             {
@@ -107,20 +101,32 @@ public sealed class BatteryHelperClient : IDisposable
                 stdin.Flush();
             }
             catch { }
-        }
-
-        if (proc is not null)
-        {
-            try
-            {
-                if (!proc.WaitForExit(1500))
-                    proc.Kill(entireProcessTree: true);
-            }
-            catch { }
             finally
             {
-                proc.Dispose();
+                _stdinLock.Release();
             }
+        }
+
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+        }
+
+        // Let SuperviseLoopAsync's finally block be the sole owner that kills/disposes proc.
+        if (supTask is not null)
+        {
+            try { supTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
+        }
+
+        lock (_gate)
+        {
+            if (ReferenceEquals(_supervisorTask, supTask))
+                _supervisorTask = null;
+        }
+
+        if (cts is not null)
+        {
+            try { cts.Dispose(); } catch { }
         }
     }
 
@@ -138,6 +144,8 @@ public sealed class BatteryHelperClient : IDisposable
             stdin = _stdin;
         }
 
+        if (!await _stdinLock.WaitAsync(500).ConfigureAwait(false))
+            return;
         try
         {
             await stdin.WriteLineAsync("refresh").ConfigureAwait(false);
@@ -146,6 +154,10 @@ public sealed class BatteryHelperClient : IDisposable
         catch
         {
             // Supervisor loop will restart helper if pipe broke.
+        }
+        finally
+        {
+            _stdinLock.Release();
         }
     }
 
@@ -169,11 +181,17 @@ public sealed class BatteryHelperClient : IDisposable
             StandardErrorEncoding = Encoding.UTF8
         };
 
+        Process? proc = null;
         try
         {
-            using var proc = Process.Start(psi);
+            proc = Process.Start(psi);
             if (proc is null)
                 return "Không thể khởi chạy FloatingIsland.BatteryHelper.exe.";
+
+            if (_jobHandle != IntPtr.Zero)
+            {
+                try { AssignProcessToJobObject(_jobHandle, proc.Handle); } catch { }
+            }
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
             var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
@@ -187,11 +205,17 @@ public sealed class BatteryHelperClient : IDisposable
         }
         catch (OperationCanceledException)
         {
+            try { proc?.Kill(entireProcessTree: true); } catch { }
             return "Quá thời gian chờ khi quét thiết bị HID (10 giây).";
         }
         catch (Exception ex)
         {
+            try { proc?.Kill(entireProcessTree: true); } catch { }
             return $"Lỗi chẩn đoán HID: {ex.Message}";
+        }
+        finally
+        {
+            try { proc?.Dispose(); } catch { }
         }
     }
 
@@ -291,7 +315,16 @@ public sealed class BatteryHelperClient : IDisposable
                         IsRunning = false;
                     }
                 }
-                try { proc?.Dispose(); } catch { }
+                if (proc is not null)
+                {
+                    try
+                    {
+                        if (!proc.HasExited)
+                            proc.Kill(entireProcessTree: true);
+                    }
+                    catch { }
+                    try { proc.Dispose(); } catch { }
+                }
             }
 
             if (ct.IsCancellationRequested)

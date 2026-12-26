@@ -44,12 +44,13 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
     public string Name { get; }
     public BatteryDeviceKind Kind { get; }
     public string Via { get; }
-    public bool IsOnline { get; }
-    public string StatusText { get; }
+    public bool IsOnline { get; private set; }
+    public string StatusText { get; private set; }
     public bool CanRemove => !IsOnline;
-    public IReadOnlyList<string> LowOptions { get; }
-    public IReadOnlyList<string> CriticalOptions { get; }
+    public ObservableCollection<string> LowOptions { get; } = new();
+    public ObservableCollection<string> CriticalOptions { get; } = new();
 
+    private readonly int _defaultLow;
     [ObservableProperty] private bool _alertsEnabled;
     [ObservableProperty] private int? _lowThresholdPercent;
     [ObservableProperty] private int? _criticalThresholdPercent;
@@ -75,27 +76,40 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
         Kind = kind;
         Via = via;
         IsOnline = isOnline;
-        StatusText = isOnline && currentPercent.HasValue ? $"{currentPercent.Value}%" : "Ngoại tuyến";
+        StatusText = FormatStatusText(isOnline, currentPercent);
+        _defaultLow = defaultLow;
         _onChanged = onChanged;
         _onRemove = onRemove;
-
-        var lowList = new List<string> { $"Mặc định ({defaultLow}%)" };
-        foreach (var v in new[] { 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 })
-            lowList.Add($"{v}%");
-        LowOptions = lowList;
-
-        var critList = new List<string> { "Tự động / Mặc định" };
-        foreach (var v in new[] { 5, 8, 10, 12, 15, 20, 25, 30 })
-            critList.Add($"{v}%");
-        CriticalOptions = critList;
 
         _suppressChange = true;
         _alertsEnabled = alertsEnabled;
         _lowThresholdPercent = lowThreshold;
-        _criticalThresholdPercent = criticalThreshold;
-        _selectedLowOption = lowThreshold.HasValue ? $"{lowThreshold.Value}%" : lowList[0];
-        _selectedCriticalOption = criticalThreshold.HasValue ? $"{criticalThreshold.Value}%" : critList[0];
+        RebuildLowOptions(defaultLow, lowThreshold);
+        _selectedLowOption = lowThreshold.HasValue ? $"{lowThreshold.Value}%" : LowOptions[0];
+
+        int effectiveLow = lowThreshold ?? defaultLow;
+        int? clampedCrit = ClampCritical(criticalThreshold, effectiveLow);
+        _criticalThresholdPercent = clampedCrit;
+        RebuildCriticalOptions(effectiveLow);
+        _selectedCriticalOption = clampedCrit.HasValue ? $"{clampedCrit.Value}%" : CriticalOptions[0];
         _suppressChange = false;
+    }
+
+    public void UpdateRuntimeState(bool isOnline, int? currentPercent)
+    {
+        bool wasOnline = IsOnline;
+        string nextStatus = FormatStatusText(isOnline, currentPercent);
+        IsOnline = isOnline;
+        if (!string.Equals(StatusText, nextStatus, StringComparison.Ordinal))
+        {
+            StatusText = nextStatus;
+            OnPropertyChanged(nameof(StatusText));
+        }
+        if (wasOnline != isOnline)
+        {
+            OnPropertyChanged(nameof(IsOnline));
+            OnPropertyChanged(nameof(CanRemove));
+        }
     }
 
     partial void OnAlertsEnabledChanged(bool value)
@@ -106,16 +120,59 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
     partial void OnSelectedLowOptionChanged(string value)
     {
         if (_suppressChange) return;
+        _suppressChange = true;
         LowThresholdPercent = ParsePercentOption(value);
+        int effectiveLow = LowThresholdPercent ?? _defaultLow;
+        RebuildCriticalOptions(effectiveLow);
+        var clamped = ClampCritical(CriticalThresholdPercent, effectiveLow);
+        CriticalThresholdPercent = clamped;
+        SelectedCriticalOption = clamped.HasValue ? $"{clamped.Value}%" : CriticalOptions[0];
+        _suppressChange = false;
         _onChanged();
     }
 
     partial void OnSelectedCriticalOptionChanged(string value)
     {
         if (_suppressChange) return;
-        CriticalThresholdPercent = ParsePercentOption(value);
+        int effectiveLow = LowThresholdPercent ?? _defaultLow;
+        CriticalThresholdPercent = ClampCritical(ParsePercentOption(value), effectiveLow);
         _onChanged();
     }
+
+    private void RebuildLowOptions(int defaultLow, int? currentLow)
+    {
+        LowOptions.Clear();
+        LowOptions.Add($"Mặc định ({defaultLow}%)");
+        var values = new SortedSet<int> { 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 };
+        if (currentLow is >= 5 and <= 50)
+            values.Add(currentLow.Value);
+        foreach (var v in values)
+            LowOptions.Add($"{v}%");
+    }
+
+    private void RebuildCriticalOptions(int effectiveLow)
+    {
+        CriticalOptions.Clear();
+        CriticalOptions.Add(effectiveLow <= 5 ? "Tắt (Warning = 5%)" : "Tự động / Mặc định");
+        var values = new SortedSet<int> { 5, 8, 10, 12, 15, 20, 25, 30 };
+        if (CriticalThresholdPercent is >= 5 and <= 30)
+            values.Add(CriticalThresholdPercent.Value);
+        foreach (var v in values)
+        {
+            if (v < effectiveLow)
+                CriticalOptions.Add($"{v}%");
+        }
+    }
+
+    private static int? ClampCritical(int? crit, int effectiveLow)
+    {
+        if (!crit.HasValue || effectiveLow <= 5)
+            return null;
+        return Math.Clamp(crit.Value, 5, effectiveLow - 1);
+    }
+
+    private static string FormatStatusText(bool isOnline, int? pct) =>
+        isOnline && pct.HasValue ? $"{pct.Value}%" : "Ngoại tuyến";
 
     [RelayCommand]
     private void RemoveOffline() => _onRemove(this);
@@ -655,10 +712,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             BatteryDefaultLowThresholdPercent = clampedLow;
             return;
         }
-        if (BatteryDefaultCriticalThresholdPercent >= clampedLow && clampedLow > 5)
+        if (BatteryDefaultCriticalThresholdPercent >= clampedLow)
             BatteryDefaultCriticalThresholdPercent = Math.Max(5, clampedLow - 1);
         ApplyBatteryLive();
-        RebuildBatteryDeviceRules();
+        RebuildBatteryDeviceRules(forceRecreate: true);
     }
     partial void OnBatteryDefaultCriticalThresholdPercentChanged(int value)
     {
@@ -700,7 +757,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => BatteryHelperStatus = status);
     }
 
-    private void RebuildBatteryDeviceRules()
+    private void RebuildBatteryDeviceRules(bool forceRecreate = false)
     {
         var prefMap = _settings.BatteryDevicePreferences
             .Where(p => !string.IsNullOrWhiteSpace(p.Key))
@@ -709,10 +766,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         var known = _batteryMonitorService?.KnownDevices ?? Array.Empty<RawBatteryDeviceReading>();
         var live = _batteryMonitorService?.Devices ?? Array.Empty<BatteryDeviceSnapshot>();
-        var liveByKey = live.ToDictionary(d => d.Key, d => d, StringComparer.OrdinalIgnoreCase);
-        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var liveByKey = live
+            .Where(d => !string.IsNullOrWhiteSpace(d.Key))
+            .GroupBy(d => d.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        BatteryDeviceRules.Clear();
+        var desired = new List<(string Key, string Name, BatteryDeviceKind Kind, string Via, bool IsOnline, int? Pct, BatteryDevicePreference? Pref)>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var k in known)
         {
@@ -720,14 +780,42 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 continue;
             prefMap.TryGetValue(k.Key, out var pref);
             liveByKey.TryGetValue(k.Key, out var snap);
-            AddRuleItem(k.Key, k.Name, k.Kind, k.Via, snap is not null, snap?.Percent, pref);
+            desired.Add((k.Key, k.Name, k.Kind, k.Via, snap is not null, snap?.Percent, pref));
         }
 
         foreach (var pref in prefMap.Values)
         {
             if (!seenKeys.Add(pref.Key))
                 continue;
-            AddRuleItem(pref.Key, string.IsNullOrWhiteSpace(pref.LastKnownName) ? pref.Key : pref.LastKnownName, pref.Kind, pref.Via, false, null, pref);
+            desired.Add((pref.Key, string.IsNullOrWhiteSpace(pref.LastKnownName) ? pref.Key : pref.LastKnownName, pref.Kind, pref.Via, false, null, pref));
+        }
+
+        if (forceRecreate)
+        {
+            BatteryDeviceRules.Clear();
+            foreach (var d in desired)
+                AddRuleItem(d.Key, d.Name, d.Kind, d.Via, d.IsOnline, d.Pct, d.Pref);
+            return;
+        }
+
+        // Update existing entries in place to keep open ComboBox dropdowns intact during periodic polls.
+        var existingByKey = BatteryDeviceRules
+            .GroupBy(r => r.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var desiredKeys = new HashSet<string>(desired.Select(d => d.Key), StringComparer.OrdinalIgnoreCase);
+        for (int i = BatteryDeviceRules.Count - 1; i >= 0; i--)
+        {
+            if (!desiredKeys.Contains(BatteryDeviceRules[i].Key))
+                BatteryDeviceRules.RemoveAt(i);
+        }
+
+        foreach (var d in desired)
+        {
+            if (existingByKey.TryGetValue(d.Key, out var existing))
+                existing.UpdateRuntimeState(d.IsOnline, d.Pct);
+            else
+                AddRuleItem(d.Key, d.Name, d.Kind, d.Via, d.IsOnline, d.Pct, d.Pref);
         }
     }
 
@@ -776,7 +864,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private void RemoveOfflineBatteryRule(BatteryDeviceRuleItemViewModel item)
     {
-        _settings.BatteryDevicePreferences.RemoveAll(p => string.Equals(p.Key, item.Key, StringComparison.OrdinalIgnoreCase));
+        // Replace with a new list reference instead of mutating in place while BatteryMonitorService reads it.
+        _settings.BatteryDevicePreferences = _settings.BatteryDevicePreferences
+            .Where(p => !string.Equals(p.Key, item.Key, StringComparison.OrdinalIgnoreCase))
+            .ToList();
         BatteryDeviceRules.Remove(item);
         BatterySettingsChanged?.Invoke();
         _visualSaveTimer.Stop();

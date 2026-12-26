@@ -1,0 +1,43 @@
+using FloatingIsland.App.ViewModels;
+using FloatingIsland.Core.SystemFlyouts;
+using Xunit;
+
+namespace FloatingIsland.Tests.UI;
+
+public sealed class BatteryDeviceRuleItemViewModelTests
+{
+    [Fact]
+    public void CriticalOptions_OnlyIncludeValuesStrictlyBelowEffectiveWarning_AndCustomLowAppearsInList()
+    {
+        var item10 = new BatteryDeviceRuleItemViewModel(
+            "m1", "Mouse", BatteryDeviceKind.Mouse, "2.4 GHz", true, 50,
+            alertsEnabled: true, lowThreshold: 12, criticalThreshold: 20, defaultLow: 20,
+            onChanged: () => { }, onRemove: _ => { });
+
+        // Non-multiple-of-5 custom Low (12%) must be present and selected
+        Assert.Contains("12%", item10.LowOptions);
+        Assert.Equal("12%", item10.SelectedLowOption);
+
+        // CriticalOptions must exclude values >= 12%
+        Assert.DoesNotContain("12%", item10.CriticalOptions);
+        Assert.DoesNotContain("15%", item10.CriticalOptions);
+        Assert.DoesNotContain("20%", item10.CriticalOptions);
+        Assert.Contains("10%", item10.CriticalOptions);
+        Assert.Contains("5%", item10.CriticalOptions);
+        Assert.NotEqual("20%", item10.SelectedCriticalOption);
+    }
+
+    [Fact]
+    public void UpdateStatus_UpdatesPercentTextWithoutRecreatingItem()
+    {
+        var item = new BatteryDeviceRuleItemViewModel(
+            "m1", "Mouse", BatteryDeviceKind.Mouse, "2.4 GHz", true, 84,
+            alertsEnabled: true, lowThreshold: null, criticalThreshold: null, defaultLow: 20,
+            onChanged: () => { }, onRemove: _ => { });
+
+        item.UpdateRuntimeState(isOnline: true, currentPercent: 82);
+        Assert.Equal("82%", item.StatusText);
+        Assert.True(item.IsOnline);
+        Assert.False(item.CanRemove);
+    }
+}

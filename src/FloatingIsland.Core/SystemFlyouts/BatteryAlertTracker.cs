@@ -40,7 +40,8 @@ public sealed class BatteryAlertTracker
 
     public IReadOnlyList<BatteryAlertEvent> Update(
         IReadOnlyList<BatteryDeviceSnapshot> visible,
-        bool globalAlertsEnabled)
+        bool globalAlertsEnabled,
+        bool seedOnly = false)
     {
         var events = new List<BatteryAlertEvent>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -56,7 +57,7 @@ public sealed class BatteryAlertTracker
             int pct = Math.Clamp(device.Percent, 0, 100);
 
             bool canEvaluate = device.IsLive && !device.IsDimmed && !device.IsAsleep && !device.IsCharging && !device.IsFull;
-            bool allowAlert = _initialized && globalAlertsEnabled && device.AlertsEnabled && canEvaluate;
+            bool allowAlert = _initialized && !seedOnly && globalAlertsEnabled && device.AlertsEnabled && canEvaluate;
 
             if (device.IsFull)
             {
@@ -73,7 +74,7 @@ public sealed class BatteryAlertTracker
                     _criticalLatched.Remove(device.Key);
             }
 
-            if (!_initialized)
+            if (!_initialized || seedOnly)
             {
                 // Seed latches silently on initial startup snapshot so launching the app never spams toasts.
                 if (canEvaluate)
@@ -123,7 +124,8 @@ public sealed class BatteryAlertTracker
         foreach (var k in seen)
             _connectedKeys.Add(k);
 
-        _initialized = true;
+        if (!seedOnly)
+            _initialized = true;
         return events;
     }
 }
