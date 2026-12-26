@@ -180,24 +180,25 @@ public sealed class GlassButtonChromeWpfTests
 
             var onRender = typeof(GlassBorder).GetMethod("OnRender", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            // Tracked item draws NOTHING (no double glass, no flat NavActiveBgBrush) when scope enabled.
+            // Tracked item draws ONLY a transparent hit-test rect (no double glass, no flat NavActiveBgBrush) when scope enabled.
             var itemVisual = new DrawingVisual();
             using (var dc = itemVisual.RenderOpen())
                 onRender.Invoke(itemBorder, [dc]);
-            Assert.True(itemVisual.ContentBounds.IsEmpty, "Tracked item should suppress drawing while scope is enabled.");
+            Assert.False(itemVisual.ContentBounds.IsEmpty, "Tracked item must emit a transparent hit-test surface.");
+            Assert.False(HasVisibleDrawing(itemVisual), "Tracked item should suppress visible drawing while scope is enabled.");
 
             // Shared track indicator DOES draw glass.
             var indicatorVisual = new DrawingVisual();
             using (var dc = indicatorVisual.RenderOpen())
                 onRender.Invoke(indicatorBorder, [dc]);
-            Assert.False(indicatorVisual.ContentBounds.IsEmpty, "Track indicator pill must draw glass.");
+            Assert.True(HasVisibleDrawing(indicatorVisual), "Track indicator pill must draw visible glass.");
 
             // When scope is disabled, tracked item restores its normal flat base fill rendering.
             GlassButtonChrome.SetIsScopeEnabled(host, false);
             var restoredVisual = new DrawingVisual();
             using (var dc = restoredVisual.RenderOpen())
                 onRender.Invoke(itemBorder, [dc]);
-            Assert.False(restoredVisual.ContentBounds.IsEmpty, "Tracked item must restore flat fill when scope is disabled.");
+            Assert.True(HasVisibleDrawing(restoredVisual), "Tracked item must restore flat fill when scope is disabled.");
         });
     }
 
@@ -219,11 +220,11 @@ public sealed class GlassButtonChromeWpfTests
 
             var onRender = typeof(GlassBorder).GetMethod("OnRender", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            // Rest state: strictly flat (no glass drawn).
+            // Rest state: strictly flat (no visible glass drawn, only optional transparent hit-test rect).
             var restVisual = new DrawingVisual();
             using (var dc = restVisual.RenderOpen())
                 onRender.Invoke(border, [dc]);
-            Assert.True(restVisual.ContentBounds.IsEmpty);
+            Assert.False(HasVisibleDrawing(restVisual));
 
             // Simulate host keyboard focus.
             var focusField = typeof(GlassBorder).GetField("_isKeyboardFocused", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -232,8 +233,61 @@ public sealed class GlassButtonChromeWpfTests
             var focusedVisual = new DrawingVisual();
             using (var dc = focusedVisual.RenderOpen())
                 onRender.Invoke(border, [dc]);
-            Assert.False(focusedVisual.ContentBounds.IsEmpty);
+            Assert.True(HasVisibleDrawing(focusedVisual));
         });
+    }
+
+    private static bool HasVisibleDrawing(DrawingVisual visual) =>
+        HasVisibleDrawing(visual.Drawing);
+
+    private static bool HasVisibleDrawing(Drawing? drawing)
+    {
+        if (drawing is null)
+            return false;
+
+        if (drawing is DrawingGroup group)
+        {
+            if (group.Opacity <= 0.0)
+                return false;
+            foreach (var child in group.Children)
+            {
+                if (HasVisibleDrawing(child))
+                    return true;
+            }
+            return false;
+        }
+
+        if (drawing is GeometryDrawing geo)
+        {
+            if (IsVisibleBrush(geo.Brush))
+                return true;
+            if (geo.Pen is not null && geo.Pen.Thickness > 0.0 && IsVisibleBrush(geo.Pen.Brush))
+                return true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsVisibleBrush(Brush? brush)
+    {
+        if (brush is null || brush.Opacity <= 0.0)
+            return false;
+
+        if (brush is SolidColorBrush scb)
+            return scb.Color.A > 0;
+
+        if (brush is GradientBrush gb)
+        {
+            foreach (var stop in gb.GradientStops)
+            {
+                if (stop.Color.A > 0)
+                    return true;
+            }
+            return false;
+        }
+
+        return true;
     }
 
     [Fact]

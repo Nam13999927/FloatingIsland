@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FloatingIsland.App.Controls;
 using FloatingIsland.Core.Config;
@@ -155,6 +156,90 @@ public sealed class LiquidGlassSelectionTrackWpfTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void Track_ButtonsInsideTrack_HitTestFullBoundsWhenScopeEnabled()
+    {
+        RunOnStaThread(() =>
+        {
+            var template = new ControlTemplate(typeof(Button));
+            var glassFactory = new FrameworkElementFactory(typeof(GlassBorder));
+            glassFactory.SetValue(GlassBorder.VariantProperty, GlassSurfaceVariant.Tab);
+            glassFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
+            glassFactory.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            var textFactory = new FrameworkElementFactory(typeof(TextBlock));
+            textFactory.SetValue(TextBlock.TextProperty, "A");
+            textFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            textFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            glassFactory.AppendChild(textFactory);
+            template.VisualTree = glassFactory;
+
+            var btn1 = new Button { Width = 80, Height = 32, Template = template };
+            var btn2 = new Button { Width = 80, Height = 32, Template = template };
+            LiquidGlassSelectionTrack.SetIsItemSelected(btn1, true);
+
+            var panel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Children = { btn1, btn2 }
+            };
+            var track = new LiquidGlassSelectionTrack
+            {
+                PillCornerRadius = new CornerRadius(11),
+                Child = panel
+            };
+            var window = new Window
+            {
+                Width = 300,
+                Height = 80,
+                Left = -20000,
+                Top = -20000,
+                ShowActivated = false,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Opacity = 0.0,
+                ShowInTaskbar = false,
+                Content = track
+            };
+
+            GlassButtonChrome.ApplyToWindow(
+                window,
+                LiquidGlassButtonStyleMath.ResolveScope(true, IslandTheme.Obsidian, false, false));
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                PumpDispatcherFor(TimeSpan.FromMilliseconds(20));
+
+                var hit1 = VisualTreeHelper.HitTest(track, new Point(4, 4));
+                var hit2 = VisualTreeHelper.HitTest(track, new Point(84, 4));
+
+                Assert.NotNull(hit1?.VisualHit);
+                Assert.NotNull(hit2?.VisualHit);
+                Assert.True(IsSameOrDescendantOf(hit1!.VisualHit, btn1), $"Expected hit inside btn1, got {hit1.VisualHit.GetType().Name}.");
+                Assert.True(IsSameOrDescendantOf(hit2!.VisualHit, btn2), $"Expected hit inside btn2, got {hit2.VisualHit.GetType().Name}.");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private static bool IsSameOrDescendantOf(DependencyObject? visual, DependencyObject ancestor)
+    {
+        var current = visual;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+            current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     private static (Window Window, LiquidGlassSelectionTrack Track, Button Btn1, Button Btn2) CreateTrackWindow(bool scopeEnabled)

@@ -978,7 +978,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:ExpandingNavTabButton}">
-                    <Grid Height="32">
+                    <Grid Height="32" Background="Transparent">
                         <controls:GlassBorder x:Name="PART_Pill"
                                               Variant="Tab"
                                               IsActiveSurface="{TemplateBinding IsActive}"

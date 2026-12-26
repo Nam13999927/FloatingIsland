@@ -452,14 +452,18 @@ public sealed class GlassBorder : Border
             return;
         }
 
-        // Prevent double-layered glass or flat NavActiveBgBrush bleed inside a selection track.
-        if (!IsTrackIndicator && GlassButtonChrome.GetIsInsideSelectionTrack(this))
-            return;
-
         double w = ActualWidth;
         double h = ActualHeight;
         if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 0.0 || h <= 0.0)
             return;
+
+        // Prevent double-layered glass or flat NavActiveBgBrush bleed inside a selection track,
+        // while preserving full-bounds WPF hit-testing.
+        if (!IsTrackIndicator && GlassButtonChrome.GetIsInsideSelectionTrack(this))
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0.0, 0.0, w, h));
+            return;
+        }
 
         bool hostEnabled = IsHostEnabled();
         var scope = new GlassButtonScopeState(
@@ -481,6 +485,8 @@ public sealed class GlassBorder : Border
         if (!spec.ShouldRenderGlass)
         {
             base.OnRender(dc);
+            if (Background is null)
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0.0, 0.0, w, h));
             return;
         }
 
@@ -513,9 +519,14 @@ public sealed class GlassBorder : Border
             dc.PushClip(_cachedClipGeom!);
             try
             {
-                // Layer 1: Clean neutral-cool translucent glass body.
-                if (!spec.PreserveBaseFill && (spec.FillTop.A > 0 || spec.FillBottom.A > 0))
-                    dc.DrawRectangle(GetBodyBrush(spec.FillTop, spec.FillBottom), null, bounds);
+                // Layer 1: Clean neutral-cool translucent glass body (or transparent fill to preserve hit-testing).
+                if (!spec.PreserveBaseFill)
+                {
+                    if (spec.FillTop.A > 0 || spec.FillBottom.A > 0)
+                        dc.DrawRectangle(GetBodyBrush(spec.FillTop, spec.FillBottom), null, bounds);
+                    else
+                        dc.DrawRectangle(Brushes.Transparent, null, bounds);
+                }
 
                 // Optional meniscus sheen (0 alpha on clean Control Center glass -> skipped).
                 if (spec.SheenTop.A > 0)
