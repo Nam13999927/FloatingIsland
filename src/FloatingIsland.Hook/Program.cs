@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -452,4 +454,30 @@ static string? SanitizeField(string? value, int maxLength)
         return null;
 
     return collapsed.Length > maxLength ? collapsed[..maxLength] : collapsed;
+}
+
+internal static class SharedDirectoryAssemblyResolver
+{
+    [ModuleInitializer]
+    internal static void Initialize()
+    {
+        AssemblyLoadContext.Default.Resolving += (context, assemblyName) =>
+        {
+            if (string.IsNullOrWhiteSpace(assemblyName.Name))
+                return null;
+
+            var candidate = Path.Combine(AppContext.BaseDirectory, $"{assemblyName.Name}.dll");
+            if (!File.Exists(candidate))
+                return null;
+
+            try
+            {
+                return context.LoadFromAssemblyPath(candidate);
+            }
+            catch
+            {
+                return null;
+            }
+        };
+    }
 }

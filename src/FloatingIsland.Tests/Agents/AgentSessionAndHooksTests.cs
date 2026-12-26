@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.Agents;
@@ -1324,6 +1325,107 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Contains("kept:Working(background)", formatted);
     }
 
+    [Fact]
+    public void HookDepsJson_MatchesAppSystemTextJsonOverridePackages()
+    {
+        var appHookExe = ResolveAppOutputHookExePath();
+        Assert.NotNull(appHookExe);
+        var appDir = Path.GetDirectoryName(appHookExe)!;
+
+        var appDepsPath = Path.Combine(appDir, "FloatingIsland.deps.json");
+        var hookDepsPath = Path.Combine(appDir, "FloatingIsland.Hook.deps.json");
+        Assert.True(File.Exists(appDepsPath), $"Missing {appDepsPath}");
+        Assert.True(File.Exists(hookDepsPath), $"Missing {hookDepsPath}");
+
+        using var appDoc = JsonDocument.Parse(File.ReadAllText(appDepsPath));
+        using var hookDoc = JsonDocument.Parse(File.ReadAllText(hookDepsPath));
+
+        var appLibraries = appDoc.RootElement.GetProperty("libraries");
+        var hookLibraries = hookDoc.RootElement.GetProperty("libraries");
+        var hookKeys = hookLibraries.EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string[] prefixes = ["System.Text.Json/", "System.IO.Pipelines/", "System.Text.Encodings.Web/"];
+        var missing = new List<string>();
+        foreach (var lib in appLibraries.EnumerateObject())
+        {
+            if (prefixes.Any(prefix => lib.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) &&
+                !hookKeys.Contains(lib.Name))
+            {
+                missing.Add(lib.Name);
+            }
+        }
+
+        Assert.True(
+            missing.Count == 0,
+            $"FloatingIsland.Hook.deps.json is missing packages overridden by FloatingIsland.deps.json in the shared app directory " +
+            $"(causes self-contained Hook FileNotFoundException at runtime): {string.Join(", ", missing)}");
+    }
+
+    [Fact]
+    public async Task HookProcess_InAppOutputDirectory_ForwardsEventWithoutDependencyLoadError()
+    {
+        var appHookExe = ResolveAppOutputHookExePath();
+        Assert.NotNull(appHookExe);
+        Assert.True(File.Exists(appHookExe), $"Expected Hook executable at: {appHookExe}");
+
+        var logPath = Path.Combine(_tempDir, "hook-appdir-e2e.log");
+        var livePipe = "FloatingIsland.AppDirE2E." + Guid.NewGuid().ToString("N");
+        var store = new AgentSessionStore();
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev =>
+        {
+            store.IngestEvent(ev);
+            receivedTcs.TrySetResult(ev);
+        };
+        server.Start();
+        await Task.Delay(80);
+
+        var (exit, stdout) = await RunHookProcessAsync(
+            appHookExe,
+            $"--agent antigravity --event PreInvocation --pipe {livePipe} --log \"{logPath}\"",
+            """{"conversationId":"conv-appdir-e2e","hookEventName":"PreInvocation","cwd":"G:\\FloatingIsland"}""");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("{}", stdout.Trim());
+
+        var logText = File.Exists(logPath) ? File.ReadAllText(logPath) : string.Empty;
+        Assert.DoesNotContain("FileNotFoundException", logText);
+        Assert.DoesNotContain("hook_forward_failed", logText);
+
+        var completed = await Task.WhenAny(receivedTcs.Task, Task.Delay(TimeSpan.FromSeconds(2))) == receivedTcs.Task;
+        Assert.True(completed, $"Timed out waiting for event from '{appHookExe}'. Log: {logText}");
+
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal("conv-appdir-e2e", session.SessionId);
+        Assert.Equal(AgentSessionStatus.Working, session.Status);
+    }
+
+    private static string? ResolveAppOutputHookExePath()
+    {
+#if DEBUG
+        const string preferredConfig = "Debug";
+        const string fallbackConfig = "Release";
+#else
+        const string preferredConfig = "Release";
+        const string fallbackConfig = "Debug";
+#endif
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var preferred = Path.Combine(dir.FullName, "src", "FloatingIsland.App", "bin", preferredConfig, "net8.0-windows10.0.19041.0", "FloatingIsland.Hook.exe");
+            if (File.Exists(preferred))
+                return preferred;
+            var fallback = Path.Combine(dir.FullName, "src", "FloatingIsland.App", "bin", fallbackConfig, "net8.0-windows10.0.19041.0", "FloatingIsland.Hook.exe");
+            if (File.Exists(fallback))
+                return fallback;
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
     private static string? FindHookExecutable()
     {
 #if DEBUG
@@ -1358,18 +1460,35 @@ public sealed class AgentSessionAndHooksTests : IDisposable
             CreateNoWindow = true
         };
 
-        using var proc = Process.Start(psi)!;
+        string? tempLogPath = null;
+        if (!arguments.Contains("--log", StringComparison.OrdinalIgnoreCase))
+        {
+            tempLogPath = Path.Combine(Path.GetTempPath(), $"fi-test-hook-{Guid.NewGuid():N}.log");
+            psi.Environment["FLOATINGISLAND_HOOK_LOG"] = tempLogPath;
+        }
+
         try
         {
-            await proc.StandardInput.WriteAsync(stdinJson);
-            proc.StandardInput.Close();
+            using var proc = Process.Start(psi)!;
+            try
+            {
+                await proc.StandardInput.WriteAsync(stdinJson);
+                proc.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // Child process capped stdin read and exited early (expected for >512 KB payloads)
+            }
+            var stdout = await proc.StandardOutput.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+            return (proc.ExitCode, stdout);
         }
-        catch (IOException)
+        finally
         {
-            // Child process capped stdin read and exited early (expected for >512 KB payloads)
+            if (tempLogPath is not null)
+            {
+                try { File.Delete(tempLogPath); } catch { }
+            }
         }
-        var stdout = await proc.StandardOutput.ReadToEndAsync();
-        await proc.WaitForExitAsync();
-        return (proc.ExitCode, stdout);
     }
 }

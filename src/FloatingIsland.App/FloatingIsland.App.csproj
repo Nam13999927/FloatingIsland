@@ -29,7 +29,8 @@
              Properties="Configuration=$(Configuration)"
              RemoveProperties="RuntimeIdentifier;SelfContained;OutputPath;OutDir;BaseOutputPath" />
     <PropertyGroup>
-      <HookOutputDir>..\FloatingIsland.Hook\bin\$(Configuration)\net8.0\</HookOutputDir>
+      <HookOutputDir Condition="'$(RuntimeIdentifier)' == ''">..\FloatingIsland.Hook\bin\$(Configuration)\net8.0\</HookOutputDir>
+      <HookOutputDir Condition="'$(RuntimeIdentifier)' != ''">..\FloatingIsland.Hook\bin\$(Configuration)\net8.0\$(RuntimeIdentifier)\</HookOutputDir>
       <UpdaterOutputDir>..\FloatingIsland.Updater\bin\$(Configuration)\net48\</UpdaterOutputDir>
     </PropertyGroup>
     <ItemGroup>

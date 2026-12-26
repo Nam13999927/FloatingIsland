@@ -30,11 +30,92 @@ if (-not $SkipPublish) {
         -o $PublishDir --nologo -v minimal
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
-    $HookDll = Join-Path $RepoRoot "src\FloatingIsland.Hook\bin\Release\net8.0\win-x64\FloatingIsland.Hook.dll"
-    if (-not (Test-Path $HookDll)) {
-        throw "FloatingIsland.Hook.dll not found at $HookDll"
+    $HookOutDir = Join-Path $RepoRoot "src\FloatingIsland.Hook\bin\Release\net8.0\win-x64"
+    $HookFiles = @(
+        "FloatingIsland.Hook.exe",
+        "FloatingIsland.Hook.dll",
+        "FloatingIsland.Hook.deps.json",
+        "FloatingIsland.Hook.runtimeconfig.json"
+    )
+    foreach ($HookFile in $HookFiles) {
+        $SrcHookFile = Join-Path $HookOutDir $HookFile
+        if (-not (Test-Path $SrcHookFile)) {
+            throw "$HookFile not found at $SrcHookFile"
+        }
+        Copy-Item $SrcHookFile (Join-Path $PublishDir $HookFile) -Force
     }
-    Copy-Item $HookDll (Join-Path $PublishDir "FloatingIsland.Hook.dll") -Force
+
+    Write-Host "Running post-publish smoke test on FloatingIsland.Hook.exe..." -ForegroundColor Cyan
+    $PublishedHookExe = Join-Path $PublishDir "FloatingIsland.Hook.exe"
+    $SmokePipeName = "FloatingIsland.BuildSmoke.$([guid]::NewGuid().ToString('N'))"
+    $SmokeLogPath = Join-Path $env:TEMP "fi-hook-smoke-$([guid]::NewGuid().ToString('N')).log"
+    $SmokePipeServer = $null
+    $SmokeProc = $null
+    try {
+        $SmokePipeServer = New-Object System.IO.Pipes.NamedPipeServerStream(
+            $SmokePipeName,
+            [System.IO.Pipes.PipeDirection]::In,
+            1,
+            [System.IO.Pipes.PipeTransmissionMode]::Byte,
+            [System.IO.Pipes.PipeOptions]::Asynchronous)
+        $ConnectTask = $SmokePipeServer.WaitForConnectionAsync()
+
+        $Psi = New-Object System.Diagnostics.ProcessStartInfo
+        $Psi.FileName = $PublishedHookExe
+        $Psi.Arguments = "--agent antigravity --event PreInvocation --pipe $SmokePipeName --log `"$SmokeLogPath`""
+        $Psi.RedirectStandardInput = $true
+        $Psi.RedirectStandardOutput = $true
+        $Psi.RedirectStandardError = $true
+        $Psi.UseShellExecute = $false
+        $Psi.CreateNoWindow = $true
+
+        $SmokeProc = [System.Diagnostics.Process]::Start($Psi)
+        $SmokePayload = '{"conversationId":"smoke-check-0001","hookEventName":"PreInvocation","cwd":"G:\\FloatingIsland"}'
+        $SmokeProc.StandardInput.Write($SmokePayload)
+        $SmokeProc.StandardInput.Close()
+
+        if (-not $ConnectTask.Wait(5000)) {
+            $LogDetails = if (Test-Path $SmokeLogPath) { Get-Content $SmokeLogPath -Raw } else { "<no log>" }
+            throw "Hook smoke test failed: timed out waiting for pipe connection. Log: $LogDetails"
+        }
+
+        $Reader = New-Object System.IO.StreamReader($SmokePipeServer, [System.Text.Encoding]::UTF8)
+        $ReadTask = $Reader.ReadLineAsync()
+        if (-not $ReadTask.Wait(5000)) {
+            throw "Hook smoke test failed: timed out reading pipe payload."
+        }
+        $ReceivedLine = $ReadTask.Result
+
+        if (-not $SmokeProc.WaitForExit(5000)) {
+            try { $SmokeProc.Kill() } catch {}
+            throw "Hook smoke test failed: FloatingIsland.Hook.exe did not exit within 5s."
+        }
+        if ($SmokeProc.ExitCode -ne 0) {
+            throw "Hook smoke test failed: exit code $($SmokeProc.ExitCode)."
+        }
+
+        if ($SmokeLogPath -and (Test-Path $SmokeLogPath)) {
+            $SmokeLogText = Get-Content $SmokeLogPath -Raw
+            if ($SmokeLogText -match "error:|FileNotFoundException") {
+                throw "Hook smoke test failed: diagnostic log reported error: $SmokeLogText"
+            }
+        }
+
+        if ([string]::IsNullOrWhiteSpace($ReceivedLine) -or
+            $ReceivedLine -notlike '*"sessionId":"smoke-check-0001"*' -or
+            $ReceivedLine -notlike '*"eventName":"PreInvocation"*') {
+            throw "Hook smoke test failed: unexpected pipe payload: $ReceivedLine"
+        }
+
+        Write-Host "Hook smoke test PASSED." -ForegroundColor Green
+    }
+    finally {
+        if ($SmokeProc) { $SmokeProc.Dispose() }
+        if ($SmokePipeServer) { $SmokePipeServer.Dispose() }
+        if (Test-Path $SmokeLogPath) {
+            Remove-Item $SmokeLogPath -Force -ErrorAction SilentlyContinue
+        }
+    }
 
     Write-Host "Building FloatingIsland.Updater (net48 WinExe)..." -ForegroundColor Cyan
     & dotnet build (Join-Path $RepoRoot "src\FloatingIsland.Updater\FloatingIsland.Updater.csproj") -c Release --nologo -v minimal
