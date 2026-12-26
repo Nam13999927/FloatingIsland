@@ -389,7 +389,7 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         server.Start();
         await Task.Delay(80);
 
-        var psi = new ProcessStartInfo(hookExe, $"--agent antigravity --event Stop --pipe {livePipe}")
+        var psi = new ProcessStartInfo(hookExe, $"--agent codex --event Stop --pipe {livePipe}")
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -1111,6 +1111,170 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         Assert.Contains("sid=ec33ebf9", activeText);
         Assert.DoesNotContain("ec33ebf9-0cba-4100-8142-c61503f6c587", activeText);
         Assert.Contains("outcome=refresh:Working", activeText);
+    }
+
+    [Fact]
+    public async Task HookExecutable_AntigravityLargePreToolUseOver512KB_WithConversationIdAfterToolCall_DeliversExactSession()
+    {
+        var hookExe = FindHookExecutable();
+        Assert.NotNull(hookExe);
+
+        var livePipe = "FloatingIsland.AgLarge." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var hugeArg = new string('A', 620 * 1024);
+        var payload = $"{{\"hookEventName\":\"PreToolUse\",\"toolCall\":{{\"name\":\"write_file\",\"args\":{{\"Content\":\"{hugeArg}\"}}}},\"conversationId\":\"conv-after-600k\",\"cwd\":\"G:\\\\FloatingIsland\"}}";
+
+        var (exit, stdout) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent antigravity --event PreToolUse --pipe {livePipe}",
+            payload);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("{}", stdout.Trim());
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(AgentKind.Antigravity, received.Agent);
+        Assert.Equal("conv-after-600k", received.SessionId);
+        Assert.Equal("PreToolUse", received.EventName);
+        Assert.Equal("write_file", received.ToolName);
+        Assert.Equal("FloatingIsland", received.WorkspaceName);
+    }
+
+    [Fact]
+    public async Task HookExecutable_AntigravityStopFullyIdleFalse_ForwardsFullyIdleOverPipe()
+    {
+        var hookExe = FindHookExecutable();
+        Assert.NotNull(hookExe);
+
+        var livePipe = "FloatingIsland.AgFullyIdle." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        var receivedTcs = new TaskCompletionSource<AgentHookEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.EventReceived += ev => receivedTcs.TrySetResult(ev);
+        server.Start();
+        await Task.Delay(80);
+
+        var (exit, stdout) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent antigravity --event Stop --pipe {livePipe}",
+            """{"conversationId":"conv-bg-e2e","hookEventName":"Stop","fullyIdle":false,"cwd":"G:\\FloatingIsland"}""");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("{}", stdout.Trim());
+
+        var received = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(AgentKind.Antigravity, received.Agent);
+        Assert.Equal("conv-bg-e2e", received.SessionId);
+        Assert.Equal("Stop", received.EventName);
+        Assert.Equal(false, received.FullyIdle);
+    }
+
+    [Fact]
+    public async Task HookExecutable_AntigravityMissingConversationId_DropsEventAndWritesLog()
+    {
+        var hookExe = FindHookExecutable();
+        Assert.NotNull(hookExe);
+
+        var logPath = Path.Combine(_tempDir, "hook-missing-sid.log");
+        var livePipe = "FloatingIsland.AgNoSid." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeHookServer(livePipe);
+        int receivedCount = 0;
+        server.EventReceived += _ => Interlocked.Increment(ref receivedCount);
+        server.Start();
+        await Task.Delay(80);
+
+        var (exit, stdout) = await RunHookProcessAsync(
+            hookExe,
+            $"--agent antigravity --event PreToolUse --pipe {livePipe} --log \"{logPath}\"",
+            """{"hookEventName":"PreToolUse","cwd":"G:\\FloatingIsland","toolCall":{"name":"run_command","args":{"CommandLine":"SECRET_ARG_TOKEN"}}}""");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("{}", stdout.Trim());
+
+        await Task.Delay(150);
+        Assert.Equal(0, Volatile.Read(ref receivedCount));
+        Assert.True(File.Exists(logPath));
+        var logText = File.ReadAllText(logPath);
+        Assert.Contains("dropped:missing_conversation_id", logText);
+        Assert.DoesNotContain("SECRET_ARG_TOKEN", logText);
+        Assert.DoesNotContain("run_command", logText);
+
+        // Open silent stdin on Antigravity also exits quickly (<2000ms) and drops without forwarding.
+        var psiOpen = new ProcessStartInfo(hookExe, $"--agent antigravity --event Stop --pipe {livePipe} --log \"{logPath}\"")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        var sw = Stopwatch.StartNew();
+        using var procOpen = Process.Start(psiOpen)!;
+        var stdoutOpen = await procOpen.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        await procOpen.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        sw.Stop();
+        Assert.Equal(0, procOpen.ExitCode);
+        Assert.Equal("{}", stdoutOpen.Trim());
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Hook hung on open silent stdin: {sw.ElapsedMilliseconds}ms");
+        Assert.Equal(0, Volatile.Read(ref receivedCount));
+    }
+
+    [Fact]
+    public async Task NamedPipeHookServer_SerializesConcurrentClients_WithoutOverlappingHandlers()
+    {
+        var pipeName = "FloatingIsland.Serialize." + Guid.NewGuid().ToString("N");
+        var logPath = Path.Combine(_tempDir, "serialize-pipe.log");
+        var log = new AgentHookDiagnosticLog(logPath);
+        await using var server = new NamedPipeHookServer(pipeName, log);
+        const int clientCount = 8;
+        int activeHandlers = 0;
+        int maxConcurrent = 0;
+        int processedCount = 0;
+        var doneTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        server.EventReceived += _ =>
+        {
+            int current = Interlocked.Increment(ref activeHandlers);
+            while (true)
+            {
+                int observed = Volatile.Read(ref maxConcurrent);
+                if (current <= observed || Interlocked.CompareExchange(ref maxConcurrent, current, observed) == observed)
+                    break;
+            }
+
+            Thread.Sleep(20);
+            Interlocked.Decrement(ref activeHandlers);
+            if (Interlocked.Increment(ref processedCount) == clientCount)
+                doneTcs.TrySetResult(true);
+        };
+        server.Start();
+        await Task.Delay(80);
+
+        var tasks = Enumerable.Range(0, clientCount).Select(i => Task.Run(() =>
+        {
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            client.Connect(2000);
+            var json = $"{{\"agent\":\"antigravity\",\"conversationId\":\"conv-{i}\",\"hookEventName\":\"PreInvocation\",\"cwd\":\"G:\\\\App\"}}\n";
+            var bytes = Encoding.UTF8.GetBytes(json);
+            client.Write(bytes, 0, bytes.Length);
+            client.Flush();
+            try { client.WaitForPipeDrain(); } catch (IOException) { }
+        })).ToArray();
+
+        await Task.WhenAll(tasks);
+        var completed = await Task.WhenAny(doneTcs.Task, Task.Delay(TimeSpan.FromSeconds(5))) == doneTcs.Task;
+        if (!completed)
+        {
+            var diag = File.Exists(logPath) ? File.ReadAllText(logPath) : "<no log>";
+            Assert.Fail($"Timed out waiting for pipe events: processed={processedCount}/{clientCount}. Log:\n{diag}");
+        }
+
+        Assert.Equal(clientCount, processedCount);
+        Assert.Equal(1, maxConcurrent);
     }
 
     private static string? FindHookExecutable()
