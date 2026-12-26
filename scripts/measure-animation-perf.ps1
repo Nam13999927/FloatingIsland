@@ -130,12 +130,16 @@ if (Test-Path $LogPath) {
         $fpsVals = New-Object System.Collections.Generic.List[double]
         $overBudgetTotal = 0
         $framesTotal = 0
+        $weightedAvgSum = 0.0
         $targetHzVal = ""
 
         foreach ($line in $newLines) {
             if ($line -match "frames=(\d+)\s+avg=([0-9.]+)ms\s+p50=([0-9.]+)ms\s+p95=([0-9.]+)ms\s+max=([0-9.]+)ms\s+fps=([0-9.]+)\s+targetHz=(\d+)\s+overBudget=(\d+)") {
-                $framesTotal += [int]$Matches[1]
-                $avgVals.Add([double]$Matches[2])
+                $frames = [int]$Matches[1]
+                $avg = [double]$Matches[2]
+                $framesTotal += $frames
+                $weightedAvgSum += $frames * $avg
+                $avgVals.Add($avg)
                 $p50Vals.Add([double]$Matches[3])
                 $p95Vals.Add([double]$Matches[4])
                 $maxVals.Add([double]$Matches[5])
@@ -144,19 +148,22 @@ if (Test-Path $LogPath) {
                 $overBudgetTotal += [int]$Matches[8]
             }
             elseif ($line -match "frames=(\d+)\s+avg=([0-9.]+)ms\s+p95=([0-9.]+)ms\s+max=([0-9.]+)ms") {
-                $framesTotal += [int]$Matches[1]
-                $avgVals.Add([double]$Matches[2])
+                $frames = [int]$Matches[1]
+                $avg = [double]$Matches[2]
+                $framesTotal += $frames
+                $weightedAvgSum += $frames * $avg
+                $avgVals.Add($avg)
                 $p95Vals.Add([double]$Matches[3])
                 $maxVals.Add([double]$Matches[4])
             }
         }
 
         if ($avgVals.Count -gt 0) {
-            $avgMean = ($avgVals | Measure-Object -Average).Average
+            $avgMean = if ($framesTotal -gt 0) { $weightedAvgSum / $framesTotal } else { ($avgVals | Measure-Object -Average).Average }
             $p95Mean = ($p95Vals | Measure-Object -Average).Average
             $maxPeak = ($maxVals | Measure-Object -Maximum).Maximum
             $p50MeanStr = if ($p50Vals.Count -gt 0) { "{0:0.00} ms" -f (($p50Vals | Measure-Object -Average).Average) } else { "N/A" }
-            $fpsMeanStr = if ($fpsVals.Count -gt 0) { "{0:0.0}" -f (($fpsVals | Measure-Object -Average).Average) } else { "N/A" }
+            $fpsMeanStr = if ($avgMean -gt 0) { "{0:0.0}" -f (1000.0 / $avgMean) } elseif ($fpsVals.Count -gt 0) { "{0:0.0}" -f (($fpsVals | Measure-Object -Average).Average) } else { "N/A" }
             Write-Host ("| Morph Bursts | {0} ({1} frames) |" -f $avgVals.Count, $framesTotal)
             Write-Host ("| Avg Frame Delta | {0:0.00} ms |" -f $avgMean)
             Write-Host ("| P50 Frame Delta | {0} |" -f $p50MeanStr)

@@ -204,20 +204,31 @@ public sealed class LiquidGlassMathTests
     }
 
     [Fact]
-    public void ShouldRenderSyncAnimationFrame_RespectsMaxHzOverrideCap()
+    public void ShouldRenderSyncAnimationFrame_AlwaysEnforcesSchedulerAndSubNativeCap()
     {
-        var scheduler = new LiquidGlassFrameScheduler(60);
+        // Secondary 60 Hz monitor without any maxHz override must still pace 144 Hz spring ticks
+        var secondary60 = new LiquidGlassFrameScheduler(60);
         var t0 = TimeSpan.FromSeconds(1);
-        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: true, scheduler, t0));
-        scheduler.MarkRendered(t0);
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(secondary60, t0));
+        secondary60.MarkRendered(t0);
 
-        // At 6.94ms (144Hz spring tick), a 60Hz A/B override MUST skip the frame so A/B is valid
-        Assert.False(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: true, scheduler, t0 + TimeSpan.FromMilliseconds(7)));
-        // After ~17ms -> allowed
-        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: true, scheduler, t0 + TimeSpan.FromMilliseconds(17)));
+        Assert.False(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(secondary60, t0 + TimeSpan.FromMilliseconds(7)));
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(secondary60, t0 + TimeSpan.FromMilliseconds(14)));
 
-        // Without override (native Hz), sync spring frames always render immediately
-        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(hasMaxHzOverride: false, scheduler, t0 + TimeSpan.FromMilliseconds(2)));
+        // Sub-native 60 Hz cap on a 144 Hz monitor must use strict factor so 2 vblanks (13.89ms = 72 FPS) are skipped
+        var capped = new LiquidGlassFrameScheduler(refreshRateHz: 144, maxHzCap: 60);
+        Assert.Equal(144, capped.MonitorRefreshRateHz);
+        Assert.Equal(60, capped.RefreshRateHz);
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(capped, t0));
+        capped.MarkRendered(t0);
+        Assert.False(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(capped, t0 + TimeSpan.FromMilliseconds(13.89)));
+        Assert.True(FloatingIsland.App.Services.LiquidGlassHostController.ShouldRenderSyncAnimationFrame(capped, t0 + TimeSpan.FromMilliseconds(16.67)));
+
+        // Passive/idle scheduling keeps strict 30 FPS cap
+        var passive = new LiquidGlassFrameScheduler(144);
+        passive.MarkRendered(t0);
+        Assert.False(passive.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(20), false, false, true, true));
+        Assert.True(passive.ShouldRenderFrame(t0 + TimeSpan.FromMilliseconds(34), false, false, true, true));
     }
 
     private static double ContrastOverBlackScrimOnWhite(double scrim, double fgAlpha)

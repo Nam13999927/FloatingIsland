@@ -13,7 +13,39 @@ public sealed class SpringAnimator : IDisposable
     private readonly List<double>? _frameDeltasMs;
     private bool _isSubscribed;
     private long _lastTimestamp;
+    private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+    private bool _hasRecordedFrame;
+    private int _batchDepth;
+    private bool _pendingBatchStep;
     private double _speedMultiplier = 1.0;
+
+    public readonly struct BatchScope : IDisposable
+    {
+        private readonly SpringAnimator _owner;
+        internal BatchScope(SpringAnimator owner) => _owner = owner;
+        public void Dispose() => _owner.EndBatch();
+    }
+
+    public BatchScope BeginBatch()
+    {
+        _batchDepth++;
+        return new BatchScope(this);
+    }
+
+    public void EndBatch()
+    {
+        if (_batchDepth <= 0)
+            return;
+
+        _batchDepth--;
+        if (_batchDepth == 0 && _pendingBatchStep)
+        {
+            _pendingBatchStep = false;
+            FrameStepped?.Invoke();
+            if (!_isSubscribed)
+                Settled?.Invoke();
+        }
+    }
 
     public SpringAnimator()
     {
@@ -59,7 +91,10 @@ public sealed class SpringAnimator : IDisposable
         {
             entry.Spring.SnapTo(target);
             entry.Setter(target);
-            FrameStepped?.Invoke();
+            if (_batchDepth > 0)
+                _pendingBatchStep = true;
+            else
+                FrameStepped?.Invoke();
             return;
         }
 
@@ -86,6 +121,8 @@ public sealed class SpringAnimator : IDisposable
 
         _frameDeltasMs?.Clear();
         _lastTimestamp = Stopwatch.GetTimestamp();
+        _lastRenderingTime = TimeSpan.MinValue;
+        _hasRecordedFrame = false;
         CompositionTarget.Rendering += OnRendering;
         _isSubscribed = true;
     }
@@ -97,15 +134,34 @@ public sealed class SpringAnimator : IDisposable
 
         CompositionTarget.Rendering -= OnRendering;
         _isSubscribed = false;
+        _lastRenderingTime = TimeSpan.MinValue;
+        _hasRecordedFrame = false;
         FlushPerfBurstIfEnabled();
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        long now = Stopwatch.GetTimestamp();
-        double rawDt = (double)(now - _lastTimestamp) / Stopwatch.Frequency;
-        _lastTimestamp = now;
-        _frameDeltasMs?.Add(rawDt * 1000.0);
+        TimeSpan? renderingTime = e is RenderingEventArgs rea ? rea.RenderingTime : null;
+        StepFrameInternal(renderingTime, Stopwatch.GetTimestamp());
+    }
+
+    internal bool StepFrameInternal(TimeSpan? renderingTime, long nowTimestamp)
+    {
+        if (renderingTime.HasValue)
+        {
+            if (renderingTime.Value == _lastRenderingTime)
+                return false;
+            _lastRenderingTime = renderingTime.Value;
+        }
+
+        double rawDt = Math.Max(0.0, (double)(nowTimestamp - _lastTimestamp) / Stopwatch.Frequency);
+        _lastTimestamp = nowTimestamp;
+        // Skip the partial startup interval between EnsureSubscribed() and the first VBlank tick.
+        if (_hasRecordedFrame)
+            _frameDeltasMs?.Add(rawDt * 1000.0);
+        else
+            _hasRecordedFrame = true;
+
         double dt = rawDt * _speedMultiplier;
 
         bool anyActive = false;
@@ -127,6 +183,8 @@ public sealed class SpringAnimator : IDisposable
             StopSubscription();
             Settled?.Invoke();
         }
+
+        return true;
     }
 
     private void FlushPerfBurstIfEnabled()

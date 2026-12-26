@@ -30,6 +30,7 @@ public sealed class LiquidGlassHostController : IDisposable
     private bool _paused;
     private bool _disposed;
     private TimeSpan _lastTickElapsed;
+    private TimeSpan _lastCompositionRenderingTime = TimeSpan.MinValue;
     private long _lastRenderStopwatchTicks;
     private bool _forceNextFrame;
 
@@ -48,6 +49,7 @@ public sealed class LiquidGlassHostController : IDisposable
         _dispatcher = dispatcher;
         _frameInputProvider = frameInputProvider;
         _activityProvider = activityProvider;
+        _scheduler.SetRefreshRate(DisplayRefreshMath.DefaultHz, _maxHzOverride);
         _idleTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(33)
@@ -161,9 +163,7 @@ public sealed class LiquidGlassHostController : IDisposable
 
     public void SetRefreshRate(int refreshRateHz)
     {
-        int normalized = DisplayRefreshMath.NormalizeDisplayHz(refreshRateHz);
-        int effective = _maxHzOverride.HasValue ? Math.Min(normalized, _maxHzOverride.Value) : normalized;
-        _scheduler.SetRefreshRate(effective);
+        _scheduler.SetRefreshRate(refreshRateHz, _maxHzOverride);
     }
 
     public void Invalidate()
@@ -178,11 +178,8 @@ public sealed class LiquidGlassHostController : IDisposable
     /// glass shell tracks spring animations at full native refresh rate (60/120/144/165 Hz)
     /// without waiting for the next CompositionTarget.Rendering tick.
     /// </summary>
-    internal static bool ShouldRenderSyncAnimationFrame(bool hasMaxHzOverride, LiquidGlassFrameScheduler scheduler, TimeSpan elapsedNow)
+    internal static bool ShouldRenderSyncAnimationFrame(LiquidGlassFrameScheduler scheduler, TimeSpan elapsedNow)
     {
-        if (!hasMaxHzOverride)
-            return true;
-
         return scheduler.ShouldRenderFrame(
             elapsedNow,
             isAnimating: true,
@@ -197,8 +194,12 @@ public sealed class LiquidGlassHostController : IDisposable
             return;
 
         var now = GetMonotonicElapsed();
-        if (!ShouldRenderSyncAnimationFrame(_maxHzOverride.HasValue, _scheduler, now))
+        if (!ShouldRenderSyncAnimationFrame(_scheduler, now))
+        {
+            _forceNextFrame = true;
+            EnterActiveMode();
             return;
+        }
 
         var input = _frameInputProvider();
         if (input is not { } frameInput)
@@ -206,11 +207,13 @@ public sealed class LiquidGlassHostController : IDisposable
 
         double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
         _lastTickElapsed = now;
-        _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
-        _scheduler.MarkRendered(now);
 
         if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: true))
+        {
+            _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
+            _scheduler.MarkRendered(now);
             _forceNextFrame = false;
+        }
 
         EnterActiveMode();
     }
@@ -268,6 +271,7 @@ public sealed class LiquidGlassHostController : IDisposable
     {
         if (_renderingHooked)
             return;
+        _lastCompositionRenderingTime = TimeSpan.MinValue;
         CompositionTarget.Rendering += OnCompositionTargetRendering;
         _renderingHooked = true;
     }
@@ -277,6 +281,7 @@ public sealed class LiquidGlassHostController : IDisposable
         if (!_renderingHooked)
             return;
         CompositionTarget.Rendering -= OnCompositionTargetRendering;
+        _lastCompositionRenderingTime = TimeSpan.MinValue;
         _renderingHooked = false;
     }
 
@@ -295,22 +300,42 @@ public sealed class LiquidGlassHostController : IDisposable
             return;
         }
 
+        var now = GetMonotonicElapsed();
+        if (!_scheduler.ShouldRenderFrame(
+                now,
+                isAnimating: false,
+                isHoveredOrExpanded: false,
+                hasIntersectingDirtyRect: true,
+                isLuminanceSettled: true))
+        {
+            return;
+        }
+
         var input = _frameInputProvider();
         if (input is not { } frameInput)
             return;
 
-        var now = GetMonotonicElapsed();
         double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
         _lastTickElapsed = now;
-        _scheduler.MarkRendered(now);
 
-        _renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: false);
+        if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: false))
+        {
+            _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
+            _scheduler.MarkRendered(now);
+        }
     }
 
     private void OnCompositionTargetRendering(object? sender, EventArgs e)
     {
         if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
             return;
+
+        if (e is RenderingEventArgs rea)
+        {
+            if (rea.RenderingTime == _lastCompositionRenderingTime)
+                return;
+            _lastCompositionRenderingTime = rea.RenderingTime;
+        }
 
         // Deduplicate if SpringAnimator.FrameStepped already rendered this frame (< 2ms ago)
         long swNow = Stopwatch.GetTimestamp();
@@ -348,11 +373,13 @@ public sealed class LiquidGlassHostController : IDisposable
 
         double dtSeconds = Math.Clamp((now - _lastTickElapsed).TotalSeconds, 0.001, 0.25);
         _lastTickElapsed = now;
-        _lastRenderStopwatchTicks = swNow;
-        _scheduler.MarkRendered(now);
 
         if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: activeRender))
+        {
+            _lastRenderStopwatchTicks = swNow;
+            _scheduler.MarkRendered(now);
             _forceNextFrame = false;
+        }
     }
 
     private TimeSpan GetMonotonicElapsed()

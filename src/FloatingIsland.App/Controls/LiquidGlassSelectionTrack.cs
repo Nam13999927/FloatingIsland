@@ -38,6 +38,7 @@ public sealed class LiquidGlassSelectionTrack : Decorator
     private bool _isAnimating;
     private bool _snapOnNextLayout = true;
     private long _lastFrameTicks;
+    private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
     private UIElement? _lastActiveItem;
     private bool _isPointerInsidePill;
     private bool _isPointerPressedOnPill;
@@ -335,6 +336,7 @@ public sealed class LiquidGlassSelectionTrack : Decorator
 
         _isAnimating = true;
         _lastFrameTicks = Stopwatch.GetTimestamp();
+        _lastRenderingTime = TimeSpan.MinValue;
         CompositionTarget.Rendering += OnRendering;
     }
 
@@ -344,11 +346,19 @@ public sealed class LiquidGlassSelectionTrack : Decorator
             return;
 
         _isAnimating = false;
+        _lastRenderingTime = TimeSpan.MinValue;
         CompositionTarget.Rendering -= OnRendering;
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
+        if (e is RenderingEventArgs rea)
+        {
+            if (rea.RenderingTime == _lastRenderingTime)
+                return;
+            _lastRenderingTime = rea.RenderingTime;
+        }
+
         RenderTickCount++;
 
         if (!IsVisible || !GlassButtonChrome.GetIsScopeEnabled(this))

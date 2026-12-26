@@ -186,18 +186,23 @@ public sealed class LiquidGlassFrameScheduler
     private TimeSpan? _lastRenderElapsed;
     private DateTimeOffset? _dateTimeOriginUtc;
 
+    public int MonitorRefreshRateHz { get; private set; }
     public int RefreshRateHz { get; private set; }
     public TimeSpan ActiveFrameInterval { get; private set; }
 
-    public LiquidGlassFrameScheduler(int refreshRateHz = DisplayRefreshMath.DefaultHz)
+    public LiquidGlassFrameScheduler(int refreshRateHz = DisplayRefreshMath.DefaultHz, int? maxHzCap = null)
     {
-        SetRefreshRate(refreshRateHz);
+        SetRefreshRate(refreshRateHz, maxHzCap);
     }
 
-    public void SetRefreshRate(int refreshRateHz)
+    public void SetRefreshRate(int refreshRateHz, int? maxHzCap = null)
     {
-        RefreshRateHz = DisplayRefreshMath.NormalizeDisplayHz(refreshRateHz);
-        ActiveFrameInterval = DisplayRefreshMath.ComputeActiveFrameInterval(RefreshRateHz);
+        int monitorHz = DisplayRefreshMath.NormalizeDisplayHz(refreshRateHz);
+        MonitorRefreshRateHz = monitorHz;
+        int? normalizedCap = maxHzCap.HasValue ? DisplayRefreshMath.NormalizeDisplayHz(maxHzCap.Value) : null;
+        bool isSubNativeCap = normalizedCap.HasValue && normalizedCap.Value < monitorHz;
+        RefreshRateHz = isSubNativeCap ? normalizedCap!.Value : monitorHz;
+        ActiveFrameInterval = DisplayRefreshMath.ComputeActiveFrameInterval(RefreshRateHz, isSubNativeCap);
     }
 
     public bool ShouldRenderFrame(

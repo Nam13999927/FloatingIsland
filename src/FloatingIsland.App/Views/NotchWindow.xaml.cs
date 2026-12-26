@@ -134,9 +134,9 @@ public partial class NotchWindow : Window
     private string? _liquidGlassFallbackReason;
     private double _lastCursorCanvasDipX = FixedCanvasWidth / 2.0;
     private double _lastCursorCanvasDipY = 18.0;
-    private DateTimeOffset _lastCursorMoveUtc = DateTimeOffset.MinValue;
+    private TimeSpan? _lastCursorMoveElapsed;
     private bool _contentClipDirty;
-    private DateTimeOffset _lastHoverStepUtc = DateTimeOffset.MinValue;
+    private TimeSpan? _lastHoverStepElapsed;
     private double _liquidGlassHoverIntensity;
     private bool _isPointerInsideForGlass;
     private readonly System.Diagnostics.Stopwatch _glassClock = System.Diagnostics.Stopwatch.StartNew();
@@ -261,7 +261,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.PropertyChanged += OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged += OnPeersCollectionChanged;
         _animator.FrameStepped += OnAnimatorFrameStepped;
-        _animator.Settled += ClearTemporaryMorphCaches;
+        _animator.Settled += OnAnimatorSettled;
         Loaded += OnNotchWindowLoaded;
         PreviewMouseMove += OnNotchWindowPreviewMouseMove;
 
@@ -717,6 +717,12 @@ public partial class NotchWindow : Window
         UpdateMainShadowGpuScale();
     }
 
+    private void OnAnimatorSettled()
+    {
+        ClearTemporaryMorphCaches();
+        _liquidGlassHost?.Invalidate();
+    }
+
     internal void ClearTemporaryMorphCaches()
     {
         _revealGeneration++;
@@ -1073,6 +1079,8 @@ public partial class NotchWindow : Window
         if (_settings.Theme == IslandTheme.LiquidGlass)
         {
             _liquidGlassFallbackLatched = false;
+            RefreshMonitorAndScaleProfile();
+            PositionFixedCanvasOnMonitor();
             SyncLiquidGlassHost(rebuildIfRunning: true);
         }
     }
@@ -1131,7 +1139,9 @@ public partial class NotchWindow : Window
         double targetHover = _isPointerInsideForGlass ? 1.0 : 0.0;
         bool hoverTransitioning = Math.Abs(_liquidGlassHoverIntensity - targetHover) > 0.01;
         bool isAnimating = _animator.IsRunning || _satExiting || _pendingSatelliteReveal || hoverTransitioning;
-        bool recentCursorMove = _isPointerInsideForGlass && (DateTimeOffset.UtcNow - _lastCursorMoveUtc) < TimeSpan.FromMilliseconds(250);
+        bool recentCursorMove = _isPointerInsideForGlass &&
+            _lastCursorMoveElapsed.HasValue &&
+            (_glassClock.Elapsed - _lastCursorMoveElapsed.Value) < TimeSpan.FromMilliseconds(250);
         return (isAnimating, recentCursorMove);
     }
 
@@ -1175,11 +1185,11 @@ public partial class NotchWindow : Window
             satOpacity,
             gapDip);
 
-        var hoverNowUtc = DateTimeOffset.UtcNow;
-        double hoverDt = _lastHoverStepUtc == DateTimeOffset.MinValue
-            ? 1.0 / 60.0
-            : Math.Clamp((hoverNowUtc - _lastHoverStepUtc).TotalSeconds, 0.001, 0.25);
-        _lastHoverStepUtc = hoverNowUtc;
+        var hoverNow = _glassClock.Elapsed;
+        double hoverDt = !_lastHoverStepElapsed.HasValue
+            ? 1.0 / Math.Max(30.0, _cachedMonitor.RefreshRateHz)
+            : Math.Clamp((hoverNow - _lastHoverStepElapsed.Value).TotalSeconds, 0.001, 0.25);
+        _lastHoverStepElapsed = hoverNow;
         double targetHover = _isPointerInsideForGlass ? 1.0 : 0.0;
         double hoverAlpha = 1.0 - Math.Exp(-hoverDt / 0.08);
         _liquidGlassHoverIntensity += (targetHover - _liquidGlassHoverIntensity) * hoverAlpha;
@@ -1757,7 +1767,7 @@ public partial class NotchWindow : Window
         {
             _lastCursorCanvasDipX = pos.X;
             _lastCursorCanvasDipY = pos.Y;
-            _lastCursorMoveUtc = DateTimeOffset.UtcNow;
+            _lastCursorMoveElapsed = _glassClock.Elapsed;
             _liquidGlassHost?.Invalidate();
         }
     }
@@ -1785,7 +1795,7 @@ public partial class NotchWindow : Window
         {
             _lastCursorCanvasDipX = dipX;
             _lastCursorCanvasDipY = dipY;
-            _lastCursorMoveUtc = DateTimeOffset.UtcNow;
+            _lastCursorMoveElapsed = _glassClock.Elapsed;
         }
 
         if (_viewModel.IsDragOverDropZone && !WindowActivationHelper.IsAnyMouseButtonDown())
@@ -2162,6 +2172,8 @@ public partial class NotchWindow : Window
             }
             if (activeHost is not null)
                 RevealContentHost(activeHost, snap: true);
+
+            ApplySatelliteState(state, snap, dpi);
         }
         else
         {
@@ -2185,17 +2197,21 @@ public partial class NotchWindow : Window
                 RevealContentHost(activeHost, snap: false, slideExpanded: previousState != NotchVisualState.Expanded);
             }
 
-            _animator.AnimateTo("Width", w);
-            _animator.AnimateTo("Height", h);
-            _animator.AnimateTo("TopOffset", topOffset);
-            _animator.AnimateTo("Corner", corner);
-            _animator.AnimateTo("Ear", ear);
-            _animator.AnimateTo("ShellOpacity", shellOp);
-            _animator.AnimateTo("ShadowOpacity", shadowOp);
-            _animator.AnimateTo("MainScale", _targetMainScale);
+            using (_animator.BeginBatch())
+            {
+                _animator.AnimateTo("Width", w);
+                _animator.AnimateTo("Height", h);
+                _animator.AnimateTo("TopOffset", topOffset);
+                _animator.AnimateTo("Corner", corner);
+                _animator.AnimateTo("Ear", ear);
+                _animator.AnimateTo("ShellOpacity", shellOp);
+                _animator.AnimateTo("ShadowOpacity", shadowOp);
+                _animator.AnimateTo("MainScale", _targetMainScale);
+
+                ApplySatelliteState(state, snap, dpi);
+            }
         }
 
-        ApplySatelliteState(state, snap, dpi);
         if (state == NotchVisualState.FullPill && _viewModel.HasActiveToast)
             TryAnnounceActiveToast();
     }
@@ -2281,13 +2297,16 @@ public partial class NotchWindow : Window
             else if (_satWasVisible)
             {
                 _satExiting = true;
-                _animator.AnimateTo("SatOpacity", 0.0);
-                bool useDropletMorph = ShouldUseDropletMorph();
-                _animator.AnimateTo("SatScale", useDropletMorph ? 0.88 : 0.96);
-                double exitX = useDropletMorph
-                    ? LiquidGlassMath.ComputeSatelliteMorphExitX(BaseLayoutWidth / 2.0 + _curW / 2.0, _curSatW)
-                    : _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip;
-                _animator.AnimateTo("SatX", exitX);
+                using (_animator.BeginBatch())
+                {
+                    _animator.AnimateTo("SatOpacity", 0.0);
+                    bool useDropletMorph = ShouldUseDropletMorph();
+                    _animator.AnimateTo("SatScale", useDropletMorph ? 0.88 : 0.96);
+                    double exitX = useDropletMorph
+                        ? LiquidGlassMath.ComputeSatelliteMorphExitX(BaseLayoutWidth / 2.0 + _curW / 2.0, _curSatW)
+                        : _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip;
+                    _animator.AnimateTo("SatX", exitX);
+                }
             }
             _satWasVisible = false;
             return;
@@ -2353,13 +2372,16 @@ public partial class NotchWindow : Window
                 _animator.SnapTo("SatCorner", layout.CornerRadius);
                 _animator.SnapTo("SatScale", ShouldUseDropletMorph() ? 0.88 : 0.96);
             }
-            _animator.AnimateTo("SatX", layout.VisualRect.Left);
-            _animator.AnimateTo("SatTop", layout.VisualRect.Top);
-            _animator.AnimateTo("SatWidth", layout.VisualRect.Width);
-            _animator.AnimateTo("SatHeight", layout.VisualRect.Height);
-            _animator.AnimateTo("SatCorner", layout.CornerRadius);
-            _animator.AnimateTo("SatScale", 1.0);
-            _animator.AnimateTo("SatOpacity", 1.0);
+            using (_animator.BeginBatch())
+            {
+                _animator.AnimateTo("SatX", layout.VisualRect.Left);
+                _animator.AnimateTo("SatTop", layout.VisualRect.Top);
+                _animator.AnimateTo("SatWidth", layout.VisualRect.Width);
+                _animator.AnimateTo("SatHeight", layout.VisualRect.Height);
+                _animator.AnimateTo("SatCorner", layout.CornerRadius);
+                _animator.AnimateTo("SatScale", 1.0);
+                _animator.AnimateTo("SatOpacity", 1.0);
+            }
         }
         _satWasVisible = true;
     }
@@ -3138,7 +3160,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.PropertyChanged -= OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged -= OnPeersCollectionChanged;
         _animator.FrameStepped -= OnAnimatorFrameStepped;
-        _animator.Settled -= ClearTemporaryMorphCaches;
+        _animator.Settled -= OnAnimatorSettled;
         PreviewMouseMove -= OnNotchWindowPreviewMouseMove;
         _hwndSource?.RemoveHook(WndProc);
         _clipboardMonitor?.Dispose();

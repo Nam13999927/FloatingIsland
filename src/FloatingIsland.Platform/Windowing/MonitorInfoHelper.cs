@@ -60,7 +60,7 @@ public static class MonitorInfoHelper
                 var name = string.IsNullOrWhiteSpace(mi.szDevice) ? $"Display {index}" : mi.szDevice;
                 var friendly = isPrimary ? $"Màn hình chính ({mi.rcMonitor.Width}×{mi.rcMonitor.Height})" : $"Màn hình {index} ({mi.rcMonitor.Width}×{mi.rcMonitor.Height})";
 
-                int refreshHz = QueryRefreshRateHz(name);
+                int refreshHz = QueryRefreshRateHz(name, isPrimary);
                 list.Add(new MonitorBounds(
                     name,
                     friendly,
@@ -77,7 +77,7 @@ public static class MonitorInfoHelper
         return list;
     }
 
-    private static int QueryRefreshRateHz(string deviceName)
+    private static int QueryRefreshRateHz(string deviceName, bool isPrimary)
     {
         try
         {
@@ -96,24 +96,27 @@ public static class MonitorInfoHelper
             // Fallback below
         }
 
-        try
+        if (isPrimary)
         {
-            var timing = new NativeMethods.DWM_TIMING_INFO
+            try
             {
-                cbSize = (uint)Marshal.SizeOf<NativeMethods.DWM_TIMING_INFO>()
-            };
-            if (NativeMethods.DwmGetCompositionTimingInfo(IntPtr.Zero, ref timing) == 0 &&
-                timing.rateRefresh.uiDenominator > 0 &&
-                timing.rateRefresh.uiNumerator > 0)
-            {
-                int dwmHz = (int)Math.Round((double)timing.rateRefresh.uiNumerator / timing.rateRefresh.uiDenominator);
-                if (dwmHz > 1)
-                    return DisplayRefreshMath.NormalizeDisplayHz(dwmHz);
+                var timing = new NativeMethods.DWM_TIMING_INFO
+                {
+                    cbSize = (uint)Marshal.SizeOf<NativeMethods.DWM_TIMING_INFO>()
+                };
+                if (NativeMethods.DwmGetCompositionTimingInfo(IntPtr.Zero, ref timing) == 0 &&
+                    timing.rateRefresh.uiDenominator > 0 &&
+                    timing.rateRefresh.uiNumerator > 0)
+                {
+                    int dwmHz = (int)Math.Round((double)timing.rateRefresh.uiNumerator / timing.rateRefresh.uiDenominator);
+                    if (dwmHz > 1)
+                        return DisplayRefreshMath.NormalizeDisplayHz(dwmHz);
+                }
             }
-        }
-        catch
-        {
-            // Fallback to default
+            catch
+            {
+                // Fallback to default
+            }
         }
 
         return DisplayRefreshMath.DefaultHz;
