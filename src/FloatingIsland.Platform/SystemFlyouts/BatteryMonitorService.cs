@@ -1,0 +1,304 @@
+using FloatingIsland.Core.Config;
+using FloatingIsland.Core.SystemFlyouts;
+using Windows.Devices.Enumeration;
+
+namespace FloatingIsland.Platform.SystemFlyouts;
+
+public sealed class BatteryMonitorService : IDisposable
+{
+    private const string BatteryPropertyKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+    private const string IsConnectedPropertyKey = "System.Devices.Aep.IsConnected";
+    private const string PnpConnectedPropertyKey = "System.Devices.Connected";
+
+    private readonly object _gate = new();
+    private readonly BatteryHelperClient _helper;
+    private readonly BatteryAlertTracker _tracker = new();
+    private AppSettings _settings;
+    private CancellationTokenSource? _fallbackCts;
+    private IReadOnlyList<RawBatteryDeviceReading> _lastHelperReadings = Array.Empty<RawBatteryDeviceReading>();
+    private IReadOnlyList<BatteryDeviceSnapshot> _devices = Array.Empty<BatteryDeviceSnapshot>();
+    private IReadOnlyList<RawBatteryDeviceReading> _knownDevices = Array.Empty<RawBatteryDeviceReading>();
+    private bool _hasLaptopBattery;
+    private bool _disposed;
+
+    public IReadOnlyList<BatteryDeviceSnapshot> Devices
+    {
+        get { lock (_gate) return _devices; }
+    }
+
+    public IReadOnlyList<RawBatteryDeviceReading> KnownDevices
+    {
+        get { lock (_gate) return _knownDevices; }
+    }
+
+    public bool HasLaptopBattery
+    {
+        get { lock (_gate) return _hasLaptopBattery; }
+    }
+
+    public string HelperStatus => _helper.HelperStatus;
+
+    public event Action? DevicesChanged;
+    public event Action<BatteryAlertEvent>? AlertRaised;
+    public event Action<string>? HelperStatusChanged;
+
+    public BatteryMonitorService(AppSettings settings, string? helperPath = null)
+    {
+        _settings = settings;
+        _helper = new BatteryHelperClient(helperPath);
+        _helper.SnapshotReceived += OnHelperSnapshot;
+        _helper.StatusChanged += s => HelperStatusChanged?.Invoke(s);
+    }
+
+    public void UpdateSettings(AppSettings settings)
+    {
+        lock (_gate)
+        {
+            _settings = settings;
+        }
+        RecomputeAndPublish(raiseAlerts: false);
+    }
+
+    public void Start()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            if (_helper.HelperExists)
+            {
+                _helper.Start();
+            }
+
+            if (_fallbackCts is null)
+            {
+                _fallbackCts = new CancellationTokenSource();
+                var ct = _fallbackCts.Token;
+                _ = Task.Run(() => LaptopAndFallbackLoopAsync(ct), ct);
+            }
+        }
+    }
+
+    public void Stop()
+    {
+        CancellationTokenSource? cts;
+        lock (_gate)
+        {
+            cts = _fallbackCts;
+            _fallbackCts = null;
+        }
+
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
+
+        _helper.Stop();
+    }
+
+    public async Task RequestRefreshAsync(bool force = false)
+    {
+        if (_helper.HelperExists)
+        {
+            await _helper.RequestRefreshAsync(force).ConfigureAwait(false);
+        }
+        else
+        {
+            await PollFallbackBluetoothAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        RecomputeAndPublish(raiseAlerts: true);
+    }
+
+    public Task<string> DumpHidDiagnosticsAsync(CancellationToken ct = default) =>
+        _helper.DumpHidDiagnosticsAsync(ct);
+
+    private void OnHelperSnapshot(BatteryHelperSnapshot snapshot)
+    {
+        lock (_gate)
+        {
+            _lastHelperReadings = snapshot.Devices;
+        }
+        RecomputeAndPublish(raiseAlerts: true);
+    }
+
+    private async Task LaptopAndFallbackLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (!_helper.HelperExists)
+                await PollFallbackBluetoothAsync(ct).ConfigureAwait(false);
+
+            RecomputeAndPublish(raiseAlerts: true);
+
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                if (!_helper.HelperExists)
+                    await PollFallbackBluetoothAsync(ct).ConfigureAwait(false);
+
+                RecomputeAndPublish(raiseAlerts: true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal stop
+        }
+    }
+
+    private async Task PollFallbackBluetoothAsync(CancellationToken ct)
+    {
+        var list = new List<RawBatteryDeviceReading>();
+        try
+        {
+            var props = new[] { BatteryPropertyKey, IsConnectedPropertyKey, PnpConnectedPropertyKey };
+            var devices = await DeviceInformation.FindAllAsync(string.Empty, props, DeviceInformationKind.Device)
+                .AsTask(ct).ConfigureAwait(false);
+
+            foreach (var info in devices)
+            {
+                if (!info.Properties.TryGetValue(BatteryPropertyKey, out var rawBattery) || rawBattery is null)
+                    continue;
+
+                bool isConnected = true;
+                if (info.Properties.TryGetValue(PnpConnectedPropertyKey, out var pnpConn) && pnpConn is bool b1)
+                    isConnected = b1;
+                else if (info.Properties.TryGetValue(IsConnectedPropertyKey, out var aepConn) && aepConn is bool b2)
+                    isConnected = b2;
+
+                if (!isConnected)
+                    continue;
+
+                int pct = Math.Clamp(Convert.ToInt32(rawBattery), 0, 100);
+                string name = string.IsNullOrWhiteSpace(info.Name) ? "Bluetooth Device" : info.Name.Trim();
+                list.Add(new RawBatteryDeviceReading(
+                    Key: $"bt:{info.Id}",
+                    Name: name,
+                    Kind: GuessKind(name),
+                    Via: "Bluetooth",
+                    Percent: pct,
+                    IsLive: true,
+                    IsDimmed: false,
+                    IsCharging: false,
+                    IsChargeKnown: false,
+                    IsFull: false,
+                    IsAsleep: false,
+                    IsConnected: true,
+                    Detail: string.Empty,
+                    LevelText: string.Empty,
+                    State: "current",
+                    Reason: "none",
+                    LastReadingAtUtc: DateTimeOffset.UtcNow,
+                    ReadingAgeSeconds: 0,
+                    Batteries: Array.Empty<BatteryComponentReading>()));
+            }
+        }
+        catch
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _lastHelperReadings = list
+                .GroupBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+        }
+    }
+
+    private void RecomputeAndPublish(bool raiseAlerts)
+    {
+        IReadOnlyList<BatteryAlertEvent> alerts = Array.Empty<BatteryAlertEvent>();
+        bool changed;
+
+        lock (_gate)
+        {
+            var laptop = SystemLaptopBatteryReader.Read();
+            _hasLaptopBattery = laptop is not null;
+
+            var combined = new List<RawBatteryDeviceReading>(_lastHelperReadings.Count + 1);
+            if (laptop is not null && _settings.BatteryShowLaptop)
+                combined.Add(laptop);
+            combined.AddRange(_lastHelperReadings);
+
+            var prefMap = _settings.BatteryDevicePreferences
+                .Where(p => !string.IsNullOrWhiteSpace(p.Key))
+                .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            var (visible, known) = BatterySnapshotNormalizer.NormalizeAndSort(
+                combined,
+                prefMap,
+                _settings.BatteryDefaultLowThresholdPercent,
+                _settings.BatteryDefaultCriticalThresholdPercent);
+
+            changed = !DevicesEqual(_devices, visible) || known.Count != _knownDevices.Count;
+            _devices = visible;
+            _knownDevices = known;
+
+            if (raiseAlerts && _settings.EnableBatteryMonitor)
+                alerts = _tracker.Update(visible, _settings.EnableLowBatteryAlerts);
+        }
+
+        if (changed)
+            DevicesChanged?.Invoke();
+
+        foreach (var alert in alerts)
+            AlertRaised?.Invoke(alert);
+    }
+
+    private static bool DevicesEqual(IReadOnlyList<BatteryDeviceSnapshot> a, IReadOnlyList<BatteryDeviceSnapshot> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Key != b[i].Key ||
+                a[i].Percent != b[i].Percent ||
+                a[i].IsCharging != b[i].IsCharging ||
+                a[i].IsChargeKnown != b[i].IsChargeKnown ||
+                a[i].IsFull != b[i].IsFull ||
+                a[i].IsLive != b[i].IsLive ||
+                a[i].IsDimmed != b[i].IsDimmed ||
+                a[i].IsAsleep != b[i].IsAsleep ||
+                a[i].IsLow != b[i].IsLow ||
+                a[i].IsCritical != b[i].IsCritical ||
+                a[i].EffectiveLowThreshold != b[i].EffectiveLowThreshold ||
+                a[i].Name != b[i].Name ||
+                a[i].Detail != b[i].Detail)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static BatteryDeviceKind GuessKind(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        if (lower.Contains("mouse") || lower.Contains("mx master") || lower.Contains("viper") || lower.Contains("deathadder"))
+            return BatteryDeviceKind.Mouse;
+        if (lower.Contains("keyboard") || lower.Contains("keychron") || lower.Contains("aula"))
+            return BatteryDeviceKind.Keyboard;
+        if (lower.Contains("controller") || lower.Contains("dualsense") || lower.Contains("xbox"))
+            return BatteryDeviceKind.Gamepad;
+        if (lower.Contains("head") || lower.Contains("buds") || lower.Contains("airpods") || lower.Contains("arctis"))
+            return BatteryDeviceKind.Headset;
+        return BatteryDeviceKind.Other;
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+        }
+        Stop();
+        _helper.Dispose();
+    }
+}
