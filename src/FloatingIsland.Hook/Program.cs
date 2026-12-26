@@ -81,7 +81,9 @@ try
             workspacePath = TryExtractTruncatedJsonString(rawStdin, "cwd");
             sessionId = TryExtractTruncatedJsonString(rawStdin, "conversationId", "session_id", "thread_id", "sessionId");
             terminationReason = TryExtractTruncatedJsonString(rawStdin, "terminationReason", "stop_reason");
-            toolName = TryExtractTruncatedJsonString(rawStdin, "toolName", "tool_name", "name");
+            toolName =
+                TryExtractTruncatedJsonString(rawStdin, "toolName", "tool_name") ??
+                TryExtractTruncatedNestedJsonString(rawStdin, "toolCall", "name");
             notificationType = TryExtractTruncatedJsonString(rawStdin, "notificationType", "notification_type");
             message = TryExtractTruncatedJsonString(rawStdin, "message");
         }
@@ -230,6 +232,25 @@ static string? TryExtractTruncatedJsonString(string raw, params string[] keys)
         }
     }
     return null;
+}
+
+static string? TryExtractTruncatedNestedJsonString(string raw, string parentKey, string childKey)
+{
+    var match = Regex.Match(
+        raw,
+        $"\"{Regex.Escape(parentKey)}\"\\s*:\\s*\\{{[^}}]*\"{Regex.Escape(childKey)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    if (!match.Success)
+        return null;
+
+    try
+    {
+        return JsonSerializer.Deserialize<string>("\"" + match.Groups[1].Value + "\"");
+    }
+    catch
+    {
+        return match.Groups[1].Value;
+    }
 }
 
 static string ExtractWorkspaceName(string? workspacePath, string agent)

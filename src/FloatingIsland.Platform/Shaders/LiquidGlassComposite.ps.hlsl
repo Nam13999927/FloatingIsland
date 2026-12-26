@@ -54,8 +54,8 @@ float QuinticSmooth(float t)
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
-// Smooth C1-continuous rounded rectangle SDF (eliminates 45-degree diagonal creases inside corners)
-float SdRoundedRectC1(float2 p, float2 halfSize, float r, out float2 gradOut)
+// Smooth C1-continuous rounded rectangle SDF (returns unit normal + corner taper to prevent inner pinhole discontinuity)
+float SdRoundedRectC1(float2 p, float2 halfSize, float r, out float2 unitGradOut, out float cornerFadeOut)
 {
     float rad = clamp(r, 0.5, min(halfSize.x, halfSize.y));
     float2 inner = max(halfSize - rad, float2(0.0, 0.0));
@@ -92,8 +92,8 @@ float SdRoundedRectC1(float2 p, float2 halfSize, float r, out float2 gradOut)
 
     float k = max(rad * 0.5, 1.0);
     float ft = saturate(length(q) / k);
-    float fade = ft * ft * (3.0 - 2.0 * ft);
-    gradOut = float2(p.x < 0.0 ? -nAbs.x : nAbs.x, p.y < 0.0 ? -nAbs.y : nAbs.y) * fade;
+    cornerFadeOut = ft * ft * (3.0 - 2.0 * ft);
+    unitGradOut = float2(p.x < 0.0 ? -nAbs.x : nAbs.x, p.y < 0.0 ? -nAbs.y : nAbs.y);
     return d;
 }
 
@@ -146,9 +146,10 @@ float SmoothMin(float a, float b, float k)
     return lerp(b, a, h) - k * h * (1.0 - h);
 }
 
-float EvalMainSdfAndGrad(float2 px, out float2 gradOut)
+float EvalMainSdfAndGrad(float2 px, out float2 gradOut, out float cornerFadeOut)
 {
     gradOut = float2(0.0, 0.0);
+    cornerFadeOut = 1.0;
     if (MainOpacity <= 0.005 || MainRectPx.z < 2.0 || MainRectPx.w < 2.0)
         return 1e5;
 
@@ -156,28 +157,30 @@ float EvalMainSdfAndGrad(float2 px, out float2 gradOut)
     {
         float2 halfSize = MainRectPx.zw * 0.5;
         float2 center = MainRectPx.xy + halfSize;
-        return SdRoundedRectC1(px - center, halfSize, MainCornerPx, gradOut);
+        return SdRoundedRectC1(px - center, halfSize, MainCornerPx, gradOut, cornerFadeOut);
     }
 
     return SdNotchWithEars(px, MainRectPx, MainCornerPx, MainEarPx);
 }
 
-float EvalSatSdfAndGrad(float2 px, out float2 gradOut)
+float EvalSatSdfAndGrad(float2 px, out float2 gradOut, out float cornerFadeOut)
 {
     gradOut = float2(0.0, 0.0);
+    cornerFadeOut = 1.0;
     if (SatOpacity <= 0.005 || SatRectPx.z < 2.0 || SatRectPx.w < 2.0)
         return 1e5;
 
     float2 halfSize = SatRectPx.zw * 0.5;
     float2 center = SatRectPx.xy + halfSize;
-    return SdRoundedRectC1(px - center, halfSize, SatCornerPx, gradOut);
+    return SdRoundedRectC1(px - center, halfSize, SatCornerPx, gradOut, cornerFadeOut);
 }
 
 float EvalCombinedSdf(float2 px)
 {
     float2 unused;
-    float dMain = EvalMainSdfAndGrad(px, unused);
-    float dSat = EvalSatSdfAndGrad(px, unused);
+    float unusedFade;
+    float dMain = EvalMainSdfAndGrad(px, unused, unusedFade);
+    float dSat = EvalSatSdfAndGrad(px, unused, unusedFade);
     if (MorphKPx > 0.01 && SatOpacity > 0.01 && MainOpacity > 0.01)
         return SmoothMin(dMain, dSat, MorphKPx);
     return min(dMain, dSat);
@@ -278,8 +281,9 @@ float4 main(PSInput input) : SV_Target
     float2 px = input.UV * CanvasSizePx;
 
     float2 gMain, gSat;
-    float dMain = EvalMainSdfAndGrad(px, gMain);
-    float dSat = EvalSatSdfAndGrad(px, gSat);
+    float fMain, fSat;
+    float dMain = EvalMainSdfAndGrad(px, gMain, fMain);
+    float dSat = EvalSatSdfAndGrad(px, gSat, fSat);
     bool isMorphing = (MorphKPx > 0.01 && SatOpacity > 0.01 && MainOpacity > 0.01);
     float d = isMorphing ? SmoothMin(dMain, dSat, MorphKPx) : min(dMain, dSat);
 
@@ -301,13 +305,18 @@ float4 main(PSInput input) : SV_Target
     if (coverage <= 0.001)
         return float4(0.0, 0.0, 0.0, shadowAlpha);
 
+    // Smooth blend weight between Main (0) and Satellite (1) across the droplet morph bridge
+    float shapeBlendT = isMorphing
+        ? smoothstep(-MorphKPx, MorphKPx, dMain - dSat)
+        : ((dSat < dMain) ? 1.0 : 0.0);
+
     // Smooth outward unit normal (analytical C1 when standalone Pill/Sat, finite difference for Notch/morph)
     float2 n;
+    float cornerFade;
     if (!isMorphing && (MainShape > 0.5 || dSat < dMain))
     {
-        float2 chosenGrad = (dSat < dMain) ? gSat : gMain;
-        float gLen = length(chosenGrad);
-        n = (gLen > 1e-4) ? (chosenGrad / gLen) : float2(0.0, 0.0);
+        n = (dSat < dMain) ? gSat : gMain;
+        cornerFade = (dSat < dMain) ? fSat : fMain;
     }
     else
     {
@@ -317,26 +326,22 @@ float4 main(PSInput input) : SV_Target
         float2 grad = float2(dx, dy);
         float gLen = length(grad);
         n = (gLen > 1e-4) ? (grad / gLen) : float2(0.0, 0.0);
+        cornerFade = lerp(fMain, fSat, shapeBlendT);
     }
 
-    // Active shape minimum dimension for automatic no-fold strain clamp
-    float minShapeDim = (dSat < dMain)
-        ? min(SatRectPx.z, SatRectPx.w)
-        : min(MainRectPx.z, MainRectPx.w);
+    // Smoothly blend active shape min dimension across morph bridge so rimWidth never jumps at dSat == dMain
+    float mainMinDim = min(MainRectPx.z, MainRectPx.w);
+    float satMinDim = min(SatRectPx.z, SatRectPx.w);
+    float minShapeDim = lerp(mainMinDim, satMinDim, shapeBlendT);
     float rimWidth = clamp(38.0 * DpiScale, 12.0, max(12.0, minShapeDim * 0.42));
 
     // Base blur/sharp interior mix (so Blur=0% looks crisp like clear glass)
     float bt = saturate(BlurAmount);
     float blurMixInterior = lerp(0.06, 1.0, smoothstep(0.0, 0.35, bt));
 
-    float2 baseSharpUv = CanvasPxToSharpUv(px);
-    float2 baseBlurUv = CanvasPxToBlurUv(px);
-    float3 baseSharp = SharpBackdrop.Sample(LinearClamp, baseSharpUv).rgb;
-    float3 baseBlur = BlurBackdrop.Sample(LinearClamp, baseBlurUv).rgb;
-    float3 glassRgb = lerp(baseSharp, baseBlur, blurMixInterior);
-
     // Broad convex meniscus refraction + 5-tap continuous anisotropic CA + outer rim clarity blend
     float refr = saturate(Refraction);
+    float3 glassRgb;
     if (d > -rimWidth && refr > 0.005)
     {
         float u = saturate(-d / rimWidth);
@@ -348,8 +353,9 @@ float4 main(PSInput input) : SV_Target
         float strain = (4.0 / 3.0) * (bendPx + 1.65 * caPx);
         float lensStrength = min(1.0, 0.65 * rimWidth / max(strain, 1e-4));
 
-        float dispPx = -bendPx * edgeAlign * lensStrength;
-        float caSignedPx = 0.88 * edgeAlign * caPx * lensStrength;
+        // Attenuate displacement by cornerFade so inner corner centers taper smoothly to zero without snapping
+        float dispPx = -bendPx * edgeAlign * lensStrength * cornerFade;
+        float caSignedPx = 0.88 * edgeAlign * caPx * lensStrength * cornerFade;
 
         float2 refrBlurUv = CanvasPxToBlurUv(px + n * dispPx);
         float3 blurRefr = float3(
@@ -384,6 +390,14 @@ float4 main(PSInput input) : SV_Target
         {
             glassRgb = blurRefr;
         }
+    }
+    else
+    {
+        float2 baseSharpUv = CanvasPxToSharpUv(px);
+        float2 baseBlurUv = CanvasPxToBlurUv(px);
+        float3 baseSharp = SharpBackdrop.Sample(LinearClamp, baseSharpUv).rgb;
+        float3 baseBlur = BlurBackdrop.Sample(LinearClamp, baseBlurUv).rgb;
+        glassRgb = lerp(baseSharp, baseBlur, blurMixInterior);
     }
 
     // Subtle Crystal/Smoky tint + curved adaptive WCAG AA dark scrim
@@ -439,16 +453,7 @@ float4 main(PSInput input) : SV_Target
     glassRgb = saturate(glassRgb + (1.0 - glassRgb) * rimEdge + (liquidSpec + cursorSpec) * float3(0.96, 0.98, 1.0));
 
     // Smooth SDF-proximity opacity blend for droplet morphing
-    float shapeOpacity;
-    if (MorphKPx > 0.01)
-    {
-        float blendT = smoothstep(-MorphKPx, MorphKPx, dMain - dSat);
-        shapeOpacity = lerp(saturate(MainOpacity), saturate(SatOpacity), blendT);
-    }
-    else
-    {
-        shapeOpacity = (dSat < dMain) ? saturate(SatOpacity) : saturate(MainOpacity);
-    }
+    float shapeOpacity = lerp(saturate(MainOpacity), saturate(SatOpacity), shapeBlendT);
 
     float glassAlpha = coverage * shapeOpacity;
     float outAlpha = glassAlpha + shadowAlpha * (1.0 - glassAlpha);

@@ -20,6 +20,7 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
     private IDXGIOutputDuplication? _duplication;
     private ID3D11Texture2D? _cachedFrameTex;
     private RectPx _cachedRegionLocalPx;
+    private ulong _textureGeneration;
     private bool _frameAcquired;
     private bool _disposed;
     private OutduplMoveRect[] _moveBuffer = new OutduplMoveRect[32];
@@ -261,7 +262,7 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         {
             var res = _duplication.AcquireNextFrame((uint)Math.Max(0, timeoutMs), out var frameInfo, out var desktopResource);
             if (res == DxgiErrorWaitTimeout)
-                return new BackdropAcquireResult(true, false, false, false, false, _cachedFrameTex, _cachedRegionLocalPx.Left, _cachedRegionLocalPx.Top);
+                return new BackdropAcquireResult(true, false, false, false, false, _cachedFrameTex, _cachedRegionLocalPx.Left, _cachedRegionLocalPx.Top, CacheUpdated: false, TextureGeneration: _textureGeneration);
 
             if (res == DxgiErrorAccessLost)
                 return new BackdropAcquireResult(false, false, false, false, true, null);
@@ -283,6 +284,16 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
                 int frameW = (int)srcDesc.Width;
                 int frameH = (int)srcDesc.Height;
                 var clampedCacheRegion = ClampCacheRegion(maxCacheRegionLocalPx, frameW, frameH);
+
+                // Ignore uninitialized cursor-only packets before any real desktop frame has been presented
+                if (_cachedFrameTex is null &&
+                    frameInfo.LastPresentTime == 0 &&
+                    frameInfo.AccumulatedFrames == 0 &&
+                    frameInfo.TotalMetadataBufferSize == 0)
+                {
+                    ReleaseCurrentFrame();
+                    return new BackdropAcquireResult(true, false, false, false, false, null);
+                }
 
                 if (frameInfo.AccumulatedFrames == 0 && frameInfo.TotalMetadataBufferSize == 0)
                 {
@@ -332,7 +343,8 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
                     _cachedFrameTex,
                     _cachedRegionLocalPx.Left,
                     _cachedRegionLocalPx.Top,
-                    CacheUpdated: cacheUpdated);
+                    CacheUpdated: cacheUpdated,
+                    TextureGeneration: _textureGeneration);
             }
         }
         catch (SharpGenException ex)
@@ -474,6 +486,7 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             MiscFlags = ResourceOptionFlags.None
         };
         _cachedFrameTex = _device.CreateTexture2D(copyDesc);
+        _textureGeneration++;
     }
 
     private void ReleaseCurrentFrame()

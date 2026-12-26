@@ -48,11 +48,13 @@ public sealed class LiquidGlassRenderer : IDisposable
 
     private IBackdropCaptureSource? _capture;
     private DirectCompositionBackdropWindow? _backdropWindow;
+    private IntPtr _anchorNotchHwnd;
     private int _canvasW;
     private int _canvasH;
 
-    // Direct SRV wrapping acquire.Texture (zero _roiSharpTex intermediate copy)
+    // Direct SRV wrapping acquire.Texture keyed by (NativePointer, TextureGeneration) to prevent stale pointer-reuse aliasing
     private IntPtr _sharpSourceTexPtr;
+    private ulong _sharpSourceGeneration;
     private ID3D11ShaderResourceView? _sharpSourceSrv;
 
     // Tightly sized Dual Kawase blur cache for maxCacheRegionLocalPx
@@ -100,7 +102,7 @@ public sealed class LiquidGlassRenderer : IDisposable
         !_lumaReadbackPending &&
         Math.Abs(_smoothedLuminance - _targetLuminance) < 0.006;
 
-    public event Action<string>? Degraded;
+    public event Action<LiquidGlassRenderer, string>? Degraded;
 
     public bool Initialize(string? monitorDeviceName, RectPx monitorBoundsPx, int canvasWidthPx, int canvasHeightPx)
     {
@@ -148,7 +150,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             _backdropWindow = new DirectCompositionBackdropWindow();
             if (!_backdropWindow.Initialize(_device, cw, ch))
             {
-                Fail("Không khởi tạo được cửa sổ DirectComposition cho Liquid Glass.");
+                Fail(_backdropWindow.LastError ?? "Không khởi tạo được cửa sổ DirectComposition cho Liquid Glass.");
                 return false;
             }
 
@@ -176,29 +178,39 @@ public sealed class LiquidGlassRenderer : IDisposable
 
     public void SyncWindow(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx, bool visible)
     {
-        if (_disposed || _backdropWindow is null || _device is null)
+        if (_disposed || _backdropWindow is null || _device is null || _context is null)
             return;
+
+        if (notchHwnd != IntPtr.Zero)
+            _anchorNotchHwnd = notchHwnd;
 
         int cw = Math.Max(16, widthPx);
         int ch = Math.Max(16, heightPx);
         if (cw != _canvasW || ch != _canvasH)
         {
-            if (_backdropWindow.Resize(_device, cw, ch))
+            if (!_backdropWindow.Resize(_device, _context, cw, ch))
             {
-                _canvasW = cw;
-                _canvasH = ch;
-                _blurCacheValid = false;
-                _hasRenderedOnce = false;
+                Fail("Không thay đổi được kích thước bề mặt DirectComposition.");
+                return;
             }
+            _canvasW = cw;
+            _canvasH = ch;
+            _blurCacheValid = false;
+            _hasRenderedOnce = false;
         }
 
-        _backdropWindow.SyncBoundsAndZOrder(notchHwnd, xPx, yPx, cw, ch, visible);
+        if (!_backdropWindow.SyncBoundsAndZOrder(notchHwnd, xPx, yPx, cw, ch, visible))
+        {
+            Fail(_backdropWindow.LastError ?? "Không thể duy trì ẩn cửa sổ kính khỏi chụp màn hình.");
+        }
     }
 
     public void ReanchorBehind(IntPtr notchHwnd)
     {
         if (_disposed || _backdropWindow is null)
             return;
+        if (notchHwnd != IntPtr.Zero)
+            _anchorNotchHwnd = notchHwnd;
         _backdropWindow.ReanchorBehind(notchHwnd);
     }
 
@@ -238,7 +250,7 @@ public sealed class LiquidGlassRenderer : IDisposable
         int ch = Math.Max(16, input.CanvasHeightPx);
         if (cw != _canvasW || ch != _canvasH)
         {
-            if (!_backdropWindow.Resize(_device, cw, ch))
+            if (!_backdropWindow.Resize(_device, _context, cw, ch))
             {
                 HandleRuntimeFailure("Không thay đổi được kích thước swapchain DirectComposition.");
                 return false;
@@ -319,8 +331,8 @@ public sealed class LiquidGlassRenderer : IDisposable
 
             var cacheRegionOnTex = new RectPx(cLeft, cTop, cacheW, cacheH);
 
-            // Reuse SRV directly on acquire.Texture (recreated only if backing pointer changes)
-            if (!EnsureSharpSourceSrv(acquire.Texture))
+            // Reuse SRV directly on acquire.Texture keyed by (pointer, generation)
+            if (!EnsureSharpSourceSrv(acquire.Texture, acquire.TextureGeneration))
                 return false;
 
             int halfW = Math.Max(2, cacheW / 2);
@@ -547,7 +559,18 @@ public sealed class LiquidGlassRenderer : IDisposable
             _context.Draw(3, 0);
             _context.PSSetShaderResources(0, _nullSrv3);
 
-            _backdropWindow.Present();
+            _backdropWindow.EnsureAnchoredBehind(_anchorNotchHwnd);
+            var presentStatus = _backdropWindow.Present();
+            if (presentStatus == BackdropPresentStatus.DeviceLost)
+            {
+                Fail("Thiết bị GPU vừa được khởi động lại; đã chuyển sang nền kính tĩnh.");
+                return false;
+            }
+            if (presentStatus == BackdropPresentStatus.TransientFailure)
+            {
+                HandleRuntimeFailure("Không thể trình chiếu khung hình DirectComposition.");
+                return false;
+            }
             _hasRenderedOnce = true;
 
             if (acquire.HasNewFrame)
@@ -572,15 +595,16 @@ public sealed class LiquidGlassRenderer : IDisposable
                Math.Abs(current.Height - previous.Height) >= thresholdPx;
     }
 
-    private bool EnsureSharpSourceSrv(ID3D11Texture2D texture)
+    private bool EnsureSharpSourceSrv(ID3D11Texture2D texture, ulong generation)
     {
         IntPtr ptr = texture.NativePointer;
-        if (_sharpSourceSrv is not null && _sharpSourceTexPtr == ptr)
+        if (_sharpSourceSrv is not null && _sharpSourceTexPtr == ptr && _sharpSourceGeneration == generation)
             return true;
 
         ReleaseSharpSourceSrv();
         _sharpSourceSrv = _device!.CreateShaderResourceView(texture);
         _sharpSourceTexPtr = ptr;
+        _sharpSourceGeneration = generation;
         _blurCacheValid = false;
         return _sharpSourceSrv is not null;
     }
@@ -590,6 +614,7 @@ public sealed class LiquidGlassRenderer : IDisposable
         _sharpSourceSrv?.Dispose();
         _sharpSourceSrv = null;
         _sharpSourceTexPtr = IntPtr.Zero;
+        _sharpSourceGeneration = 0;
     }
 
     private void TryReadPendingLuminance()
@@ -922,7 +947,7 @@ public sealed class LiquidGlassRenderer : IDisposable
         FallbackReason = reason;
         IsActive = false;
         DisposeResources();
-        Degraded?.Invoke(reason);
+        Degraded?.Invoke(this, reason);
     }
 
     private static byte[] LoadShaderBytes(string resourceName)
@@ -963,6 +988,7 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         _backdropWindow?.Dispose();
         _backdropWindow = null;
+        _anchorNotchHwnd = IntPtr.Zero;
         _canvasW = 0;
         _canvasH = 0;
         _hasRenderedOnce = false;

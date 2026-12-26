@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using FloatingIsland.Core.Theme;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
+using Vortice.Mathematics;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
@@ -47,6 +48,10 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
     // Pool thread only swaps _pendingFrame under _sync; ALL D3D11 ImmediateContext work runs strictly on UI thread in AcquireFrame.
     private Direct3D11CaptureFrame? _pendingFrame;
     private ID3D11Texture2D? _uiLatestTexture;
+    private RectPx _cachedRegionLocalPx;
+    private ulong _textureGeneration;
+    private int _lastPoolWidth;
+    private int _lastPoolHeight;
     private bool _disposed;
     private readonly object _sync = new();
 
@@ -69,7 +74,15 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         _framePool = framePool;
         _session = session;
         MonitorBoundsPx = monitorBoundsPx;
+        _lastPoolWidth = item.Size.Width;
+        _lastPoolHeight = item.Size.Height;
+        _item.Closed += OnItemClosed;
         _framePool.FrameArrived += OnFrameArrived;
+    }
+
+    private void OnItemClosed(GraphicsCaptureItem sender, object args)
+    {
+        CaptureDegraded?.Invoke("Cửa sổ/màn hình chụp WGC đã đóng.");
     }
 
     public static WgcBackdropSource? TryCreate(
@@ -246,8 +259,18 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         }
     }
 
-    private unsafe bool CopyFrameSurfaceToUiTexture(Direct3D11CaptureFrame frame)
+    private unsafe bool CopyFrameSurfaceToUiTexture(Direct3D11CaptureFrame frame, RectPx maxCacheRegionLocalPx)
     {
+        var contentSize = frame.ContentSize;
+        if (_framePool is not null && _winrtDevice is not null &&
+            contentSize.Width > 0 && contentSize.Height > 0 &&
+            (contentSize.Width != _lastPoolWidth || contentSize.Height != _lastPoolHeight))
+        {
+            _lastPoolWidth = contentSize.Width;
+            _lastPoolHeight = contentSize.Height;
+            _framePool.Recreate(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, contentSize);
+        }
+
         var surface = frame.Surface;
         if (surface is null)
             return false;
@@ -272,11 +295,18 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
                     return false;
 
                 using var srcTex = new ID3D11Texture2D(texPtr);
-                EnsureUiTexture(srcTex.Description);
+                var srcDesc = srcTex.Description;
+                int srcW = (int)srcDesc.Width;
+                int srcH = (int)srcDesc.Height;
+                var clamped = ClampCacheRegion(maxCacheRegionLocalPx, srcW, srcH);
+
+                EnsureUiTexture(clamped.Width, clamped.Height);
                 if (_uiLatestTexture is null)
                     return false;
 
-                _device.ImmediateContext.CopyResource(_uiLatestTexture, srcTex);
+                var srcBox = new Box(clamped.Left, clamped.Top, 0, clamped.Right, clamped.Bottom, 1);
+                _device.ImmediateContext.CopySubresourceRegion(_uiLatestTexture, 0, 0, 0, 0, srcTex, 0, srcBox);
+                _cachedRegionLocalPx = clamped;
                 return true;
             }
             finally
@@ -290,12 +320,28 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         }
     }
 
-    private void EnsureUiTexture(Texture2DDescription desc)
+    private static RectPx ClampCacheRegion(RectPx requested, int frameW, int frameH)
     {
+        if (requested.IsEmpty)
+            return new RectPx(0, 0, frameW, frameH);
+
+        int left = Math.Clamp(requested.Left, 0, frameW);
+        int top = Math.Clamp(requested.Top, 0, frameH);
+        int right = Math.Clamp(requested.Right, 0, frameW);
+        int bottom = Math.Clamp(requested.Bottom, 0, frameH);
+        int w = right - left;
+        int h = bottom - top;
+        return w > 0 && h > 0 ? new RectPx(left, top, w, h) : new RectPx(0, 0, frameW, frameH);
+    }
+
+    private void EnsureUiTexture(int width, int height)
+    {
+        int w = Math.Max(1, width);
+        int h = Math.Max(1, height);
         if (_uiLatestTexture is not null)
         {
             var cur = _uiLatestTexture.Description;
-            if (cur.Width == desc.Width && cur.Height == desc.Height && cur.Format == Format.B8G8R8A8_UNorm)
+            if ((int)cur.Width == w && (int)cur.Height == h && cur.Format == Format.B8G8R8A8_UNorm)
                 return;
             _uiLatestTexture.Dispose();
             _uiLatestTexture = null;
@@ -303,8 +349,8 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
 
         _uiLatestTexture = _device.CreateTexture2D(new Texture2DDescription
         {
-            Width = desc.Width,
-            Height = desc.Height,
+            Width = (uint)w,
+            Height = (uint)h,
             MipLevels = 1,
             ArraySize = 1,
             Format = Format.B8G8R8A8_UNorm,
@@ -314,6 +360,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
             CPUAccessFlags = CpuAccessFlags.None,
             MiscFlags = ResourceOptionFlags.None
         });
+        _textureGeneration++;
     }
 
     public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0)
@@ -328,14 +375,34 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         }
 
         if (frame is null)
-            return new BackdropAcquireResult(true, false, false, false, false, _uiLatestTexture, TextureOffsetX: 0, TextureOffsetY: 0);
+            return new BackdropAcquireResult(
+                true,
+                false,
+                false,
+                false,
+                false,
+                _uiLatestTexture,
+                TextureOffsetX: _cachedRegionLocalPx.Left,
+                TextureOffsetY: _cachedRegionLocalPx.Top,
+                CacheUpdated: false,
+                TextureGeneration: _textureGeneration);
 
         try
         {
             using (frame)
             {
-                bool copied = CopyFrameSurfaceToUiTexture(frame);
-                return new BackdropAcquireResult(true, copied, copied, false, false, _uiLatestTexture, TextureOffsetX: 0, TextureOffsetY: 0, CacheUpdated: copied);
+                bool copied = CopyFrameSurfaceToUiTexture(frame, maxCacheRegionLocalPx);
+                return new BackdropAcquireResult(
+                    true,
+                    copied,
+                    copied,
+                    false,
+                    false,
+                    _uiLatestTexture,
+                    TextureOffsetX: _cachedRegionLocalPx.Left,
+                    TextureOffsetY: _cachedRegionLocalPx.Top,
+                    CacheUpdated: copied,
+                    TextureGeneration: _textureGeneration);
             }
         }
         catch (Exception ex)
@@ -368,12 +435,17 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
 
         try { _session?.Dispose(); } catch { }
         _session = null;
-        _item = null;
+        if (_item is not null)
+        {
+            try { _item.Closed -= OnItemClosed; } catch { }
+            _item = null;
+        }
 
         try { _winrtDevice?.Dispose(); } catch { }
         _winrtDevice = null;
 
         _uiLatestTexture?.Dispose();
         _uiLatestTexture = null;
+        _cachedRegionLocalPx = RectPx.Empty;
     }
 }

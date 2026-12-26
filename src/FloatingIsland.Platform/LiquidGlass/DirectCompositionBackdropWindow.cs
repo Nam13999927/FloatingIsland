@@ -1,33 +1,56 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using SharpGen.Runtime;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 
 namespace FloatingIsland.Platform.LiquidGlass;
 
+public enum BackdropPresentStatus
+{
+    Ok,
+    TransientFailure,
+    DeviceLost
+}
+
 /// <summary>
-/// Unowned click-through Win32 WS_EX_NOREDIRECTIONBITMAP companion window backed by
-/// DirectComposition + premultiplied FlipDiscard IDXGISwapChain1. Anchored directly
-/// behind NotchWindow in the Topmost z-order band with WDA_EXCLUDEFROMCAPTURE applied
-/// so WPF never pays D3D9Ex/D3DImage readback overhead and refreshes at native Hz.
+/// Unowned click-through Win32 WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT
+/// companion window backed by DirectComposition + premultiplied FlipDiscard IDXGISwapChain1.
+/// Anchored strictly behind NotchWindow in the Topmost z-order band via WM_WINDOWPOSCHANGING
+/// clamping and GW_HWNDNEXT verification, with WDA_EXCLUDEFROMCAPTURE verified on creation/show.
 /// </summary>
 public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
 {
     private const string WindowClassName = "FloatingIsland.LiquidGlassBackdrop";
     private const uint WsPopup = 0x80000000;
     private const uint WsExNoRedirectionBitmap = 0x00200000;
+    private const uint WsExLayered = 0x00080000;
     private const uint WsExTransparent = 0x00000020;
     private const uint WsExToolWindow = 0x00000080;
     private const uint WsExNoActivate = 0x08000000;
     private const uint WsExTopmost = 0x00000008;
     private const uint WdaExcludeFromCapture = 0x00000011;
 
+    private const uint WmMouseActivate = 0x0021;
+    private const uint WmWindowPosChanging = 0x0046;
+    private const uint WmNcHitTest = 0x0084;
+    private const int HtTransparent = -1;
+    private const int MaNoActivateAndEat = 4;
+
+    private const int GwlExStyle = -20;
+    private const uint GwHwndNext = 2;
+
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private const uint SwpHideWindow = 0x0080;
     private const uint SwpNoSendChanging = 0x0400;
     private const int SwHide = 0;
+
+    private static readonly Result DxgiErrorDeviceRemoved = new(unchecked((int)0x887A0005));
+    private static readonly Result DxgiErrorDeviceReset = new(unchecked((int)0x887A0007));
 
     private static readonly IntPtr HwndTopmost = new(-1);
     private static readonly Guid IidIDCompositionDevice = new("C37EA93A-E7AA-450D-B16F-9746CB0407F3");
@@ -35,7 +58,20 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
     private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     private static readonly object ClassLock = new();
     private static readonly WndProcDelegate StaticWndProc = WndProc;
+    private static readonly ConcurrentDictionary<IntPtr, IntPtr> AnchorByBackdropHwnd = new();
     private static bool _classRegistered;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowPos
+    {
+        public IntPtr hwnd;
+        public IntPtr hwndInsertAfter;
+        public int x;
+        public int y;
+        public int cx;
+        public int cy;
+        public uint flags;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct WndClassExW
@@ -95,6 +131,12 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
         uint uFlags);
 
     [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 
     [DllImport("dcomp.dll", ExactSpelling = true)]
@@ -117,11 +159,15 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
     public int WidthPx { get; private set; }
     public int HeightPx { get; private set; }
     public bool IsVisible => _isVisible;
+    public bool IsCaptureExcluded { get; private set; }
+    public string? LastError { get; private set; }
 
     public bool Initialize(ID3D11Device device, int widthPx, int heightPx)
     {
         Dispose();
         _disposed = false;
+        LastError = null;
+        IsCaptureExcluded = false;
 
         int w = Math.Max(16, widthPx);
         int h = Math.Max(16, heightPx);
@@ -129,10 +175,14 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
         try
         {
             if (!EnsureClassRegistered())
+            {
+                LastError = "Không đăng ký được lớp cửa sổ DirectComposition.";
                 return false;
+            }
 
             IntPtr hInstance = GetModuleHandleW(null);
-            uint exStyle = WsExNoRedirectionBitmap | WsExTransparent | WsExToolWindow | WsExNoActivate | WsExTopmost;
+            // WS_EX_LAYERED is mandatory alongside WS_EX_TRANSPARENT for top-level click-through on Windows.
+            uint exStyle = WsExNoRedirectionBitmap | WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate | WsExTopmost;
             _hwnd = CreateWindowExW(
                 exStyle,
                 WindowClassName,
@@ -148,10 +198,19 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
                 IntPtr.Zero);
 
             if (_hwnd == IntPtr.Zero)
+            {
+                LastError = "Không tạo được cửa sổ DirectComposition.";
                 return false;
+            }
 
             // Exclude glass shell itself from DXGI/WGC capture to prevent recursion
-            SetWindowDisplayAffinity(_hwnd, WdaExcludeFromCapture);
+            if (!SetWindowDisplayAffinity(_hwnd, WdaExcludeFromCapture))
+            {
+                LastError = "Không thể ẩn cửa sổ kính khỏi chụp màn hình (WDA_EXCLUDEFROMCAPTURE).";
+                Dispose();
+                return false;
+            }
+            IsCaptureExcluded = true;
 
             using var dxgiDevice = device.QueryInterface<IDXGIDevice>();
             using var adapter = dxgiDevice.GetParent<IDXGIAdapter>();
@@ -161,6 +220,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             int hr = DCompositionCreateDevice(dxgiDevice.NativePointer, ref dcompIid, out _dcompDevice);
             if (hr < 0 || _dcompDevice == IntPtr.Zero)
             {
+                LastError = "Không khởi tạo được IDCompositionDevice.";
                 Dispose();
                 return false;
             }
@@ -183,6 +243,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             _swapChain = factory2.CreateSwapChainForComposition(device, desc);
             if (_swapChain is null)
             {
+                LastError = "Không tạo được swapchain DirectComposition.";
                 Dispose();
                 return false;
             }
@@ -193,6 +254,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             hr = createTargetForHwnd(_dcompDevice, _hwnd, 1, out _dcompTarget);
             if (hr < 0 || _dcompTarget == IntPtr.Zero)
             {
+                LastError = "Không gắn được DirectComposition target vào cửa sổ kính.";
                 Dispose();
                 return false;
             }
@@ -202,6 +264,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             hr = createVisual(_dcompDevice, out _dcompVisual);
             if (hr < 0 || _dcompVisual == IntPtr.Zero)
             {
+                LastError = "Không tạo được DirectComposition visual.";
                 Dispose();
                 return false;
             }
@@ -212,6 +275,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             hr = setContent(_dcompVisual, _swapChain.NativePointer);
             if (hr < 0)
             {
+                LastError = "Không gắn được swapchain vào DirectComposition visual.";
                 Dispose();
                 return false;
             }
@@ -222,12 +286,14 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             hr = setRoot(_dcompTarget, _dcompVisual);
             if (hr < 0)
             {
+                LastError = "Không gắn được DirectComposition root visual.";
                 Dispose();
                 return false;
             }
 
             if (!CreateBackBufferRtv(device))
             {
+                LastError = "Không tạo được RenderTargetView cho swapchain.";
                 Dispose();
                 return false;
             }
@@ -237,14 +303,15 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             HeightPx = h;
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            LastError = $"Lỗi khởi tạo DirectComposition: {ex.Message}";
             Dispose();
             return false;
         }
     }
 
-    public bool Resize(ID3D11Device device, int widthPx, int heightPx)
+    public bool Resize(ID3D11Device device, ID3D11DeviceContext context, int widthPx, int heightPx)
     {
         if (_disposed || _swapChain is null)
             return false;
@@ -259,6 +326,10 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
 
         try
         {
+            // Explicitly unbind and flush before ResizeBuffers so DXGI never fails with DXGI_ERROR_INVALID_CALL
+            context.OMSetRenderTargets(null as ID3D11RenderTargetView ?? null!);
+            context.Flush();
+
             var res = _swapChain.ResizeBuffers(2, (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
             if (res.Failure)
                 return false;
@@ -277,29 +348,43 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
         }
     }
 
-    public void SyncBoundsAndZOrder(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx, bool visible)
+    public bool SyncBoundsAndZOrder(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx, bool visible)
     {
         if (_disposed || _hwnd == IntPtr.Zero)
-            return;
+            return false;
+
+        if (notchHwnd != IntPtr.Zero)
+        {
+            AnchorByBackdropHwnd[_hwnd] = notchHwnd;
+            EnsureNotchIsTopmost(notchHwnd);
+        }
 
         if (!visible)
         {
             Hide();
-            return;
+            return true;
         }
 
         int w = Math.Max(16, widthPx);
         int h = Math.Max(16, heightPx);
-        uint flags = SwpNoActivate | SwpNoSendChanging;
+        uint flags = SwpNoActivate;
         if (!_isVisible)
         {
-            SetWindowDisplayAffinity(_hwnd, WdaExcludeFromCapture);
+            if (!SetWindowDisplayAffinity(_hwnd, WdaExcludeFromCapture))
+            {
+                IsCaptureExcluded = false;
+                LastError = "Không thể duy trì ẩn cửa sổ kính khỏi chụp màn hình.";
+                Hide();
+                return false;
+            }
+            IsCaptureExcluded = true;
             flags |= SwpShowWindow;
             _isVisible = true;
         }
 
         IntPtr insertAfter = notchHwnd != IntPtr.Zero ? notchHwnd : HwndTopmost;
         SetWindowPos(_hwnd, insertAfter, xPx, yPx, w, h, flags);
+        return true;
     }
 
     public void ReanchorBehind(IntPtr notchHwnd)
@@ -307,7 +392,18 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
         if (_disposed || _hwnd == IntPtr.Zero || !_isVisible || notchHwnd == IntPtr.Zero)
             return;
 
-        SetWindowPos(_hwnd, notchHwnd, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoSendChanging);
+        AnchorByBackdropHwnd[_hwnd] = notchHwnd;
+        EnsureNotchIsTopmost(notchHwnd);
+        SetWindowPos(_hwnd, notchHwnd, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+    }
+
+    public void EnsureAnchoredBehind(IntPtr notchHwnd)
+    {
+        if (_disposed || _hwnd == IntPtr.Zero || !_isVisible || notchHwnd == IntPtr.Zero)
+            return;
+
+        if (GetWindow(notchHwnd, GwHwndNext) != _hwnd)
+            ReanchorBehind(notchHwnd);
     }
 
     public void Hide()
@@ -317,25 +413,56 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
 
         if (_isVisible)
         {
-            SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpHideWindow | SwpNoSendChanging);
+            SetWindowPos(
+                _hwnd,
+                IntPtr.Zero,
+                0,
+                0,
+                0,
+                0,
+                SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpHideWindow | SwpNoSendChanging);
             ShowWindow(_hwnd, SwHide);
             _isVisible = false;
         }
     }
 
-    public bool Present()
+    public BackdropPresentStatus Present()
     {
         if (_disposed || _swapChain is null)
-            return false;
+            return BackdropPresentStatus.TransientFailure;
 
         try
         {
             var res = _swapChain.Present(0, PresentFlags.None);
-            return res.Success;
+            if (res.Success)
+                return BackdropPresentStatus.Ok;
+
+            if (res == DxgiErrorDeviceRemoved || res == DxgiErrorDeviceReset)
+                return BackdropPresentStatus.DeviceLost;
+
+            return BackdropPresentStatus.TransientFailure;
+        }
+        catch (SharpGenException ex)
+        {
+            if (ex.ResultCode == DxgiErrorDeviceRemoved || ex.ResultCode == DxgiErrorDeviceReset)
+                return BackdropPresentStatus.DeviceLost;
+            return BackdropPresentStatus.TransientFailure;
         }
         catch
         {
-            return false;
+            return BackdropPresentStatus.TransientFailure;
+        }
+    }
+
+    private static void EnsureNotchIsTopmost(IntPtr notchHwnd)
+    {
+        if (notchHwnd == IntPtr.Zero)
+            return;
+
+        int exStyle = GetWindowLongW(notchHwnd, GwlExStyle);
+        if ((exStyle & (int)WsExTopmost) == 0)
+        {
+            SetWindowPos(notchHwnd, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
         }
     }
 
@@ -398,8 +525,30 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
         }
     }
 
-    private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) =>
-        DefWindowProcW(hWnd, msg, wParam, lParam);
+    private static IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == WmNcHitTest)
+            return new IntPtr(HtTransparent);
+
+        if (msg == WmMouseActivate)
+            return new IntPtr(MaNoActivateAndEat);
+
+        if (msg == WmWindowPosChanging && lParam != IntPtr.Zero)
+        {
+            var wp = (WindowPos*)lParam;
+            wp->flags |= SwpNoActivate;
+            if ((wp->flags & SwpNoZOrder) == 0 &&
+                AnchorByBackdropHwnd.TryGetValue(hWnd, out IntPtr anchor) &&
+                anchor != IntPtr.Zero &&
+                anchor != hWnd)
+            {
+                wp->hwndInsertAfter = anchor;
+            }
+            return IntPtr.Zero;
+        }
+
+        return DefWindowProcW(hWnd, msg, wParam, lParam);
+    }
 
     public void Dispose()
     {
@@ -407,7 +556,25 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             return;
         _disposed = true;
 
+        if (_hwnd != IntPtr.Zero)
+            AnchorByBackdropHwnd.TryRemove(_hwnd, out _);
+
         Hide();
+
+        // Explicitly detach visual tree and commit so DWM drops it on the same frame
+        if (_dcompTarget != IntPtr.Zero)
+        {
+            var targetVtbl = *(IntPtr**)_dcompTarget;
+            var setRoot = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)targetVtbl[3];
+            _ = setRoot(_dcompTarget, IntPtr.Zero);
+        }
+        if (_dcompVisual != IntPtr.Zero)
+        {
+            var visVtbl = *(IntPtr**)_dcompVisual;
+            var setContent = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)visVtbl[15];
+            _ = setContent(_dcompVisual, IntPtr.Zero);
+        }
+        Commit();
 
         _backBufferRtv?.Dispose();
         _backBufferRtv = null;
@@ -434,6 +601,7 @@ public sealed unsafe class DirectCompositionBackdropWindow : IDisposable
             DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
         }
+        IsCaptureExcluded = false;
         WidthPx = 0;
         HeightPx = 0;
     }

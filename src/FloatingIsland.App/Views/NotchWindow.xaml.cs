@@ -124,6 +124,8 @@ public partial class NotchWindow : Window
     private double _lastCursorCanvasDipX = FixedCanvasWidth / 2.0;
     private double _lastCursorCanvasDipY = 18.0;
     private DateTimeOffset _lastCursorMoveUtc = DateTimeOffset.MinValue;
+    private bool _contentClipDirty;
+    private DateTimeOffset _lastHoverStepUtc = DateTimeOffset.MinValue;
     private double _liquidGlassHoverIntensity;
     private bool _isPointerInsideForGlass;
     private readonly System.Diagnostics.Stopwatch _glassClock = System.Diagnostics.Stopwatch.StartNew();
@@ -248,6 +250,7 @@ public partial class NotchWindow : Window
         _viewModel.LocalSendTab.PropertyChanged += OnLocalSendTabPropertyChanged;
         _viewModel.LocalSendTab.Peers.CollectionChanged += OnPeersCollectionChanged;
         _animator.FrameStepped += OnAnimatorFrameStepped;
+        Loaded += OnNotchWindowLoaded;
 
         RegisterSpringChannels();
 
@@ -300,7 +303,7 @@ public partial class NotchWindow : Window
             Chrome.Width = _curW;
             ShadowLayer.Width = _curW;
             ContentHost.Width = _curW;
-            UpdateContentClip();
+            _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandWidthDamping);
 
         _animator.Register("Height", 36, v =>
@@ -310,7 +313,7 @@ public partial class NotchWindow : Window
             Chrome.Height = renderH;
             ShadowLayer.Height = renderH;
             ContentHost.Height = renderH;
-            UpdateContentClip();
+            _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("TopOffset", 0, v =>
@@ -323,14 +326,14 @@ public partial class NotchWindow : Window
         {
             Chrome.CornerRadius = v;
             ShadowLayer.CornerRadius = v;
-            UpdateContentClip();
+            _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("Ear", PillLayoutMath.NotchEarRadius, v =>
         {
             Chrome.EarRadius = v;
             ShadowLayer.EarRadius = v;
-            UpdateContentClip();
+            _contentClipDirty = true;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("ShellOpacity", 1.0, v =>
@@ -435,6 +438,12 @@ public partial class NotchWindow : Window
 
     private void OnAnimatorFrameStepped()
     {
+        if (_contentClipDirty)
+        {
+            _contentClipDirty = false;
+            UpdateContentClip();
+        }
+
         if (_satExiting)
         {
             if (ShouldUseDropletMorph())
@@ -609,6 +618,11 @@ public partial class NotchWindow : Window
         _clipboardMonitor?.Attach(_hwnd);
         PositionFixedCanvasOnMonitor();
         ApplyVisualState(_viewModel.EvaluateState(), snap: true, forceTargetUpdate: true);
+    }
+
+    private void OnNotchWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnNotchWindowLoaded;
         SyncLiquidGlassHost(rebuildIfRunning: true);
     }
 
@@ -627,9 +641,12 @@ public partial class NotchWindow : Window
         }
 
         // WM_WINDOWPOSCHANGED: keep unowned DirectComposition glass HWND anchored immediately behind NotchWindow
-        if (msg == 0x0047)
+        if (msg == 0x0047 && lParam != IntPtr.Zero)
         {
-            if (IsLiquidGlassLiveActive && Visibility == Visibility.Visible)
+            int wpFlags = System.Runtime.InteropServices.Marshal.ReadInt32(lParam, IntPtr.Size * 2 + 16);
+            bool isHiding = (wpFlags & 0x0080) != 0;   // SWP_HIDEWINDOW
+            bool noZOrder = (wpFlags & 0x0004) != 0;   // SWP_NOZORDER
+            if (!isHiding && !noZOrder && IsLiquidGlassLiveActive && Visibility == Visibility.Visible)
                 _liquidGlassHost?.ReanchorBehind(_hwnd);
         }
 
@@ -787,7 +804,13 @@ public partial class NotchWindow : Window
         }
 
         // Enforce self-capture exclusion strictly before starting live backdrop capture
-        WindowAffinityHelper.Apply(_hwnd, true);
+        if (!WindowAffinityHelper.Apply(_hwnd, true))
+        {
+            _liquidGlassFallbackLatched = true;
+            ApplyLiquidGlassChromeOverride(false);
+            UpdateLiquidGlassFallbackReason("Không thể ẩn đảo khỏi chụp màn hình (WDA_EXCLUDEFROMCAPTURE) — dùng nền kính tĩnh.");
+            return;
+        }
 
         if (_liquidGlassHost is null)
         {
@@ -953,8 +976,14 @@ public partial class NotchWindow : Window
             satOpacity,
             gapDip);
 
+        var hoverNowUtc = DateTimeOffset.UtcNow;
+        double hoverDt = _lastHoverStepUtc == DateTimeOffset.MinValue
+            ? 1.0 / 60.0
+            : Math.Clamp((hoverNowUtc - _lastHoverStepUtc).TotalSeconds, 0.001, 0.25);
+        _lastHoverStepUtc = hoverNowUtc;
         double targetHover = _isPointerInsideForGlass ? 1.0 : 0.0;
-        _liquidGlassHoverIntensity += (targetHover - _liquidGlassHoverIntensity) * 0.22;
+        double hoverAlpha = 1.0 - Math.Exp(-hoverDt / 0.08);
+        _liquidGlassHoverIntensity += (targetHover - _liquidGlassHoverIntensity) * hoverAlpha;
         if (Math.Abs(_liquidGlassHoverIntensity - targetHover) <= 0.01)
             _liquidGlassHoverIntensity = targetHover;
 
@@ -1714,23 +1743,34 @@ public partial class NotchWindow : Window
         {
             Visibility = Visibility.Visible;
             if (_settings.Theme == IslandTheme.LiquidGlass && !_isHighContrastActive && !_isReduceTransparencyActive && !_liquidGlassFallbackLatched)
-                WindowAffinityHelper.Apply(_hwnd, true);
-            var (cx, cy, cw, ch) = _lastCanvasBoundsPx;
-            if (cw <= 0 || ch <= 0)
             {
-                var (sx, sy) = GetEffectiveDpiScale();
-                (cx, cy, cw, ch) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
-                    _cachedMonitor.Bounds.Left,
-                    _cachedMonitor.Bounds.Top,
-                    _cachedMonitor.Bounds.Width,
-                    sx,
-                    sy,
-                    FixedCanvasWidth,
-                    FixedCanvasHeight);
-                _lastCanvasBoundsPx = (cx, cy, cw, ch);
+                if (!WindowAffinityHelper.Apply(_hwnd, true))
+                {
+                    _liquidGlassFallbackLatched = true;
+                    _liquidGlassHost?.Pause();
+                    ApplyLiquidGlassChromeOverride(false);
+                    UpdateLiquidGlassFallbackReason("Không thể ẩn đảo khỏi chụp màn hình (WDA_EXCLUDEFROMCAPTURE) — dùng nền kính tĩnh.");
+                }
+                else
+                {
+                    var (cx, cy, cw, ch) = _lastCanvasBoundsPx;
+                    if (cw <= 0 || ch <= 0)
+                    {
+                        var (sx, sy) = GetEffectiveDpiScale();
+                        (cx, cy, cw, ch) = PillLayoutMath.ComputeCanvasWindowBoundsPx(
+                            _cachedMonitor.Bounds.Left,
+                            _cachedMonitor.Bounds.Top,
+                            _cachedMonitor.Bounds.Width,
+                            sx,
+                            sy,
+                            FixedCanvasWidth,
+                            FixedCanvasHeight);
+                        _lastCanvasBoundsPx = (cx, cy, cw, ch);
+                    }
+                    _liquidGlassHost?.Resume(_hwnd, cx, cy, cw, ch);
+                    _liquidGlassHost?.Invalidate();
+                }
             }
-            _liquidGlassHost?.Resume(_hwnd, cx, cy, cw, ch);
-            _liquidGlassHost?.Invalidate();
         }
         if (!IsHitTestVisible)
             IsHitTestVisible = true;
@@ -1892,6 +1932,11 @@ public partial class NotchWindow : Window
             _animator.SnapTo("ShellOpacity", shellOp);
             _animator.SnapTo("ShadowOpacity", shadowOp);
             _animator.SnapTo("MainScale", _targetMainScale);
+            if (_contentClipDirty)
+            {
+                _contentClipDirty = false;
+                UpdateContentClip();
+            }
             if (activeHost is not null)
                 RevealContentHost(activeHost, snap: true);
         }

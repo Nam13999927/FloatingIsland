@@ -10,7 +10,9 @@ namespace FloatingIsland.App.Services;
 /// <summary>
 /// Manages the DirectComposition LiquidGlassRenderer lifecycle and companion backdrop HWND.
 /// Animations render synchronously inside SpringAnimator.FrameStepped for native 60/120/144+ Hz
-/// smoothness with zero D3D9Ex/D3DImage readback overhead, while idle desktop polling stays <= 30 Hz.
+/// smoothness with zero D3D9Ex/D3DImage readback overhead. When idle (settled springs, hover,
+/// and luminance), unhooks CompositionTarget.Rendering and falls back to a lightweight 33ms
+/// DispatcherTimer so WPF does not spin at 120–165 Hz on a static desktop.
 /// </summary>
 public sealed class LiquidGlassHostController : IDisposable
 {
@@ -18,6 +20,7 @@ public sealed class LiquidGlassHostController : IDisposable
     private readonly Func<LiquidGlassFrameInput?> _frameInputProvider;
     private readonly Func<(bool IsAnimating, bool IsHoveredOrExpanded)> _activityProvider;
     private readonly LiquidGlassFrameScheduler _scheduler = new();
+    private readonly DispatcherTimer _idleTimer;
 
     private LiquidGlassRenderer? _renderer;
     private bool _renderingHooked;
@@ -41,7 +44,13 @@ public sealed class LiquidGlassHostController : IDisposable
         _dispatcher = dispatcher;
         _frameInputProvider = frameInputProvider;
         _activityProvider = activityProvider;
+        _idleTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(33)
+        };
+        _idleTimer.Tick += OnIdleTimerTick;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
     }
 
     public bool Start(
@@ -64,17 +73,16 @@ public sealed class LiquidGlassHostController : IDisposable
         StopInternal(clearReason: true);
 
         var renderer = new LiquidGlassRenderer();
-        renderer.Degraded += OnRendererDegraded;
-
+        // Subscribe ONLY after Initialize succeeds so failed init never queues a stale Degraded callback
         if (!renderer.Initialize(monitorDeviceName, monitorBoundsPx, cw, ch))
         {
             FallbackReason = renderer.FallbackReason ?? "Không thể bật chế độ Liquid Glass GPU.";
-            renderer.Degraded -= OnRendererDegraded;
             renderer.Dispose();
             StateChanged?.Invoke(FallbackReason);
             return false;
         }
 
+        renderer.Degraded += OnRendererDegraded;
         _renderer = renderer;
         _scheduler.Reset();
         _lastTickUtc = DateTimeOffset.UtcNow;
@@ -82,10 +90,18 @@ public sealed class LiquidGlassHostController : IDisposable
         _forceNextFrame = true;
 
         _renderer.SyncWindow(notchHwnd, xPx, yPx, cw, ch, visible);
+        if (!_renderer.IsActive)
+        {
+            FallbackReason = _renderer.FallbackReason ?? "Không thể hiển thị cửa sổ Liquid Glass an toàn.";
+            StopInternal(clearReason: false);
+            StateChanged?.Invoke(FallbackReason);
+            return false;
+        }
+
         if (visible)
         {
             RenderAnimationFrameNow();
-            HookRendering();
+            EnterActiveMode();
         }
 
         FallbackReason = null;
@@ -104,6 +120,7 @@ public sealed class LiquidGlassHostController : IDisposable
         _paused = true;
         _renderer?.HideWindow();
         UnhookRendering();
+        _idleTimer.Stop();
     }
 
     public void Resume(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx)
@@ -115,8 +132,11 @@ public sealed class LiquidGlassHostController : IDisposable
         _forceNextFrame = true;
         _scheduler.Reset();
         _renderer.SyncWindow(notchHwnd, xPx, yPx, widthPx, heightPx, visible: true);
+        if (!_renderer.IsActive)
+            return;
+
         RenderAnimationFrameNow();
-        HookRendering();
+        EnterActiveMode();
     }
 
     public void SyncWindow(IntPtr notchHwnd, int xPx, int yPx, int widthPx, int heightPx, bool visible)
@@ -138,6 +158,8 @@ public sealed class LiquidGlassHostController : IDisposable
     public void Invalidate()
     {
         _forceNextFrame = true;
+        if (!_disposed && !_paused && _renderer?.IsActive == true)
+            EnterActiveMode();
     }
 
     /// <summary>
@@ -162,6 +184,8 @@ public sealed class LiquidGlassHostController : IDisposable
 
         if (_renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: true))
             _forceNextFrame = false;
+
+        EnterActiveMode();
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -176,16 +200,41 @@ public sealed class LiquidGlassHostController : IDisposable
         });
     }
 
-    private void OnRendererDegraded(string reason)
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (_disposed || e.Reason != SessionSwitchReason.SessionUnlock)
+            return;
+
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+                PowerResumed?.Invoke();
+        });
+    }
+
+    private void OnRendererDegraded(LiquidGlassRenderer sender, string reason)
     {
         _dispatcher.BeginInvoke(() =>
         {
-            if (_disposed)
+            if (_disposed || !ReferenceEquals(_renderer, sender))
                 return;
             FallbackReason = reason;
             StopInternal(clearReason: false);
             StateChanged?.Invoke(FallbackReason);
         });
+    }
+
+    private void EnterActiveMode()
+    {
+        _idleTimer.Stop();
+        HookRendering();
+    }
+
+    private void EnterIdleMode()
+    {
+        UnhookRendering();
+        if (!_disposed && !_paused && _renderer?.IsActive == true)
+            _idleTimer.Start();
     }
 
     private void HookRendering()
@@ -204,6 +253,33 @@ public sealed class LiquidGlassHostController : IDisposable
         _renderingHooked = false;
     }
 
+    private void OnIdleTimerTick(object? sender, EventArgs e)
+    {
+        if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
+        {
+            _idleTimer.Stop();
+            return;
+        }
+
+        var (isAnimating, isHoveredOrExpanded) = _activityProvider();
+        if (_forceNextFrame || isAnimating || isHoveredOrExpanded || !_renderer.IsLuminanceSettled)
+        {
+            EnterActiveMode();
+            return;
+        }
+
+        var input = _frameInputProvider();
+        if (input is not { } frameInput)
+            return;
+
+        var now = DateTimeOffset.UtcNow;
+        double dtSeconds = Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
+        _lastTickUtc = now;
+        _scheduler.MarkRendered(now);
+
+        _renderer.RenderFrame(in frameInput, dtSeconds, forceRedraw: false);
+    }
+
     private void OnCompositionTargetRendering(object? sender, EventArgs e)
     {
         if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
@@ -218,10 +294,17 @@ public sealed class LiquidGlassHostController : IDisposable
                 return;
         }
 
-        var now = DateTimeOffset.UtcNow;
         var (isAnimating, isHoveredOrExpanded) = _activityProvider();
         bool activeRender = _forceNextFrame || isAnimating || isHoveredOrExpanded;
 
+        // Drop back to low-frequency 33ms idle polling once springs, hover, and luminance settle
+        if (!activeRender && _renderer.IsLuminanceSettled)
+        {
+            EnterIdleMode();
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
         if (!_scheduler.ShouldRenderFrame(
                 now,
                 isAnimating: activeRender,
@@ -248,6 +331,7 @@ public sealed class LiquidGlassHostController : IDisposable
     private void StopInternal(bool clearReason)
     {
         UnhookRendering();
+        _idleTimer.Stop();
         if (_renderer is not null)
         {
             _renderer.Degraded -= OnRendererDegraded;
@@ -265,6 +349,8 @@ public sealed class LiquidGlassHostController : IDisposable
             return;
         _disposed = true;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _idleTimer.Tick -= OnIdleTimerTick;
         StopInternal(clearReason: true);
     }
 }
