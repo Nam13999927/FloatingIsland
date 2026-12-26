@@ -50,3 +50,18 @@ internal static class MorphCacheHelper
             shadow.Height = h;
     }
 }
+
+internal sealed class SatelliteGeometryCoalescer
+{
+    public bool IsDirty { get; private set; }
+
+    public void MarkDirty() => IsDirty = true;
+
+    public void FlushIfDirty(Action flushAction)
+    {
+        if (!IsDirty)
+            return;
+        IsDirty = false;
+        flushAction();
+    }
+}

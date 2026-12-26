@@ -111,6 +111,9 @@ public partial class NotchWindow : Window
     private double _lastNotchClipEar = double.NaN;
     private double _shadowTargetW = 132.0;
     private double _shadowTargetH = 36.0;
+    private readonly SatelliteGeometryCoalescer _satelliteGeometryCoalescer = new();
+    private double _satShadowTargetW = 96.0;
+    private double _satShadowTargetH = 36.0;
     private bool _wasInsideWhilePinned;
     private bool _isApplyingVisualState;
     private string? _lastAnnouncedToastKey;
@@ -362,35 +365,36 @@ public partial class NotchWindow : Window
             ShadowLayer.Opacity = Math.Clamp(v, 0.0, 1.0);
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping, settleEpsilon: 0.001, isOpacityChannel: true);
 
-        // Single-canvas floating satellite pill channels (critically damped, zero overshoot)
+        // Single-canvas floating satellite pill channels (critically damped, zero overshoot; coalesced 1x/frame)
         _animator.Register("SatX", 450.0, v =>
         {
             _curSatX = v;
-            SyncSatelliteVisualGeometry();
+            _satelliteGeometryCoalescer.MarkDirty();
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("SatTop", 8.0, v =>
         {
             _curSatY = v;
-            SyncSatelliteVisualGeometry();
+            _satelliteGeometryCoalescer.MarkDirty();
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("SatWidth", 96.0, v =>
         {
             _curSatW = Math.Max(4, v);
-            SyncSatelliteVisualGeometry();
+            _satelliteGeometryCoalescer.MarkDirty();
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("SatHeight", 36.0, v =>
         {
             _curSatH = Math.Max(4, v);
-            SyncSatelliteVisualGeometry();
+            _satelliteGeometryCoalescer.MarkDirty();
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("SatCorner", 18.0, v =>
         {
             SatelliteChrome.CornerRadius = v;
-            SatelliteShadowLayer.CornerRadius = v;
+            if (SatelliteShadowLayer.CacheMode is null)
+                SatelliteShadowLayer.CornerRadius = v;
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping);
 
         _animator.Register("SatScale", 0.96, v =>
@@ -426,32 +430,85 @@ public partial class NotchWindow : Window
         }, stiffness: 360.0, damping: 38.0, settleEpsilon: 0.001, isOpacityChannel: true);
     }
 
+    private void UpdateSatelliteShadowGpuScale()
+    {
+        if (SatelliteShadowLayer.CacheMode is null)
+            return;
+        SatelliteShadowScaleTransform.ScaleX = _satShadowTargetW > 1.0 ? Math.Max(0.01, _curSatW / _satShadowTargetW) : 1.0;
+        SatelliteShadowScaleTransform.ScaleY = _satShadowTargetH > 1.0 ? Math.Max(0.01, _curSatH / _satShadowTargetH) : 1.0;
+    }
+
+    private void BeginSatelliteShadowMorphCache(double targetW, double targetH, double targetCorner, double dpi)
+    {
+        if (IsLiquidGlassLiveActive || _animator.ReducedMotion || targetW <= 4.0 || targetH <= 2.0)
+        {
+            MorphCacheHelper.ResetShadowCache(SatelliteShadowLayer, SatelliteShadowScaleTransform, _curSatW, _curSatH);
+            SatelliteShadowLayer.CornerRadius = SatelliteChrome.CornerRadius;
+            return;
+        }
+
+        _satShadowTargetW = targetW;
+        _satShadowTargetH = targetH;
+        SatelliteShadowLayer.Width = targetW;
+        SatelliteShadowLayer.Height = targetH;
+        SatelliteShadowLayer.CornerRadius = targetCorner;
+        SatelliteShadowScaleTransform.CenterX = targetW / 2.0;
+        SatelliteShadowScaleTransform.CenterY = 0.0;
+        MorphCacheHelper.ApplyTemporaryElementCache(SatelliteShadowLayer, dpi, enableClearType: false);
+        UpdateSatelliteShadowGpuScale();
+    }
+
     private void SyncSatelliteVisualGeometry()
     {
         double hitPad = PillLayoutMath.SatelliteHitHorizontalPad;
         SatelliteTransform.X = _curSatX - hitPad;
         SatelliteTransform.Y = 0.0;
-        SatelliteContainer.Width = Math.Max(4.0, _curSatW + hitPad * 2.0);
-        SatelliteContainer.Height = Math.Max(PillLayoutMath.AutoHiddenSatelliteMinHitHeight, _curSatY + _curSatH);
 
-        SatelliteVisualShell.Width = _curSatW;
-        SatelliteVisualShell.Height = _curSatH;
+        double containerW = Math.Max(4.0, _curSatW + hitPad * 2.0);
+        double containerH = Math.Max(PillLayoutMath.AutoHiddenSatelliteMinHitHeight, _curSatY + _curSatH);
+        if (Math.Abs(SatelliteContainer.Width - containerW) > 0.05)
+            SatelliteContainer.Width = containerW;
+        if (Math.Abs(SatelliteContainer.Height - containerH) > 0.05)
+            SatelliteContainer.Height = containerH;
+
+        if (Math.Abs(SatelliteVisualShell.Width - _curSatW) > 0.05)
+            SatelliteVisualShell.Width = _curSatW;
+        if (Math.Abs(SatelliteVisualShell.Height - _curSatH) > 0.05)
+            SatelliteVisualShell.Height = _curSatH;
         SatelliteVisualTransform.X = hitPad;
         SatelliteVisualTransform.Y = _curSatY;
 
         SatelliteScaleTransform.CenterX = _curSatW / 2.0;
         SatelliteScaleTransform.CenterY = _curSatH / 2.0;
 
-        SatelliteChrome.Width = _curSatW;
-        SatelliteChrome.Height = _curSatH;
-        SatelliteShadowLayer.Width = _curSatW;
-        SatelliteShadowLayer.Height = _curSatH;
-        SatelliteContentHost.Width = _curSatW;
-        SatelliteContentHost.Height = _curSatH;
+        if (Math.Abs(SatelliteChrome.Width - _curSatW) > 0.05)
+            SatelliteChrome.Width = _curSatW;
+        if (Math.Abs(SatelliteChrome.Height - _curSatH) > 0.05)
+            SatelliteChrome.Height = _curSatH;
+        SatelliteChrome.VisualWidth = _curSatW;
+        SatelliteChrome.VisualHeight = _curSatH;
+
+        if (SatelliteShadowLayer.CacheMode is not null)
+        {
+            UpdateSatelliteShadowGpuScale();
+        }
+        else
+        {
+            if (Math.Abs(SatelliteShadowLayer.Width - _curSatW) > 0.05)
+                SatelliteShadowLayer.Width = _curSatW;
+            if (Math.Abs(SatelliteShadowLayer.Height - _curSatH) > 0.05)
+                SatelliteShadowLayer.Height = _curSatH;
+        }
+
+        if (Math.Abs(SatelliteContentHost.Width - _curSatW) > 0.05)
+            SatelliteContentHost.Width = _curSatW;
+        if (Math.Abs(SatelliteContentHost.Height - _curSatH) > 0.05)
+            SatelliteContentHost.Height = _curSatH;
     }
 
     private void OnAnimatorFrameStepped()
     {
+        _satelliteGeometryCoalescer.FlushIfDirty(SyncSatelliteVisualGeometry);
         if (_contentClipDirty)
         {
             _contentClipDirty = false;
@@ -674,6 +731,13 @@ public partial class NotchWindow : Window
         MorphCacheHelper.ResetShadowCache(ShadowLayer, MainShadowScaleTransform, _curW, _curH);
         ShadowLayer.CornerRadius = Chrome.CornerRadius;
         ShadowLayer.EarRadius = Chrome.EarRadius;
+
+        _satShadowTargetW = _curSatW;
+        _satShadowTargetH = _curSatH;
+        SatelliteShadowScaleTransform.CenterX = _curSatW / 2.0;
+        SatelliteShadowScaleTransform.CenterY = 0.0;
+        MorphCacheHelper.ResetShadowCache(SatelliteShadowLayer, SatelliteShadowScaleTransform, _curSatW, _curSatH);
+        SatelliteShadowLayer.CornerRadius = SatelliteChrome.CornerRadius;
     }
 
     private void LockTargetContentSize(NotchVisualState state, double shellW, double shellH, double earInset)
@@ -2264,9 +2328,15 @@ public partial class NotchWindow : Window
             _animator.SnapTo("SatCorner", layout.CornerRadius);
             _animator.SnapTo("SatScale", 1.0);
             _animator.SnapTo("SatOpacity", 1.0);
+            _satelliteGeometryCoalescer.FlushIfDirty(SyncSatelliteVisualGeometry);
+            MorphCacheHelper.ResetShadowCache(SatelliteShadowLayer, SatelliteShadowScaleTransform, _curSatW, _curSatH);
+            SatelliteShadowLayer.CornerRadius = SatelliteChrome.CornerRadius;
         }
         else
         {
+            if (Math.Abs(layout.VisualRect.Width - _curSatW) > 1.0 || Math.Abs(layout.VisualRect.Height - _curSatH) > 1.0)
+                BeginSatelliteShadowMorphCache(layout.VisualRect.Width, layout.VisualRect.Height, layout.CornerRadius, dpi);
+
             if (!_satWasVisible && _curSatOpacity < 0.05)
             {
                 double startX = ShouldUseDropletMorph()

@@ -80,7 +80,12 @@
                                           EarRadius="0"
                                           Width="96"
                                           Height="36"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Top"
                                           IsHitTestVisible="False">
+                        <controls:NotchChrome.RenderTransform>
+                            <ScaleTransform x:Name="SatelliteShadowScaleTransform" ScaleX="1" ScaleY="1" CenterX="48" CenterY="0" />
+                        </controls:NotchChrome.RenderTransform>
                         <controls:NotchChrome.Effect>
                             <DropShadowEffect Color="#000000" BlurRadius="9" ShadowDepth="5" Direction="270" Opacity="0.20" />
                         </controls:NotchChrome.Effect>
@@ -95,6 +100,8 @@
                                       EarRadius="0"
                                       Width="96"
                                       Height="36"
+                                      VisualWidth="96"
+                                      VisualHeight="36"
                                       IsHitTestVisible="True" />
 
                 <Border x:Name="SatelliteContentHost"
