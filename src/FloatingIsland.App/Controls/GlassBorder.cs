@@ -34,9 +34,52 @@ public sealed class GlassBorder : Border
     private ScaleTransform? _glassScaleTransform;
     private bool _isHovered;
     private bool _isPressed;
+    private bool _isKeyboardFocused;
     private double _pointerU = 0.5;
     private double _pointerV = 0.5;
     private double _lastAppliedScale = 1.0;
+
+    // Frozen WPF resource caches to avoid per-render allocations at steady state.
+    private double _cachedGeomW = -1;
+    private double _cachedGeomH = -1;
+    private CornerRadius _cachedCornerRadius;
+    private Geometry? _cachedClipGeom;
+    private Geometry? _cachedRimGeom;
+
+    private ArgbColor _cachedBodyTop;
+    private ArgbColor _cachedBodyBot;
+    private Brush? _cachedBodyBrush;
+
+    private ArgbColor _cachedBackingTop;
+    private ArgbColor _cachedBackingBot;
+    private bool _cachedBackingOpaque;
+    private Brush? _cachedBackingBrush;
+
+    private ArgbColor _cachedRimTopLeft;
+    private ArgbColor _cachedRimBottomRight;
+    private Pen? _cachedRimPen;
+
+    private ArgbColor _cachedSemColor;
+    private double _cachedSemThickness = -1;
+    private byte _cachedSemCatchAlpha;
+    private Pen? _cachedSemPen;
+    private Pen? _cachedCatchPen;
+
+    private ArgbColor _cachedSheenTop;
+    private Brush? _cachedSheenBrush;
+
+    private double _cachedGlowU = -1;
+    private double _cachedGlowV = -1;
+    private double _cachedGlowW = -1;
+    private double _cachedGlowH = -1;
+    private ArgbColor _cachedGlowColor;
+    private double _cachedGlowOpacity = -1;
+    private double _cachedGlowRadius = -1;
+    private bool _cachedGlowPressed;
+    private Brush? _cachedPointerBrush;
+    private Pen? _cachedRimGlowPen;
+
+    internal bool IsTrackIndicator { get; set; }
 
     public GlassSurfaceVariant Variant
     {
@@ -64,8 +107,42 @@ public sealed class GlassBorder : Border
         return ease;
     }
 
+    internal void UpdateExternalPointerState(bool isHovered, bool isPressed, Point localPoint)
+    {
+        bool stateChanged = _isHovered != isHovered || _isPressed != isPressed;
+        double prevU = _pointerU;
+        double prevV = _pointerV;
+
+        _isHovered = isHovered;
+        _isPressed = isPressed;
+
+        if (isHovered || isPressed)
+        {
+            var (u, v) = LiquidGlassButtonStyleMath.NormalizePointer(localPoint.X, localPoint.Y, ActualWidth, ActualHeight);
+            _pointerU = u;
+            _pointerV = v;
+        }
+        else
+        {
+            _pointerU = 0.5;
+            _pointerV = 0.5;
+        }
+
+        if (!stateChanged &&
+            Math.Abs(_pointerU - prevU) < 0.005 &&
+            Math.Abs(_pointerV - prevV) < 0.005)
+        {
+            return;
+        }
+
+        InvalidateVisual();
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (IsTrackIndicator)
+            return;
+
         AttachHost(TemplatedParent as UIElement ?? this);
     }
 
@@ -95,12 +172,17 @@ public sealed class GlassBorder : Border
         _host.PreviewMouseLeftButtonUp += OnHostPreviewMouseLeftButtonUp;
         _host.LostMouseCapture += OnHostLostMouseCapture;
         _host.IsEnabledChanged += OnHostIsEnabledChanged;
+        _host.IsKeyboardFocusedChanged += OnHostKeyboardFocusChanged;
+        _host.IsKeyboardFocusWithinChanged += OnHostKeyboardFocusChanged;
 
-        // Sync initial hover/enabled state if pointer was already over when loaded.
-        if (_host.IsEnabled && _host.IsMouseOver)
+        if (_host.IsEnabled)
         {
-            _isHovered = true;
-            UpdatePointerFromEvent(Mouse.GetPosition(_host), _host);
+            if (_host.IsMouseOver)
+            {
+                _isHovered = true;
+                UpdatePointerFromEvent(Mouse.GetPosition(_host), _host);
+            }
+            _isKeyboardFocused = _host.IsKeyboardFocused || _host.IsKeyboardFocusWithin;
         }
     }
 
@@ -116,6 +198,8 @@ public sealed class GlassBorder : Border
         _host.PreviewMouseLeftButtonUp -= OnHostPreviewMouseLeftButtonUp;
         _host.LostMouseCapture -= OnHostLostMouseCapture;
         _host.IsEnabledChanged -= OnHostIsEnabledChanged;
+        _host.IsKeyboardFocusedChanged -= OnHostKeyboardFocusChanged;
+        _host.IsKeyboardFocusWithinChanged -= OnHostKeyboardFocusChanged;
         _host = null;
     }
 
@@ -123,18 +207,24 @@ public sealed class GlassBorder : Border
     {
         base.OnPropertyChanged(e);
 
-        if (e.Property == GlassButtonChrome.IsScopeEnabledProperty)
+        if (e.Property == GlassButtonChrome.IsScopeEnabledProperty ||
+            e.Property == GlassButtonChrome.IsInsideSelectionTrackProperty)
         {
-            if (e.NewValue is not true)
+            if (!IsGlassActive())
             {
                 ResetInteractionState(snapScale: true);
+                InvalidateVisual();
             }
             else
             {
-                if (_host is { IsEnabled: true, IsMouseOver: true })
+                if (_host is { IsEnabled: true })
                 {
-                    _isHovered = true;
-                    UpdatePointerFromEvent(Mouse.GetPosition(_host), _host);
+                    if (_host.IsMouseOver)
+                    {
+                        _isHovered = true;
+                        UpdatePointerFromEvent(Mouse.GetPosition(_host), _host);
+                    }
+                    _isKeyboardFocused = _host.IsKeyboardFocused || _host.IsKeyboardFocusWithin;
                     UpdateElasticScale();
                 }
                 InvalidateVisual();
@@ -144,7 +234,9 @@ public sealed class GlassBorder : Border
                  e.Property == GlassButtonChrome.ReduceTransparencyProperty ||
                  e.Property == VariantProperty ||
                  e.Property == IsActiveSurfaceProperty ||
-                 e.Property == BackgroundProperty)
+                 e.Property == BackgroundProperty ||
+                 e.Property == BorderBrushProperty ||
+                 e.Property == BorderThicknessProperty)
         {
             if (e.Property == VariantProperty && Variant == GlassSurfaceVariant.None)
                 ResetInteractionState(snapScale: true);
@@ -240,8 +332,24 @@ public sealed class GlassBorder : Border
             ResetInteractionState(snapScale: true);
     }
 
+    private void OnHostKeyboardFocusChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        bool focused = _host is { IsEnabled: true } && (_host.IsKeyboardFocused || _host.IsKeyboardFocusWithin);
+        if (_isKeyboardFocused == focused)
+            return;
+
+        _isKeyboardFocused = focused;
+        if (!IsGlassActive())
+            return;
+
+        UpdateElasticScale();
+        InvalidateVisual();
+    }
+
     private bool IsGlassActive() =>
-        GlassButtonChrome.GetIsScopeEnabled(this) && Variant != GlassSurfaceVariant.None;
+        GlassButtonChrome.GetIsScopeEnabled(this) &&
+        Variant != GlassSurfaceVariant.None &&
+        (IsTrackIndicator || !GlassButtonChrome.GetIsInsideSelectionTrack(this));
 
     private bool IsHostEnabled() => _host?.IsEnabled ?? IsEnabled;
 
@@ -256,9 +364,10 @@ public sealed class GlassBorder : Border
 
     private void ResetInteractionState(bool snapScale)
     {
-        bool hadState = _isHovered || _isPressed || Math.Abs(_lastAppliedScale - 1.0) > 0.0001;
+        bool hadState = _isHovered || _isPressed || _isKeyboardFocused || Math.Abs(_lastAppliedScale - 1.0) > 0.0001;
         _isHovered = false;
         _isPressed = false;
+        _isKeyboardFocused = false;
         _pointerU = 0.5;
         _pointerV = 0.5;
 
@@ -285,9 +394,12 @@ public sealed class GlassBorder : Border
 
     private void UpdateElasticScale()
     {
+        if (IsTrackIndicator)
+            return;
+
         bool enabled = IsGlassActive() && IsHostEnabled();
         double target = enabled
-            ? LiquidGlassButtonStyleMath.ComputeTargetScale(Variant, _isHovered, _isPressed, SystemParameters.ClientAreaAnimation)
+            ? LiquidGlassButtonStyleMath.ComputeTargetScale(Variant, _isHovered || _isKeyboardFocused, _isPressed, SystemParameters.ClientAreaAnimation)
             : 1.0;
 
         if (Math.Abs(target - _lastAppliedScale) < 0.0001)
@@ -340,6 +452,10 @@ public sealed class GlassBorder : Border
             return;
         }
 
+        // Prevent double-layered glass or flat NavActiveBgBrush bleed inside a selection track.
+        if (!IsTrackIndicator && GlassButtonChrome.GetIsInsideSelectionTrack(this))
+            return;
+
         double w = ActualWidth;
         double h = ActualHeight;
         if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 0.0 || h <= 0.0)
@@ -357,9 +473,10 @@ public sealed class GlassBorder : Border
 
         bool hovered = _isHovered && hostEnabled;
         bool pressed = _isPressed && hostEnabled;
+        bool focused = _isKeyboardFocused && hostEnabled;
 
         var spec = LiquidGlassButtonStyleMath.ResolveSurface(
-            Variant, scope, hovered, pressed, IsActiveSurface, baseBg);
+            Variant, scope, hovered, pressed, IsActiveSurface, baseBg, focused);
 
         if (!spec.ShouldRenderGlass)
         {
@@ -367,27 +484,17 @@ public sealed class GlassBorder : Border
             return;
         }
 
+        EnsureGeometries(w, h);
         var bounds = new Rect(0.0, 0.0, w, h);
-        var clipGeom = BuildRoundedRectGeometry(bounds, CornerRadius);
 
         if (spec.PreserveBaseFill)
         {
-            if (scope.ReduceTransparency || baseBg is null || baseBg.Value.A < 0xD0)
+            if (spec.FillTop.A > 0 && (scope.ReduceTransparency || baseBg is null || baseBg.Value.A < 0xD0))
             {
-                // Ensure low-alpha semantic fills (e.g. #264F7CFF, #26F59E0B, #26EF4444) always sit on a dark glass backing
-                // (fully opaque under Reduce Transparency, high-alpha dark glass otherwise).
-                dc.PushClip(clipGeom);
+                dc.PushClip(_cachedClipGeom!);
                 try
                 {
-                    Brush backingBrush = scope.ReduceTransparency
-                        ? new SolidColorBrush(ToWpfColor(spec.FillTop))
-                        : new LinearGradientBrush(
-                            ToWpfColor(spec.FillTop),
-                            ToWpfColor(spec.FillBottom),
-                            new Point(0.5, 0.0),
-                            new Point(0.5, 1.0));
-                    backingBrush.Freeze();
-                    dc.DrawRectangle(backingBrush, null, bounds);
+                    dc.DrawRectangle(GetBackingBrush(spec.FillTop, spec.FillBottom, scope.ReduceTransparency), null, bounds);
                 }
                 finally
                 {
@@ -397,140 +504,245 @@ public sealed class GlassBorder : Border
             base.OnRender(dc);
         }
 
-        dc.PushClip(clipGeom);
-        try
+        bool needsClip = !spec.PreserveBaseFill ||
+                         spec.SheenTop.A > 0 ||
+                         ((hovered || pressed) && spec.PointerGlowOpacity > 0.001);
+
+        if (needsClip)
         {
-            // 1. Layered vertical translucent glass fill (skipped for semantic/tinted buttons).
-            if (!spec.PreserveBaseFill)
+            dc.PushClip(_cachedClipGeom!);
+            try
             {
-                var bodyBrush = new LinearGradientBrush(
-                    ToWpfColor(spec.FillTop),
-                    ToWpfColor(spec.FillBottom),
-                    new Point(0.5, 0.0),
-                    new Point(0.5, 1.0));
-                bodyBrush.Freeze();
-                dc.DrawRectangle(bodyBrush, null, bounds);
-            }
+                // Layer 1: Clean neutral-cool translucent glass body.
+                if (!spec.PreserveBaseFill && (spec.FillTop.A > 0 || spec.FillBottom.A > 0))
+                    dc.DrawRectangle(GetBodyBrush(spec.FillTop, spec.FillBottom), null, bounds);
 
-            // 2. Top meniscus inner sheen band.
-            var sheenBrush = new LinearGradientBrush(
-                ToWpfColor(spec.SheenTop),
-                Color.FromArgb(0, spec.SheenTop.R, spec.SheenTop.G, spec.SheenTop.B),
-                new Point(0.5, 0.0),
-                new Point(0.5, 1.0));
-            sheenBrush.Freeze();
-            dc.DrawRectangle(sheenBrush, null, new Rect(0.0, 0.0, w, h * 0.48));
+                // Optional meniscus sheen (0 alpha on clean Control Center glass -> skipped).
+                if (spec.SheenTop.A > 0)
+                    dc.DrawRectangle(GetSheenBrush(spec.SheenTop), null, new Rect(0.0, 0.0, w, h * 0.48));
 
-            // 3. Pointer-tracking radial specular spotlight on hover/press.
-            if ((hovered || pressed) && spec.PointerGlowOpacity > 0.001)
-            {
-                var center = new Point(_pointerU, _pointerV);
-                byte glowA = (byte)Math.Clamp(Math.Round(spec.PointerGlowOpacity * 255.0), 0, 255);
-                var glowColor = Color.FromArgb(glowA, spec.PointerGlowColor.R, spec.PointerGlowColor.G, spec.PointerGlowColor.B);
-                var transparent = Color.FromArgb(0, spec.PointerGlowColor.R, spec.PointerGlowColor.G, spec.PointerGlowColor.B);
-                var radial = new RadialGradientBrush(glowColor, transparent)
+                // Pointer-tracking radial specular spotlight on mouse hover/press only (never bare keyboard focus).
+                if ((hovered || pressed) && spec.PointerGlowOpacity > 0.001)
                 {
-                    MappingMode = BrushMappingMode.RelativeToBoundingBox,
-                    Center = center,
-                    GradientOrigin = center,
-                    RadiusX = spec.PointerGlowRadiusRatio,
-                    RadiusY = Math.Max(spec.PointerGlowRadiusRatio * (w / Math.Max(h, 1.0)) * 0.72, 0.65)
-                };
-                radial.Freeze();
-                dc.DrawRectangle(radial, null, bounds);
+                    EnsurePointerBrushes(w, h, spec, pressed);
+                    dc.DrawRectangle(_cachedPointerBrush!, null, bounds);
+                }
             }
-
-            // 4. Inner 1px depth stroke inside the glass rim.
-            if (w > 2.0 && h > 2.0 && spec.InnerDepthStroke.A > 0)
+            finally
             {
-                var innerRect = new Rect(1.0, 1.0, w - 2.0, h - 2.0);
-                var innerGeom = BuildRoundedRectGeometry(innerRect, InsetCornerRadius(CornerRadius, 1.0));
-                var innerBrush = new SolidColorBrush(ToWpfColor(spec.InnerDepthStroke));
-                innerBrush.Freeze();
-                var innerPen = new Pen(innerBrush, 1.0);
-                innerPen.Freeze();
-                dc.DrawGeometry(null, innerPen, innerGeom);
+                dc.Pop();
             }
         }
-        finally
-        {
-            dc.Pop();
-        }
 
-        // 5. Outer directional Fresnel rim — preserve semantic BorderBrush indicators (e.g., AccentRed armed card, AccentPrimary hover ring).
-        if (w > 1.0 && h > 1.0)
+        // Layer 2: Thin 1px directional Fresnel rim (or semantic border + subtle catchlight).
+        if (w > 1.0 && h > 1.0 && _cachedRimGeom is not null)
         {
-            var rimRect = new Rect(0.5, 0.5, w - 1.0, h - 1.0);
-            var rimGeom = BuildRoundedRectGeometry(rimRect, InsetCornerRadius(CornerRadius, 0.5));
-
             bool hasSemanticRim = false;
-            if (BorderBrush is SolidColorBrush borderScb &&
-                BorderThickness.Left > 0.0)
+            if (BorderBrush is SolidColorBrush borderScb && BorderThickness.Left > 0.0)
             {
                 var bArgb = new ArgbColor(borderScb.Color.A, borderScb.Color.R, borderScb.Color.G, borderScb.Color.B);
                 if (LiquidGlassButtonStyleMath.HasSemanticBaseFill(bArgb))
                 {
                     hasSemanticRim = true;
-                    var semBrush = new SolidColorBrush(borderScb.Color);
-                    semBrush.Freeze();
-                    var semPen = new Pen(semBrush, Math.Max(BorderThickness.Left, 1.25));
-                    semPen.Freeze();
-                    dc.DrawGeometry(null, semPen, rimGeom);
-
-                    // Subtle top-left Fresnel catchlight so the semantic border still feels glossy.
-                    var catchBrush = new LinearGradientBrush(
-                        Color.FromArgb(Math.Min(spec.RimTopLeft.A, (byte)96), 0xFF, 0xFF, 0xFF),
-                        Color.FromArgb(0, 0xFF, 0xFF, 0xFF),
-                        new Point(0.0, 0.0),
-                        new Point(0.85, 0.85));
-                    catchBrush.Freeze();
-                    var catchPen = new Pen(catchBrush, 1.0);
-                    catchPen.Freeze();
-                    dc.DrawGeometry(null, catchPen, rimGeom);
+                    EnsureSemanticRimPens(bArgb, BorderThickness.Left, Math.Min(spec.RimTopLeft.A, (byte)96));
+                    dc.DrawGeometry(null, _cachedSemPen!, _cachedRimGeom);
+                    dc.DrawGeometry(null, _cachedCatchPen!, _cachedRimGeom);
                 }
             }
 
             if (!hasSemanticRim)
-            {
-                var rimBrush = new LinearGradientBrush
-                {
-                    StartPoint = new Point(0.0, 0.0),
-                    EndPoint = new Point(1.0, 1.0)
-                };
-                rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(spec.RimTopLeft), 0.0));
-                rimBrush.GradientStops.Add(new GradientStop(
-                    Color.FromArgb(
-                        (byte)((spec.RimTopLeft.A + spec.RimBottomRight.A) / 3),
-                        0xFF, 0xFF, 0xFF),
-                    0.48));
-                rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(spec.RimBottomRight), 1.0));
-                rimBrush.Freeze();
-                var rimPen = new Pen(rimBrush, 1.0);
-                rimPen.Freeze();
-                dc.DrawGeometry(null, rimPen, rimGeom);
-            }
+                dc.DrawGeometry(null, GetRimPen(spec.RimTopLeft, spec.RimBottomRight), _cachedRimGeom);
 
-            // Subtle pointer-proximity rim highlight on hover/press.
             if (hovered || pressed)
             {
-                var pCenter = new Point(_pointerU, _pointerV);
-                byte rimGlowA = pressed ? (byte)220 : (byte)185;
-                var rimGlow = new RadialGradientBrush(
-                    Color.FromArgb(rimGlowA, 0xFF, 0xFF, 0xFF),
-                    Color.FromArgb(0, 0xFF, 0xFF, 0xFF))
-                {
-                    MappingMode = BrushMappingMode.RelativeToBoundingBox,
-                    Center = pCenter,
-                    GradientOrigin = pCenter,
-                    RadiusX = 0.55,
-                    RadiusY = 0.90
-                };
-                rimGlow.Freeze();
-                var glowPen = new Pen(rimGlow, 1.0);
-                glowPen.Freeze();
-                dc.DrawGeometry(null, glowPen, rimGeom);
+                EnsurePointerBrushes(w, h, spec, pressed);
+                dc.DrawGeometry(null, _cachedRimGlowPen!, _cachedRimGeom);
             }
         }
+    }
+
+    private void EnsureGeometries(double w, double h)
+    {
+        if (_cachedClipGeom is not null &&
+            Math.Abs(w - _cachedGeomW) < 0.01 &&
+            Math.Abs(h - _cachedGeomH) < 0.01 &&
+            CornerRadius == _cachedCornerRadius)
+        {
+            return;
+        }
+
+        _cachedGeomW = w;
+        _cachedGeomH = h;
+        _cachedCornerRadius = CornerRadius;
+        _cachedClipGeom = BuildRoundedRectGeometry(new Rect(0.0, 0.0, w, h), CornerRadius);
+        _cachedRimGeom = w > 1.0 && h > 1.0
+            ? BuildRoundedRectGeometry(new Rect(0.5, 0.5, w - 1.0, h - 1.0), InsetCornerRadius(CornerRadius, 0.5))
+            : null;
+    }
+
+    private Brush GetBodyBrush(ArgbColor top, ArgbColor bot)
+    {
+        if (_cachedBodyBrush is not null && _cachedBodyTop == top && _cachedBodyBot == bot)
+            return _cachedBodyBrush;
+
+        _cachedBodyTop = top;
+        _cachedBodyBot = bot;
+        Brush brush = top == bot
+            ? new SolidColorBrush(ToWpfColor(top))
+            : new LinearGradientBrush(ToWpfColor(top), ToWpfColor(bot), new Point(0.5, 0.0), new Point(0.5, 1.0));
+        brush.Freeze();
+        _cachedBodyBrush = brush;
+        return brush;
+    }
+
+    private Brush GetBackingBrush(ArgbColor top, ArgbColor bot, bool opaque)
+    {
+        if (_cachedBackingBrush is not null &&
+            _cachedBackingTop == top &&
+            _cachedBackingBot == bot &&
+            _cachedBackingOpaque == opaque)
+        {
+            return _cachedBackingBrush;
+        }
+
+        _cachedBackingTop = top;
+        _cachedBackingBot = bot;
+        _cachedBackingOpaque = opaque;
+        Brush brush = opaque || top == bot
+            ? new SolidColorBrush(ToWpfColor(top))
+            : new LinearGradientBrush(ToWpfColor(top), ToWpfColor(bot), new Point(0.5, 0.0), new Point(0.5, 1.0));
+        brush.Freeze();
+        _cachedBackingBrush = brush;
+        return brush;
+    }
+
+    private Brush GetSheenBrush(ArgbColor sheenTop)
+    {
+        if (_cachedSheenBrush is not null && _cachedSheenTop == sheenTop)
+            return _cachedSheenBrush;
+
+        _cachedSheenTop = sheenTop;
+        var brush = new LinearGradientBrush(
+            ToWpfColor(sheenTop),
+            Color.FromArgb(0, sheenTop.R, sheenTop.G, sheenTop.B),
+            new Point(0.5, 0.0),
+            new Point(0.5, 1.0));
+        brush.Freeze();
+        _cachedSheenBrush = brush;
+        return brush;
+    }
+
+    private Pen GetRimPen(ArgbColor topLeft, ArgbColor bottomRight)
+    {
+        if (_cachedRimPen is not null && _cachedRimTopLeft == topLeft && _cachedRimBottomRight == bottomRight)
+            return _cachedRimPen;
+
+        _cachedRimTopLeft = topLeft;
+        _cachedRimBottomRight = bottomRight;
+        var rimBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0.0, 0.0),
+            EndPoint = new Point(1.0, 1.0)
+        };
+        rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(topLeft), 0.0));
+        rimBrush.GradientStops.Add(new GradientStop(
+            Color.FromArgb((byte)((topLeft.A + bottomRight.A) / 3), 0xFF, 0xFF, 0xFF),
+            0.48));
+        rimBrush.GradientStops.Add(new GradientStop(ToWpfColor(bottomRight), 1.0));
+        rimBrush.Freeze();
+        var pen = new Pen(rimBrush, 1.0);
+        pen.Freeze();
+        _cachedRimPen = pen;
+        return pen;
+    }
+
+    private void EnsureSemanticRimPens(ArgbColor color, double thickness, byte catchAlpha)
+    {
+        if (_cachedSemPen is not null &&
+            _cachedCatchPen is not null &&
+            _cachedSemColor == color &&
+            Math.Abs(_cachedSemThickness - thickness) < 0.01 &&
+            _cachedSemCatchAlpha == catchAlpha)
+        {
+            return;
+        }
+
+        _cachedSemColor = color;
+        _cachedSemThickness = thickness;
+        _cachedSemCatchAlpha = catchAlpha;
+
+        var semBrush = new SolidColorBrush(ToWpfColor(color));
+        semBrush.Freeze();
+        var semPen = new Pen(semBrush, Math.Max(thickness, 1.25));
+        semPen.Freeze();
+        _cachedSemPen = semPen;
+
+        var catchBrush = new LinearGradientBrush(
+            Color.FromArgb(catchAlpha, 0xFF, 0xFF, 0xFF),
+            Color.FromArgb(0, 0xFF, 0xFF, 0xFF),
+            new Point(0.0, 0.0),
+            new Point(0.85, 0.85));
+        catchBrush.Freeze();
+        var catchPen = new Pen(catchBrush, 1.0);
+        catchPen.Freeze();
+        _cachedCatchPen = catchPen;
+    }
+
+    private void EnsurePointerBrushes(double w, double h, GlassButtonSurfaceSpec spec, bool pressed)
+    {
+        if (_cachedPointerBrush is not null &&
+            _cachedRimGlowPen is not null &&
+            Math.Abs(_cachedGlowU - _pointerU) < 0.005 &&
+            Math.Abs(_cachedGlowV - _pointerV) < 0.005 &&
+            Math.Abs(_cachedGlowW - w) < 0.01 &&
+            Math.Abs(_cachedGlowH - h) < 0.01 &&
+            _cachedGlowColor == spec.PointerGlowColor &&
+            Math.Abs(_cachedGlowOpacity - spec.PointerGlowOpacity) < 0.001 &&
+            Math.Abs(_cachedGlowRadius - spec.PointerGlowRadiusRatio) < 0.001 &&
+            _cachedGlowPressed == pressed)
+        {
+            return;
+        }
+
+        _cachedGlowU = _pointerU;
+        _cachedGlowV = _pointerV;
+        _cachedGlowW = w;
+        _cachedGlowH = h;
+        _cachedGlowColor = spec.PointerGlowColor;
+        _cachedGlowOpacity = spec.PointerGlowOpacity;
+        _cachedGlowRadius = spec.PointerGlowRadiusRatio;
+        _cachedGlowPressed = pressed;
+
+        var center = new Point(_pointerU, _pointerV);
+        byte glowA = (byte)Math.Clamp(Math.Round(spec.PointerGlowOpacity * 255.0), 0, 255);
+        var glowColor = Color.FromArgb(glowA, spec.PointerGlowColor.R, spec.PointerGlowColor.G, spec.PointerGlowColor.B);
+        var transparent = Color.FromArgb(0, spec.PointerGlowColor.R, spec.PointerGlowColor.G, spec.PointerGlowColor.B);
+        var radial = new RadialGradientBrush(glowColor, transparent)
+        {
+            MappingMode = BrushMappingMode.RelativeToBoundingBox,
+            Center = center,
+            GradientOrigin = center,
+            RadiusX = spec.PointerGlowRadiusRatio,
+            RadiusY = Math.Max(spec.PointerGlowRadiusRatio * (w / Math.Max(h, 1.0)) * 0.72, 0.65)
+        };
+        radial.Freeze();
+        _cachedPointerBrush = radial;
+
+        byte rimGlowA = pressed ? (byte)205 : (byte)165;
+        var rimGlow = new RadialGradientBrush(
+            Color.FromArgb(rimGlowA, 0xFF, 0xFF, 0xFF),
+            Color.FromArgb(0, 0xFF, 0xFF, 0xFF))
+        {
+            MappingMode = BrushMappingMode.RelativeToBoundingBox,
+            Center = center,
+            GradientOrigin = center,
+            RadiusX = 0.55,
+            RadiusY = 0.90
+        };
+        rimGlow.Freeze();
+        var glowPen = new Pen(rimGlow, 1.0);
+        glowPen.Freeze();
+        _cachedRimGlowPen = glowPen;
     }
 
     private static Color ToWpfColor(ArgbColor c) => Color.FromArgb(c.A, c.R, c.G, c.B);

@@ -39,6 +39,15 @@ public static class GlassButtonChrome
             typeof(GlassButtonChrome),
             new FrameworkPropertyMetadata(GlassSurfaceVariant.Secondary));
 
+    public static readonly DependencyProperty IsInsideSelectionTrackProperty =
+        DependencyProperty.RegisterAttached(
+            "IsInsideSelectionTrack",
+            typeof(bool),
+            typeof(GlassButtonChrome),
+            new FrameworkPropertyMetadata(
+                false,
+                FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static bool GetIsScopeEnabled(DependencyObject obj) =>
         (bool)obj.GetValue(IsScopeEnabledProperty);
 
@@ -62,6 +71,12 @@ public static class GlassButtonChrome
 
     public static void SetVariant(DependencyObject obj, GlassSurfaceVariant value) =>
         obj.SetValue(VariantProperty, value);
+
+    public static bool GetIsInsideSelectionTrack(DependencyObject obj) =>
+        (bool)obj.GetValue(IsInsideSelectionTrackProperty);
+
+    public static void SetIsInsideSelectionTrack(DependencyObject obj, bool value) =>
+        obj.SetValue(IsInsideSelectionTrackProperty, value);
 
     public static void ApplyToWindow(DependencyObject target, GlassButtonScopeState scope)
     {

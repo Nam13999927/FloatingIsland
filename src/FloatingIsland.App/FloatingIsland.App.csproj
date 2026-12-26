@@ -14,6 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="FloatingIsland.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FloatingIsland.Core\FloatingIsland.Core.csproj" />
     <ProjectReference Include="..\FloatingIsland.Platform\FloatingIsland.Platform.csproj" />
     <ProjectReference Include="..\FloatingIsland.Hook\FloatingIsland.Hook.csproj" ReferenceOutputAssembly="false" />
