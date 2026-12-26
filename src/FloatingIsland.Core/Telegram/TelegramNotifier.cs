@@ -49,7 +49,9 @@ public sealed class TelegramNotifier : IDisposable
         if (session.Status == AgentSessionStatus.Working && !_settings.TelegramNotifyOnWorking)
             return false;
 
-        if (session.Status == AgentSessionStatus.Done && !_settings.TelegramNotifyOnDone)
+        if (session.Status == AgentSessionStatus.Done &&
+            (!_settings.TelegramNotifyOnDone ||
+             string.Equals(session.LastEventName, "stale_timeout", StringComparison.OrdinalIgnoreCase)))
             return false;
 
         var chatId = _settings.TelegramChatId?.Trim();

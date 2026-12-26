@@ -1,17 +1,72 @@
+using System.Text.Json;
+
 namespace FloatingIsland.Core.Agents;
 
 public sealed class AgentSessionStore
 {
+    public const string BackgroundRunningLabel = "Background running";
+    public static readonly TimeSpan DefaultStaleWorkingThreshold = TimeSpan.FromMinutes(60);
+    public static readonly TimeSpan SnapshotRestoreWindow = TimeSpan.FromMinutes(60);
+
     private const int MaxSessions = 20;
     private const int MaxRecentSteps = 5;
     private static readonly TimeSpan RecentDoneWindow = TimeSpan.FromMinutes(10);
 
+    private static readonly JsonSerializerOptions SnapshotJsonOptions = new()
+    {
+        WriteIndented = false,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     private readonly object _gate = new();
     private readonly Dictionary<string, AgentSessionInfo> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _dismissedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string? _snapshotFilePath;
+    private readonly AgentHookDiagnosticLog? _diagnosticLog;
+    private readonly Func<DateTimeOffset> _utcNowProvider;
+    private AgentHookDiagnosticEntry? _lastHookEvent;
 
     public event Action? SessionsChanged;
     public event Action<AgentSessionInfo, AgentSessionStatus?>? SessionStatusTransitioned;
+    public event Action<AgentHookDiagnosticEntry>? LastHookEventChanged;
+
+    public AgentHookDiagnosticEntry? LastHookEvent
+    {
+        get
+        {
+            lock (_gate)
+                return _lastHookEvent ?? _diagnosticLog?.LastEntry;
+        }
+    }
+
+    public AgentSessionStore(
+        string? snapshotFilePath = null,
+        AgentHookDiagnosticLog? diagnosticLog = null,
+        Func<DateTimeOffset>? utcNowProvider = null)
+    {
+        _snapshotFilePath = string.IsNullOrWhiteSpace(snapshotFilePath) ? null : snapshotFilePath;
+        _diagnosticLog = diagnosticLog;
+        _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
+
+        if (_diagnosticLog is not null)
+        {
+            _lastHookEvent = _diagnosticLog.LastEntry;
+            _diagnosticLog.EntryLogged += OnDiagnosticEntryLogged;
+        }
+
+        if (_snapshotFilePath is not null)
+        {
+            lock (_gate)
+                LoadSnapshotLocked();
+        }
+    }
+
+    private void OnDiagnosticEntryLogged(AgentHookDiagnosticEntry entry)
+    {
+        lock (_gate)
+            _lastHookEvent = entry;
+        LastHookEventChanged?.Invoke(entry);
+    }
 
     public int WaitingApprovalCount
     {
@@ -47,7 +102,7 @@ public sealed class AgentSessionStore
     {
         get
         {
-            var cutoff = DateTimeOffset.UtcNow - RecentDoneWindow;
+            var cutoff = _utcNowProvider() - RecentDoneWindow;
             lock (_gate)
             {
                 return _sessions.Any(kv =>
@@ -62,14 +117,32 @@ public sealed class AgentSessionStore
     {
         ArgumentNullException.ThrowIfNull(ev);
 
+        var eventName = ev.EventName ?? string.Empty;
+        var normalizedEvent = eventName.Trim().ToLowerInvariant();
+
+        if (ev.Agent == AgentKind.Antigravity && string.IsNullOrWhiteSpace(ev.SessionId))
+        {
+            RecordDiagnostic(
+                "store",
+                ev.Agent,
+                eventName,
+                ev.SessionId,
+                ev.FullyIdle,
+                "dropped:missing_session_id",
+                timestampUtc: ev.TimestampUtc);
+            return;
+        }
+
         var sessionId = string.IsNullOrWhiteSpace(ev.SessionId) ? "default" : ev.SessionId.Trim();
         var key = $"{ev.Agent}:{sessionId}";
-        var newStatus = MapEventToStatus(ev.EventName, ev.NotificationType);
+        var newStatus = MapEventToStatus(eventName, ev.NotificationType, ev.FullyIdle);
 
-        AgentSessionInfo snapshot;
+        AgentSessionInfo? snapshot = null;
         AgentSessionStatus? previousStatus = null;
-        bool transitioned;
-        bool wasDismissed;
+        bool transitioned = false;
+        bool wasDismissed = false;
+        bool ignoredStale = false;
+        string outcome;
 
         lock (_gate)
         {
@@ -89,7 +162,7 @@ public sealed class AgentSessionStore
                     Status = newStatus,
                     StartedAtUtc = ev.TimestampUtc,
                     LastActivityAtUtc = ev.TimestampUtc,
-                    LastEventName = ev.EventName
+                    LastEventName = eventName
                 };
                 if (newStatus == AgentSessionStatus.Done)
                 {
@@ -102,84 +175,117 @@ public sealed class AgentSessionStore
                 _dismissedKeys.Remove(key);
                 wasDismissed = false;
                 transitioned = true;
+                outcome = normalizedEvent == "stop" && ev.FullyIdle == false
+                    ? $"new:{newStatus}(background)"
+                    : $"new:{newStatus}";
             }
             else
             {
-                previousStatus = session.Status;
-                if (previousStatus == AgentSessionStatus.Done &&
-                    newStatus == AgentSessionStatus.Working &&
-                    string.Equals(ev.EventName.Trim(), "notification", StringComparison.OrdinalIgnoreCase))
+                if (ev.TimestampUtc < session.LastActivityAtUtc)
                 {
-                    newStatus = AgentSessionStatus.Done;
+                    ignoredStale = true;
+                    outcome = "ignored:stale_ts";
                 }
-                transitioned = previousStatus != newStatus;
-
-                if (!string.IsNullOrWhiteSpace(ev.WorkspacePath))
+                else
                 {
-                    session.WorkspacePath = ev.WorkspacePath;
-                    session.WorkspaceName = AgentModels.ExtractWorkspaceName(ev.WorkspacePath, ev.Agent);
-                }
-                else if (!string.IsNullOrWhiteSpace(ev.WorkspaceName) &&
-                         (string.IsNullOrWhiteSpace(session.WorkspaceName) ||
-                          session.WorkspaceName is "Antigravity" or "Codex" or "Claude Code"))
-                {
-                    session.WorkspaceName = ev.WorkspaceName;
-                }
-
-                if (!string.IsNullOrWhiteSpace(ev.DisplayTitle))
-                    session.DisplayTitle = ev.DisplayTitle;
-
-                session.LastActivityAtUtc = ev.TimestampUtc;
-                session.LastEventName = ev.EventName;
-                session.Status = newStatus;
-
-                if (newStatus == AgentSessionStatus.WaitingApproval)
-                {
-                    if (wasDismissed)
+                    previousStatus = session.Status;
+                    if (previousStatus == AgentSessionStatus.Done &&
+                        newStatus == AgentSessionStatus.Working &&
+                        normalizedEvent == "notification")
                     {
-                        _dismissedKeys.Remove(key);
-                        wasDismissed = false;
-                        transitioned = true;
+                        newStatus = AgentSessionStatus.Done;
+                    }
+                    transitioned = previousStatus != newStatus;
+
+                    if (!string.IsNullOrWhiteSpace(ev.WorkspacePath))
+                    {
+                        session.WorkspacePath = ev.WorkspacePath;
+                        session.WorkspaceName = AgentModels.ExtractWorkspaceName(ev.WorkspacePath, ev.Agent);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(ev.WorkspaceName) &&
+                             (string.IsNullOrWhiteSpace(session.WorkspaceName) ||
+                              session.WorkspaceName is "Antigravity" or "Codex" or "Claude Code"))
+                    {
+                        session.WorkspaceName = ev.WorkspaceName;
                     }
 
-                    var elapsed = ev.TimestampUtc - session.StartedAtUtc;
-                    session.Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
-                }
-                else if (newStatus == AgentSessionStatus.Working)
-                {
-                    if (previousStatus == AgentSessionStatus.Done)
+                    if (!string.IsNullOrWhiteSpace(ev.DisplayTitle))
+                        session.DisplayTitle = ev.DisplayTitle;
+
+                    session.LastActivityAtUtc = ev.TimestampUtc;
+                    session.LastEventName = eventName;
+                    session.Status = newStatus;
+
+                    if (newStatus == AgentSessionStatus.WaitingApproval)
                     {
-                        session.StartedAtUtc = ev.TimestampUtc;
-                        session.CompletedAtUtc = null;
-                        session.Duration = TimeSpan.Zero;
-                        session.RecentSteps.Clear();
                         if (wasDismissed)
                         {
                             _dismissedKeys.Remove(key);
                             wasDismissed = false;
+                            transitioned = true;
+                        }
+
+                        var elapsed = ev.TimestampUtc - session.StartedAtUtc;
+                        session.Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
+                    }
+                    else if (newStatus == AgentSessionStatus.Working)
+                    {
+                        if (previousStatus == AgentSessionStatus.Done)
+                        {
+                            session.StartedAtUtc = ev.TimestampUtc;
+                            session.CompletedAtUtc = null;
+                            session.Duration = TimeSpan.Zero;
+                            session.RecentSteps.Clear();
+                            if (wasDismissed)
+                            {
+                                _dismissedKeys.Remove(key);
+                                wasDismissed = false;
+                            }
+                        }
+                        else
+                        {
+                            var elapsed = ev.TimestampUtc - session.StartedAtUtc;
+                            session.Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
                         }
                     }
                     else
                     {
+                        session.CompletedAtUtc = ev.TimestampUtc;
                         var elapsed = ev.TimestampUtc - session.StartedAtUtc;
                         session.Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
                     }
-                }
-                else
-                {
-                    session.CompletedAtUtc = ev.TimestampUtc;
-                    var elapsed = ev.TimestampUtc - session.StartedAtUtc;
-                    session.Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
-                }
 
-                UpdateStepsLocked(session, ev, newStatus, previousStatus);
+                    UpdateStepsLocked(session, ev, newStatus, previousStatus);
+
+                    if (transitioned)
+                        outcome = $"{previousStatus}->{newStatus}";
+                    else if (normalizedEvent == "stop" && ev.FullyIdle == false && newStatus == AgentSessionStatus.Working)
+                        outcome = "kept:Working(background)";
+                    else if (wasDismissed)
+                        outcome = $"suppressed:{newStatus}";
+                    else
+                        outcome = $"refresh:{newStatus}";
+                }
             }
 
-            TrimOldSessionsLocked();
-            snapshot = CloneSession(session);
+            if (!ignoredStale)
+            {
+                TrimOldSessionsLocked();
+                SaveSnapshotLocked();
+                snapshot = CloneSession(session);
+            }
         }
 
-        if (!wasDismissed)
+        RecordDiagnostic(
+            "store",
+            ev.Agent,
+            eventName,
+            sessionId,
+            ev.FullyIdle,
+            outcome,
+            timestampUtc: ev.TimestampUtc);
+
+        if (!ignoredStale && !wasDismissed && snapshot is not null)
         {
             SessionsChanged?.Invoke();
             if (transitioned)
@@ -195,6 +301,8 @@ public sealed class AgentSessionStore
         lock (_gate)
         {
             changed = _dismissedKeys.Add(key);
+            if (changed)
+                SaveSnapshotLocked();
         }
 
         if (changed)
@@ -222,33 +330,48 @@ public sealed class AgentSessionStore
 
     public int ExpireStaleWorkingSessions(TimeSpan maxIdle, DateTimeOffset? nowUtc = null)
     {
-        var now = nowUtc ?? DateTimeOffset.UtcNow;
-        List<(AgentSessionInfo Snapshot, AgentSessionStatus Previous)> expired = new();
+        var now = nowUtc ?? _utcNowProvider();
+        List<AgentSessionInfo> expired = new();
 
         lock (_gate)
         {
             foreach (var (key, session) in _sessions)
             {
-                if (session.Status is AgentSessionStatus.Working or AgentSessionStatus.WaitingApproval &&
+                // WaitingApproval sessions must never stale-expire; only Working expires.
+                if (session.Status == AgentSessionStatus.Working &&
                     (now - session.LastActivityAtUtc) >= maxIdle)
                 {
-                    var prev = session.Status;
                     session.Status = AgentSessionStatus.Done;
                     session.CompletedAtUtc = now;
                     session.LastEventName = "stale_timeout";
+                    session.CurrentActionLabel = null;
                     var elapsed = now - session.StartedAtUtc;
                     session.Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
                     if (!_dismissedKeys.Contains(key))
-                        expired.Add((CloneSession(session), prev));
+                        expired.Add(CloneSession(session));
                 }
             }
+
+            if (expired.Count > 0)
+                SaveSnapshotLocked();
         }
 
         if (expired.Count > 0)
         {
+            foreach (var snapshot in expired)
+            {
+                RecordDiagnostic(
+                    "store",
+                    snapshot.Agent,
+                    "stale_timeout",
+                    snapshot.SessionId,
+                    fullyIdle: null,
+                    outcome: "Working->Done(stale_timeout)",
+                    timestampUtc: now);
+            }
+
+            // Do NOT fire SessionStatusTransitioned for stale_timeout so neither Done toast nor Telegram triggers.
             SessionsChanged?.Invoke();
-            foreach (var (snapshot, prev) in expired)
-                SessionStatusTransitioned?.Invoke(snapshot, prev);
         }
 
         return expired.Count;
@@ -269,12 +392,17 @@ public sealed class AgentSessionStore
                 _dismissedKeys.Remove(k);
                 changed = true;
             }
+            if (changed)
+                SaveSnapshotLocked();
         }
         if (changed)
             SessionsChanged?.Invoke();
     }
 
-    public static AgentSessionStatus MapEventToStatus(string? eventName, string? notificationType = null)
+    public static AgentSessionStatus MapEventToStatus(
+        string? eventName,
+        string? notificationType = null,
+        bool? fullyIdle = null)
     {
         if (string.IsNullOrWhiteSpace(eventName))
             return AgentSessionStatus.Working;
@@ -292,6 +420,9 @@ public sealed class AgentSessionStore
                 return AgentSessionStatus.Done;
         }
 
+        if (normalized == "stop" && fullyIdle == false)
+            return AgentSessionStatus.Working;
+
         return normalized switch
         {
             "stop" or "sessionend" or "session_end" or "done" or "taskcomplete" or "task_complete" or
@@ -301,13 +432,160 @@ public sealed class AgentSessionStore
         };
     }
 
+    private void RecordDiagnostic(
+        string source,
+        AgentKind agent,
+        string eventName,
+        string? sessionId,
+        bool? fullyIdle,
+        string outcome,
+        string? errorSummary = null,
+        DateTimeOffset? timestampUtc = null)
+    {
+        if (_diagnosticLog is not null)
+        {
+            _diagnosticLog.LogEvent(source, agent, eventName, sessionId, fullyIdle, outcome, errorSummary, timestampUtc);
+            return;
+        }
+
+        var entry = new AgentHookDiagnosticEntry(
+            TimestampUtc: (timestampUtc ?? _utcNowProvider()).ToUniversalTime(),
+            Source: source,
+            Agent: agent,
+            EventName: eventName,
+            SessionIdShort: AgentHookDiagnosticLog.TruncateSessionId(sessionId),
+            FullyIdle: fullyIdle,
+            Outcome: outcome,
+            ErrorSummary: errorSummary);
+
+        lock (_gate)
+            _lastHookEvent = entry;
+        LastHookEventChanged?.Invoke(entry);
+    }
+
+    private void LoadSnapshotLocked()
+    {
+        if (_snapshotFilePath is null || !File.Exists(_snapshotFilePath))
+            return;
+
+        try
+        {
+            var json = File.ReadAllText(_snapshotFilePath);
+            if (string.IsNullOrWhiteSpace(json))
+                return;
+
+            var entries = JsonSerializer.Deserialize<List<AgentSessionSnapshotEntry>>(json, SnapshotJsonOptions);
+            if (entries is null || entries.Count == 0)
+                return;
+
+            var now = _utcNowProvider();
+            int restored = 0;
+            foreach (var entry in entries)
+            {
+                if (string.IsNullOrWhiteSpace(entry.SessionId))
+                    continue;
+                if (entry.Status is not (AgentSessionStatus.Working or AgentSessionStatus.WaitingApproval))
+                    continue;
+                if (now - entry.LastActivityAtUtc > SnapshotRestoreWindow)
+                    continue;
+
+                var key = $"{entry.Agent}:{entry.SessionId.Trim()}";
+                var elapsed = now - entry.StartedAtUtc;
+                _sessions[key] = new AgentSessionInfo
+                {
+                    SessionId = entry.SessionId.Trim(),
+                    Agent = entry.Agent,
+                    WorkspacePath = entry.WorkspacePath,
+                    WorkspaceName = string.IsNullOrWhiteSpace(entry.WorkspaceName)
+                        ? AgentModels.ExtractWorkspaceName(entry.WorkspacePath, entry.Agent)
+                        : entry.WorkspaceName,
+                    DisplayTitle = entry.DisplayTitle,
+                    Status = entry.Status,
+                    StartedAtUtc = entry.StartedAtUtc,
+                    LastActivityAtUtc = entry.LastActivityAtUtc,
+                    Duration = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero,
+                    LastEventName = "restored",
+                    CurrentActionLabel = entry.CurrentActionLabel
+                };
+                restored++;
+            }
+
+            if (restored > 0)
+                _diagnosticLog?.LogEvent("store", AgentKind.Antigravity, "snapshot_restore", null, null, $"restored:{restored}", timestampUtc: now);
+        }
+        catch (Exception ex)
+        {
+            _diagnosticLog?.LogEvent(
+                "store",
+                AgentKind.Antigravity,
+                "snapshot_restore",
+                null,
+                null,
+                "error:restore_failed",
+                AgentHookDiagnosticLog.FormatExceptionSummary(ex));
+        }
+    }
+
+    private void SaveSnapshotLocked()
+    {
+        if (_snapshotFilePath is null)
+            return;
+
+        try
+        {
+            var active = _sessions
+                .Where(kv =>
+                    !_dismissedKeys.Contains(kv.Key) &&
+                    kv.Value.Status is AgentSessionStatus.Working or AgentSessionStatus.WaitingApproval)
+                .Select(kv => new AgentSessionSnapshotEntry(
+                    Agent: kv.Value.Agent,
+                    SessionId: kv.Value.SessionId,
+                    WorkspacePath: kv.Value.WorkspacePath,
+                    WorkspaceName: kv.Value.WorkspaceName,
+                    DisplayTitle: kv.Value.DisplayTitle,
+                    StartedAtUtc: kv.Value.StartedAtUtc,
+                    LastActivityAtUtc: kv.Value.LastActivityAtUtc,
+                    Status: kv.Value.Status,
+                    CurrentActionLabel: kv.Value.CurrentActionLabel))
+                .ToList();
+
+            if (active.Count == 0)
+            {
+                if (File.Exists(_snapshotFilePath))
+                    File.Delete(_snapshotFilePath);
+                return;
+            }
+
+            var dir = Path.GetDirectoryName(_snapshotFilePath);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
+
+            var tmpPath = _snapshotFilePath + ".tmp";
+            var json = JsonSerializer.Serialize(active, SnapshotJsonOptions);
+            File.WriteAllText(tmpPath, json);
+            File.Move(tmpPath, _snapshotFilePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            _diagnosticLog?.LogEvent(
+                "store",
+                AgentKind.Antigravity,
+                "snapshot_save",
+                null,
+                null,
+                "error:save_failed",
+                AgentHookDiagnosticLog.FormatExceptionSummary(ex));
+        }
+    }
+
     private static void UpdateStepsLocked(
         AgentSessionInfo session,
         AgentHookEvent ev,
         AgentSessionStatus newStatus,
         AgentSessionStatus? previousStatus)
     {
-        var normalizedEvent = (ev.EventName ?? string.Empty).Trim().ToLowerInvariant();
+        var eventName = ev.EventName ?? string.Empty;
+        var normalizedEvent = eventName.Trim().ToLowerInvariant();
 
         if (newStatus == AgentSessionStatus.WaitingApproval)
         {
@@ -332,6 +610,15 @@ public sealed class AgentSessionStore
             session.CurrentActionLabel = null;
             return;
         }
+
+        if (normalizedEvent == "stop" && ev.FullyIdle == false)
+        {
+            session.CurrentActionLabel = BackgroundRunningLabel;
+            return;
+        }
+
+        if (string.Equals(session.CurrentActionLabel, BackgroundRunningLabel, StringComparison.OrdinalIgnoreCase))
+            session.CurrentActionLabel = null;
 
         if (previousStatus == AgentSessionStatus.WaitingApproval && newStatus == AgentSessionStatus.Working)
         {
@@ -451,4 +738,15 @@ public sealed class AgentSessionStore
         CurrentActionLabel = s.CurrentActionLabel,
         RecentSteps = new List<AgentStepEntry>(s.RecentSteps)
     };
+
+    private sealed record AgentSessionSnapshotEntry(
+        AgentKind Agent,
+        string SessionId,
+        string? WorkspacePath,
+        string WorkspaceName,
+        string? DisplayTitle,
+        DateTimeOffset StartedAtUtc,
+        DateTimeOffset LastActivityAtUtc,
+        AgentSessionStatus Status,
+        string? CurrentActionLabel);
 }

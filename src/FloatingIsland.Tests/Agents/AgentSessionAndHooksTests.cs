@@ -327,11 +327,15 @@ public sealed class AgentSessionAndHooksTests : IDisposable
             AgentKind.Antigravity, "stale-1", "PreInvocation", @"G:\FloatingIsland", "FloatingIsland", start));
 
         Assert.Equal(1, store.WorkingCount);
+        transitions.Clear();
 
         int expired = store.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), start.AddMinutes(16));
         Assert.Equal(1, expired);
         Assert.Equal(0, store.WorkingCount);
-        Assert.Contains(transitions, t => t.Prev == AgentSessionStatus.Working && t.Next == AgentSessionStatus.Done && t.LastEvent == "stale_timeout");
+        Assert.Empty(transitions);
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.Done, session.Status);
+        Assert.Equal("stale_timeout", session.LastEventName);
     }
 
     [Fact]
@@ -725,17 +729,32 @@ public sealed class AgentSessionAndHooksTests : IDisposable
     }
 
     [Fact]
-    public void ExpireStaleWorkingSessions_AlsoExpiresWaitingApproval()
+    public void ExpireStaleWorkingSessions_NeverExpiresWaitingApproval_EvenAfter60Minutes()
     {
         var store = new AgentSessionStore();
-        var t0 = DateTimeOffset.UtcNow.AddMinutes(-20);
+        int transitionCount = 0;
+        store.SessionStatusTransitioned += (_, _) => transitionCount++;
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-120);
 
         store.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-wait", "PermissionRequest", @"G:\App", "App", t0));
-        int expired = store.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), DateTimeOffset.UtcNow);
+        transitionCount = 0;
+
+        Assert.Equal(0, store.ExpireStaleWorkingSessions(TimeSpan.FromMinutes(15), t0.AddMinutes(16)));
+        Assert.Equal(0, store.ExpireStaleWorkingSessions(AgentSessionStore.DefaultStaleWorkingThreshold, t0.AddMinutes(120)));
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "s-work", "PreInvocation", @"G:\App", "App", t0));
+        transitionCount = 0;
+        int expired = store.ExpireStaleWorkingSessions(AgentSessionStore.DefaultStaleWorkingThreshold, t0.AddMinutes(120));
 
         Assert.Equal(1, expired);
-        var session = Assert.Single(store.GetSessions());
-        Assert.Equal(AgentSessionStatus.Done, session.Status);
+        Assert.Equal(0, transitionCount);
+
+        var sessions = store.GetSessions();
+        var waiting = Assert.Single(sessions, s => s.SessionId == "s-wait");
+        var working = Assert.Single(sessions, s => s.SessionId == "s-work");
+        Assert.Equal(AgentSessionStatus.WaitingApproval, waiting.Status);
+        Assert.Equal(AgentSessionStatus.Done, working.Status);
+        Assert.Equal("stale_timeout", working.LastEventName);
     }
 
     [Fact]
@@ -951,6 +970,114 @@ public sealed class AgentSessionAndHooksTests : IDisposable
         File.WriteAllText(agPath, doc.ToJsonString());
         Assert.True(mgr.IsAntigravityHookInstalled());
         Assert.False(mgr.IsAntigravityHookCurrent());
+    }
+
+    [Fact]
+    public void IngestEvent_AntigravityStop_FullyIdleFalse_KeepsWorkingWithBackgroundLabel_AndFullyIdleTrueMarksDone()
+    {
+        var store = new AgentSessionStore();
+        var transitions = new List<(AgentSessionStatus? Prev, AgentSessionStatus Next)>();
+        store.SessionStatusTransitioned += (_, prev) => transitions.Add((prev, store.GetSessions()[0].Status));
+        var t0 = DateTimeOffset.UtcNow;
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-bg", "PreInvocation", @"G:\App", "App", t0));
+        transitions.Clear();
+
+        // Stop with fullyIdle=false keeps Working, sets "Background running", and does NOT transition/toast Done.
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-bg", "Stop", @"G:\App", "App", t0.AddSeconds(5), FullyIdle: false));
+        Assert.Empty(transitions);
+        var active = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.Working, active.Status);
+        Assert.Equal(AgentSessionStore.BackgroundRunningLabel, active.CurrentActionLabel);
+
+        // Next Working event (PostInvocation) clears "Background running" and refreshes LastActivityAtUtc.
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-bg", "PostInvocation", @"G:\App", "App", t0.AddSeconds(10)));
+        active = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.Working, active.Status);
+        Assert.Null(active.CurrentActionLabel);
+        Assert.Equal(t0.AddSeconds(10), active.LastActivityAtUtc);
+
+        // Stop with fullyIdle=true transitions to Done.
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-bg", "Stop", @"G:\App", "App", t0.AddSeconds(15), FullyIdle: true));
+        Assert.Single(transitions);
+        Assert.Equal(AgentSessionStatus.Done, Assert.Single(store.GetSessions()).Status);
+
+        // Codex/Claude Stop without fullyIdle (null) marks Done as before.
+        Assert.Equal(AgentSessionStatus.Done, AgentSessionStore.MapEventToStatus("Stop", fullyIdle: null));
+    }
+
+    [Fact]
+    public void AgentSessionStore_PersistsActiveSessionsAtomically_RestoresWithin60Minutes_AndDeletesOnDoneOrDismiss()
+    {
+        var snapshotPath = Path.Combine(_tempDir, "agent-sessions.json");
+        var now = DateTimeOffset.UtcNow;
+
+        var store1 = new AgentSessionStore(snapshotPath, utcNowProvider: () => now);
+        store1.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "s-active", "PreInvocation", @"G:\App", "App", now.AddMinutes(-10)));
+        store1.IngestEvent(new AgentHookEvent(AgentKind.ClaudeCode, "s-review", "PermissionRequest", @"G:\App", "App", now.AddMinutes(-5)));
+        store1.IngestEvent(new AgentHookEvent(AgentKind.Codex, "s-old", "PreToolUse", @"G:\App", "App", now.AddMinutes(-90)));
+        Assert.True(File.Exists(snapshotPath));
+
+        // Restart store: restores s-active and s-review (<60m), skips s-old (>60m).
+        var store2 = new AgentSessionStore(snapshotPath, utcNowProvider: () => now);
+        var restored = store2.GetSessions();
+        Assert.Equal(2, restored.Count);
+        Assert.Contains(restored, s => s.SessionId == "s-active" && s.Status == AgentSessionStatus.Working);
+        Assert.Contains(restored, s => s.SessionId == "s-review" && s.Status == AgentSessionStatus.WaitingApproval);
+        Assert.DoesNotContain(restored, s => s.SessionId == "s-old");
+
+        // Mark s-active Done -> removed from snapshot; s-review stays.
+        store2.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "s-active", "Stop", @"G:\App", "App", now, FullyIdle: true));
+        var store3 = new AgentSessionStore(snapshotPath, utcNowProvider: () => now);
+        var afterDone = store3.GetSessions();
+        Assert.Single(afterDone);
+        Assert.Equal("s-review", afterDone[0].SessionId);
+
+        // Dismiss s-review -> snapshot deleted cleanly.
+        store3.DismissSession(AgentKind.ClaudeCode, "s-review");
+        Assert.False(File.Exists(snapshotPath));
+    }
+
+    [Fact]
+    public void IngestEvent_TwoAntigravityConversationsSameWorkspace_AreIsolated_AndMissingConversationIdIsDropped()
+    {
+        var store = new AgentSessionStore();
+        var t0 = DateTimeOffset.UtcNow;
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-alpha", "PreInvocation", @"G:\SharedWs", "SharedWs", t0));
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-beta", "PreInvocation", @"G:\SharedWs", "SharedWs", t0.AddSeconds(1)));
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "", "PreInvocation", @"G:\SharedWs", "SharedWs", t0.AddSeconds(2)));
+
+        Assert.Equal(2, store.WorkingCount);
+        Assert.Equal("dropped:missing_session_id", store.LastHookEvent?.Outcome);
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-alpha", "Stop", @"G:\SharedWs", "SharedWs", t0.AddSeconds(5), FullyIdle: true));
+
+        var sessions = store.GetSessions();
+        Assert.Equal(2, sessions.Count);
+        Assert.Equal(AgentSessionStatus.Done, sessions.Single(s => s.SessionId == "conv-alpha").Status);
+        Assert.Equal(AgentSessionStatus.Working, sessions.Single(s => s.SessionId == "conv-beta").Status);
+    }
+
+    [Fact]
+    public void IngestEvent_OlderStopTimestampAfterNewerPreInvocation_IsIgnored()
+    {
+        var store = new AgentSessionStore();
+        var transitions = new List<(AgentSessionStatus? Prev, AgentSessionStatus Next)>();
+        store.SessionStatusTransitioned += (_, prev) => transitions.Add((prev, store.GetSessions()[0].Status));
+        var t0 = DateTimeOffset.UtcNow;
+
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-order", "PreInvocation", @"G:\App", "App", t0.AddSeconds(10)));
+        transitions.Clear();
+
+        // Delayed Stop from an earlier turn must NOT overwrite the newer PreInvocation.
+        store.IngestEvent(new AgentHookEvent(AgentKind.Antigravity, "conv-order", "Stop", @"G:\App", "App", t0.AddSeconds(5), FullyIdle: true));
+
+        var session = Assert.Single(store.GetSessions());
+        Assert.Equal(AgentSessionStatus.Working, session.Status);
+        Assert.Equal(t0.AddSeconds(10), session.LastActivityAtUtc);
+        Assert.Empty(transitions);
+        Assert.Equal("ignored:stale_ts", store.LastHookEvent?.Outcome);
     }
 
     [Fact]
