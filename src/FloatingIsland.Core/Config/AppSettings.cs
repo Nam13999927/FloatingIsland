@@ -69,6 +69,7 @@ public sealed class AppSettings
     public double LiquidGlassRefraction { get; set; } = LiquidGlassSettingsClamp.DefaultRefraction;
     public double LiquidGlassBlur { get; set; } = LiquidGlassSettingsClamp.DefaultBlur;
     public bool LiquidGlassMorphingEnabled { get; set; } = true;
+    public bool LiquidGlassButtonsEnabled { get; set; } = false;
     public bool AutoIslandScale { get; set; } = true;
     public double IslandScale { get; set; } = 1.0;
     public bool ShowCopyToastOnIsland { get; set; } = true;
