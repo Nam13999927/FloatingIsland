@@ -47,5 +47,6 @@ private:
 };
 
 std::wstring DefaultCustomDriversDirectory();
+std::string RunSelfTestJson();
 
 }  // namespace custom_drivers

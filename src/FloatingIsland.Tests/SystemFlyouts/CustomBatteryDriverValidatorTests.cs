@@ -152,4 +152,40 @@ public sealed class CustomBatteryDriverValidatorTests
         Assert.Equal("family", def.Mode);
         Assert.Equal("compx", def.Family);
     }
+
+    [Fact]
+    public void TryValidateJson_AllowsHexZeroUsage_AndRejectsJsonComments()
+    {
+        const string zeroUsage = """
+        {
+          "schemaVersion": 1,
+          "id": "drivercore-zero",
+          "name": "Chuột không dây tiếng Việt có dấu dài hơn sáu mươi ký tự nhé",
+          "kind": "mouse",
+          "match": { "vid": "0x1234", "pids": ["0x5678"], "usagePage": "0xFFFF", "usage": "0x0000" },
+          "mode": "family",
+          "family": "drivercore"
+        }
+        """;
+        Assert.True(CustomBatteryDriverValidator.TryValidateJson(zeroUsage, out var def, out var err), err);
+        Assert.Equal((ushort)0x0000, def!.Match.Usage);
+
+        // Comments must be rejected to match C++ JsonParser
+        const string withComment = """
+        {
+          // comment line
+          "schemaVersion": 1,
+          "id": "a", "name": "A", "kind": "mouse",
+          "match": { "vid": "0x1234", "pids": ["0x5678"] },
+          "mode": "family", "family": "compx"
+        }
+        """;
+        Assert.False(CustomBatteryDriverValidator.TryValidateJson(withComment, out _, out _));
+
+        // vid 0x0000 must still be rejected
+        const string zeroVid = """
+        {"schemaVersion":1,"id":"a","name":"A","kind":"mouse","match":{"vid":"0x0000","pids":["0x5678"]},"mode":"family","family":"compx"}
+        """;
+        Assert.False(CustomBatteryDriverValidator.TryValidateJson(zeroVid, out _, out _));
+    }
 }

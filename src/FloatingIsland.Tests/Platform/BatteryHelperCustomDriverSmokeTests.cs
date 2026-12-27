@@ -123,4 +123,13 @@ public sealed class BatteryHelperCustomDriverSmokeTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void SelfTest_VerifiesLayoutNarrowing_SiblingBootloader_UnscaledReject_AndUtf16Bounds()
+    {
+        var (code, output) = RunHelper("--self-test");
+        Assert.Equal(0, code);
+        using var doc = JsonDocument.Parse(output);
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean(), output);
+    }
 }

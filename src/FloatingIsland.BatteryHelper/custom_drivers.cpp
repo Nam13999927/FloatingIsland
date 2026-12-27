@@ -610,11 +610,16 @@ static bool ParseDriverJson(const std::string& text, std::shared_ptr<CustomDrive
     def->idWide = Utf8ToWide(def->id);
 
     const auto* nameEl = root.Get("name");
-    if (!nameEl || nameEl->type != JsonValue::Type::String || nameEl->strVal.empty() || nameEl->strVal.size() > 80) {
+    if (!nameEl || nameEl->type != JsonValue::Type::String || nameEl->strVal.empty()) {
         error = "name bắt buộc (1..80 ký tự).";
         return false;
     }
-    def->name = Utf8ToWide(nameEl->strVal);
+    const std::wstring nameWide = Utf8ToWide(nameEl->strVal);
+    if (nameWide.empty() || nameWide.size() > 80) {
+        error = "name bắt buộc (1..80 ký tự).";
+        return false;
+    }
+    def->name = nameWide;
 
     const auto* kindEl = root.Get("kind");
     if (!kindEl || kindEl->type != JsonValue::Type::String || !ParseKindStr(kindEl->strVal, def->kind)) {
@@ -623,9 +628,13 @@ static bool ParseDriverJson(const std::string& text, std::shared_ptr<CustomDrive
     }
 
     const auto* viaEl = root.Get("via");
-    def->via = (viaEl && viaEl->type == JsonValue::Type::String && !viaEl->strVal.empty())
-                   ? Utf8ToWide(viaEl->strVal.substr(0, 40))
-                   : L"Custom HID";
+    if (viaEl && viaEl->type == JsonValue::Type::String && !viaEl->strVal.empty()) {
+        std::wstring viaWide = Utf8ToWide(viaEl->strVal);
+        if (viaWide.size() > 40) viaWide.resize(40);
+        def->via = std::move(viaWide);
+    } else {
+        def->via = L"Custom HID";
+    }
 
     const auto* enEl = root.Get("enabled");
     if (enEl && enEl->type == JsonValue::Type::Bool) def->enabled = enEl->boolVal;
@@ -916,15 +925,24 @@ static bool FamilyMatchesDefaultLayout(const std::string& family, const HidColl&
 static bool CollectionMatches(const CustomDriverDef& def, const HidColl& c) {
     if (c.vid != def.vid) return false;
     if (std::find(def.pids.begin(), def.pids.end(), c.pid) == def.pids.end()) return false;
+    if (def.mode == "family" && !FamilyMatchesDefaultLayout(def.family, c)) return false;
     if (def.iface >= 0 && c.iface != def.iface) return false;
     if (def.hasUsagePage && c.page() != def.usagePage) return false;
     if (def.hasUsage && c.usage() != def.usage) return false;
     if (c.inLen() < def.minInLen || c.outLen() < def.minOutLen || c.featLen() < def.minFeatLen) return false;
-
-    if (def.mode == "family" && !def.hasUsagePage && !def.hasUsage && def.minInLen == 0 && def.minOutLen == 0 && def.minFeatLen == 0) {
-        if (!FamilyMatchesDefaultLayout(def.family, c)) return false;
-    }
     return true;
+}
+
+static bool IsProductBootloader(const std::vector<HidColl>& colls, USHORT vid, USHORT pid) {
+    for (const auto& c : colls) {
+        if (c.vid == vid && c.pid == pid) {
+            if (!c.product.empty() && autodetect::LooksLikeBootloader(c.product))
+                return true;
+            if (!c.path.empty() && autodetect::LooksLikeBootloader(HidProduct(c)))
+                return true;
+        }
+    }
+    return false;
 }
 
 static bool ReadFamily(const std::string& family, const HidColl& c, DeviceStatus& status) {
@@ -1172,8 +1190,9 @@ static bool ReadHidQuery(const QueryRule& q, const HidColl& c, DeviceStatus& sta
                             : (q.requestBytes.empty() ? 0 : q.requestBytes[0]);
 
         if (!q.requestBytes.empty()) {
+            if (c.featLen() < q.requestBytes.size()) return false;
             std::vector<BYTE> out(c.featLen(), 0);
-            std::memcpy(out.data(), q.requestBytes.data(), (std::min)(out.size(), q.requestBytes.size()));
+            std::memcpy(out.data(), q.requestBytes.data(), q.requestBytes.size());
             if (q.hasChecksum) ApplyChecksum(out, q.checksum);
             if (!dev.SetFeature(out)) return false;
         }
@@ -1186,25 +1205,38 @@ static bool ReadHidQuery(const QueryRule& q, const HidColl& c, DeviceStatus& sta
 
     // output_input
     if (c.outLen() == 0 || c.inLen() == 0 || q.requestBytes.empty()) return false;
+    if (c.outLen() < q.requestBytes.size()) return false;
     if (!dev.Open(c)) return false;
 
     std::vector<BYTE> out(c.outLen(), 0);
-    std::memcpy(out.data(), q.requestBytes.data(), (std::min)(out.size(), q.requestBytes.size()));
+    std::memcpy(out.data(), q.requestBytes.data(), q.requestBytes.size());
     if (q.hasChecksum) ApplyChecksum(out, q.checksum);
 
     dev.Flush();
+    const std::uint64_t deadline = GetTickCount64() + static_cast<std::uint64_t>(q.timeoutMs);
+    auto remainingMs = [&]() -> int {
+        const std::uint64_t now = GetTickCount64();
+        return now >= deadline ? 0 : static_cast<int>(deadline - now);
+    };
+
     std::vector<BYTE> reply;
     bool writeOk = false;
-    int got = dev.WriteAndRead(out, reply, q.timeoutMs, &writeOk);
+    int left = remainingMs();
+    if (left <= 0) return false;
+    int got = dev.WriteAndRead(out, reply, left, &writeOk);
     if (got <= 0 && !writeOk) {
-        got = dev.SetOutputAndRead(out, reply, q.timeoutMs);
+        left = remainingMs();
+        if (left > 0)
+            got = dev.SetOutputAndRead(out, reply, left);
     }
     if (got > 0 && ExtractResponse(reply, q.response, /*defaultStripZero=*/false, status))
         return true;
 
     for (int i = 1; i < q.maxReads; ++i) {
+        left = remainingMs();
+        if (left <= 0) break;
         reply.clear();
-        got = dev.Read(reply, q.timeoutMs);
+        got = dev.Read(reply, left);
         if (got <= 0) break;
         if (ExtractResponse(reply, q.response, /*defaultStripZero=*/false, status))
             return true;
@@ -1319,7 +1351,7 @@ void CustomDriverEngine::ApplyToSnapshot(DevicePollSnapshot& snapshot,
         std::map<USHORT, std::vector<const HidColl*>> byPid;
         for (const auto& c : colls) {
             if (!CollectionMatches(*def, c)) continue;
-            if (autodetect::LooksLikeBootloader(HidProduct(c))) continue;
+            if (IsProductBootloader(colls, c.vid, c.pid)) continue;
             if (!def->overrideBuiltin && autodetect::NeverProbe(c.vid, c.pid)) continue;
             byPid[c.pid].push_back(&c);
         }
@@ -1443,7 +1475,7 @@ std::string CustomDriverEngine::TestSingleFileJson(const std::wstring& filePath)
     bool blockedProtected = false;
     for (const auto& c : colls) {
         if (!CollectionMatches(*def, c)) continue;
-        if (autodetect::LooksLikeBootloader(HidProduct(c))) {
+        if (IsProductBootloader(colls, c.vid, c.pid)) {
             blockedProtected = true;
             continue;
         }
@@ -1491,6 +1523,68 @@ std::string CustomDriverEngine::TestSingleFileJson(const std::wstring& filePath)
 
     return "{\"ok\":false,\"matchedCollections\":" + std::to_string(matched.size()) +
            ",\"device\":null,\"error\":\"Thiết bị đã khớp nhưng không phản hồi dữ liệu pin hợp lệ.\"}\n";
+}
+
+std::string RunSelfTestJson() {
+    auto fail = [](const char* msg) {
+        return std::string("{\"ok\":false,\"error\":\"") + EscapeJson(msg) + "\"}\n";
+    };
+
+    // 1. Family mode layout guard cannot be bypassed by specifying a single optional field
+    {
+        std::shared_ptr<CustomDriverDef> def;
+        std::string err;
+        const std::string json =
+            "{\"schemaVersion\":1,\"id\":\"narrow\",\"name\":\"Narrow\",\"kind\":\"mouse\","
+            "\"match\":{\"vid\":\"0x3554\",\"pids\":[\"0xF51A\"],\"usagePage\":\"0x0001\"},"
+            "\"mode\":\"family\",\"family\":\"compx\"}";
+        if (!ParseDriverJson(json, def, err)) return fail("parse narrow failed");
+
+        HidColl wrong{};
+        wrong.vid = 0x3554; wrong.pid = 0xF51A;
+        wrong.caps.UsagePage = 0x0001; wrong.caps.Usage = 0x0002;
+        wrong.caps.InputReportByteLength = 17; wrong.caps.OutputReportByteLength = 17;
+        if (CollectionMatches(*def, wrong)) return fail("family layout guard bypassed");
+    }
+
+    // 2. Sibling collection bootloader check catches composite bootloader on another interface
+    {
+        HidColl iface0{}, iface1{};
+        iface0.vid = 0x1234; iface0.pid = 0x5678; iface0.product = L"Foo Bootloader";
+        iface1.vid = 0x1234; iface1.pid = 0x5678; iface1.product = L"";
+        if (!IsProductBootloader({ iface0, iface1 }, 0x1234, 0x5678))
+            return fail("sibling bootloader detection failed");
+    }
+
+    // 3. Unscaled raw value > 100 must be rejected (never clamped to 100)
+    {
+        ResponseRule r;
+        r.percentByte = 1;
+        DeviceStatus st;
+        if (ExtractResponse({ 0xAA, 150 }, r, false, st))
+            return fail("unscaled raw > 100 was not rejected");
+        if (!ExtractResponse({ 0xAA, 84 }, r, false, st) || st.percent != 84)
+            return fail("valid percent 84 failed");
+    }
+
+    // 4. UTF-16 name length check accepts Vietnamese name > 80 UTF-8 bytes but <= 80 chars, and truncates via safely
+    {
+        std::shared_ptr<CustomDriverDef> def;
+        std::string err;
+        // "Chuột " (8 UTF-8 bytes, 6 UTF-16 chars) * 12 = 72 chars, 96 UTF-8 bytes
+        std::string vnName;
+        for (int i = 0; i < 12; ++i) vnName += "Chu\xE1\xBB\x99t ";
+        const std::string json =
+            "{\"schemaVersion\":1,\"id\":\"vn-test\",\"name\":\"" + vnName + "\",\"via\":\"" + vnName + "\","
+            "\"kind\":\"mouse\",\"match\":{\"vid\":\"0x3554\",\"pids\":[\"0xF51A\"]},\"mode\":\"family\",\"family\":\"compx\"}";
+        if (!ParseDriverJson(json, def, err)) return fail("vietnamese name rejected");
+        if (def->via.size() > 40) return fail("via truncation failed");
+    }
+
+    // 5. NeverProbe gate blocks 045E:0B12
+    if (!autodetect::NeverProbe(0x045E, 0x0B12)) return fail("NeverProbe sanity failed");
+
+    return "{\"ok\":true,\"error\":null}\n";
 }
 
 }  // namespace custom_drivers

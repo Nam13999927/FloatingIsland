@@ -368,7 +368,7 @@ void RunStdinReader(std::shared_ptr<StreamState> state) {
                 state->reloadRequested.store(true);
                 RequestPollAfter(*state, 0);
             } else if (line == "pause") {
-                state->pausedUntilTick.store(GetTickCount64() + 5000ULL);
+                state->pausedUntilTick.store(GetTickCount64() + 12000ULL);
             } else if (line == "resume") {
                 state->pausedUntilTick.store(0);
                 SignalWake(*state);
@@ -466,6 +466,8 @@ int RunStreamMode(const std::wstring& customDriversDir) {
             }
 
             if (doPoll) {
+                if (state->pausedUntilTick.load() > GetTickCount64())
+                    continue;
                 const std::string line = engine.PollOnceLine();
                 WriteStdoutUtf8(line);
                 nextPeriodicTick = GetTickCount64() + kPollIntervalMs;
@@ -530,6 +532,7 @@ int wmain(int argc, wchar_t** argv) {
 
     bool once = false;
     bool dumpHid = false;
+    bool selfTest = false;
     std::wstring customDriversDir;
     std::wstring testDriverPath;
     for (int i = 1; i < argc; i++) {
@@ -537,6 +540,8 @@ int wmain(int argc, wchar_t** argv) {
             once = true;
         else if (std::wcscmp(argv[i], L"--dump-hid") == 0)
             dumpHid = true;
+        else if (std::wcscmp(argv[i], L"--self-test") == 0)
+            selfTest = true;
         else if (std::wcscmp(argv[i], L"--custom-drivers-dir") == 0 && i + 1 < argc)
             customDriversDir = argv[++i];
         else if (std::wcscmp(argv[i], L"--test-driver") == 0 && i + 1 < argc)
@@ -544,7 +549,9 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     int exitCode = 0;
-    if (!testDriverPath.empty()) {
+    if (selfTest) {
+        WriteStdoutUtf8(custom_drivers::RunSelfTestJson());
+    } else if (!testDriverPath.empty()) {
         custom_drivers::CustomDriverEngine engine;
         WriteStdoutUtf8(engine.TestSingleFileJson(testDriverPath));
         ShutdownDevices();

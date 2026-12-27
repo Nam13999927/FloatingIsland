@@ -14,6 +14,7 @@ public sealed class ExternalBatteryPipeServer : IDisposable
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(2);
 
     private readonly object _gate = new();
+    private readonly SecurityIdentifier _userSid;
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
     private bool _disposed;
@@ -26,6 +27,8 @@ public sealed class ExternalBatteryPipeServer : IDisposable
     public ExternalBatteryPipeServer(string pipeName = DefaultPipeName)
     {
         PipeName = string.IsNullOrWhiteSpace(pipeName) ? DefaultPipeName : pipeName;
+        using var identity = WindowsIdentity.GetCurrent();
+        _userSid = identity.User ?? throw new InvalidOperationException("Cannot resolve current Windows user SID for battery Named Pipe.");
     }
 
     public void Start()
@@ -105,11 +108,7 @@ public sealed class ExternalBatteryPipeServer : IDisposable
     private NamedPipeServerStream CreateSecuredServerStream()
     {
         var security = new PipeSecurity();
-        var userSid = WindowsIdentity.GetCurrent().User;
-        if (userSid is not null)
-        {
-            security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.FullControl, AccessControlType.Allow));
-        }
+        security.AddAccessRule(new PipeAccessRule(_userSid, PipeAccessRights.FullControl, AccessControlType.Allow));
 
         return NamedPipeServerStreamAcl.Create(
             PipeName,

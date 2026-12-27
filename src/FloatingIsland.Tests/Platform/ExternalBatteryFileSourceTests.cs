@@ -59,12 +59,13 @@ public sealed class ExternalBatteryFileSourceTests
             source.Start();
 
             var file = Path.Combine(dir, "mouse.json");
-            // Create while briefly holding an exclusive write lock, then write & release within retry window
+            // Hold exclusive lock across the 150ms debounce (~200ms) so the IOException retry loop is exercised.
             await using (var fs = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await Task.Delay(30);
                 var bytes = System.Text.Encoding.UTF8.GetBytes("""{"key":"m1","name":"Mouse","percent":77}""");
                 await fs.WriteAsync(bytes);
+                await fs.FlushAsync();
+                await Task.Delay(200);
             }
 
             Assert.Equal(77, await updatedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3)));

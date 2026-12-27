@@ -110,7 +110,7 @@ public sealed class CustomBatteryDriverStore
         try
         {
             var json = File.ReadAllText(filePath, Encoding.UTF8);
-            var node = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
+            var node = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Disallow });
             if (node is not JsonObject obj)
                 return false;
 

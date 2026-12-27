@@ -118,7 +118,7 @@ public static class CustomBatteryDriverValidator
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxNestingDepth, CommentHandling = JsonCommentHandling.Skip });
+            doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxNestingDepth, CommentHandling = JsonCommentHandling.Disallow });
         }
         catch (JsonException ex)
         {
@@ -214,7 +214,7 @@ public static class CustomBatteryDriverValidator
         }
     }
 
-    public static bool TryParseHexId(string? text, out ushort value)
+    public static bool TryParseHexId(string? text, out ushort value, bool allowZero = false)
     {
         value = 0;
         if (string.IsNullOrWhiteSpace(text))
@@ -224,7 +224,7 @@ public static class CustomBatteryDriverValidator
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             s = s[2..];
 
-        return ushort.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value) && value > 0;
+        return ushort.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value) && (allowZero || value > 0);
     }
 
     public static bool TryParseHexBytes(string? hex, out byte[] bytes, out bool[] wildcards, bool allowWildcard)
@@ -310,7 +310,7 @@ public static class CustomBatteryDriverValidator
         match = null;
         error = null;
 
-        if (!el.TryGetProperty("vid", out var vidEl) || !TryParseU16Element(vidEl, out ushort vid) || vid == 0)
+        if (!el.TryGetProperty("vid", out var vidEl) || !TryParseU16Element(vidEl, out ushort vid, allowZero: false) || vid == 0)
         {
             error = "match.vid không hợp lệ (1..65535 hoặc chuỗi hex).";
             return false;
@@ -325,7 +325,7 @@ public static class CustomBatteryDriverValidator
         var pids = new List<ushort>();
         foreach (var p in pidsEl.EnumerateArray())
         {
-            if (!TryParseU16Element(p, out ushort pid) || pid == 0)
+            if (!TryParseU16Element(p, out ushort pid, allowZero: false) || pid == 0)
             {
                 error = "match.pids chứa giá trị không hợp lệ.";
                 return false;
@@ -353,7 +353,7 @@ public static class CustomBatteryDriverValidator
         ushort? usagePage = null;
         if (el.TryGetProperty("usagePage", out var upEl) && upEl.ValueKind != JsonValueKind.Null)
         {
-            if (!TryParseU16Element(upEl, out ushort up))
+            if (!TryParseU16Element(upEl, out ushort up, allowZero: true))
             {
                 error = "match.usagePage không hợp lệ.";
                 return false;
@@ -364,7 +364,7 @@ public static class CustomBatteryDriverValidator
         ushort? usage = null;
         if (el.TryGetProperty("usage", out var uEl) && uEl.ValueKind != JsonValueKind.Null)
         {
-            if (!TryParseU16Element(uEl, out ushort u))
+            if (!TryParseU16Element(uEl, out ushort u, allowZero: true))
             {
                 error = "match.usage không hợp lệ.";
                 return false;
@@ -582,13 +582,13 @@ public static class CustomBatteryDriverValidator
         return true;
     }
 
-    private static bool TryParseU16Element(JsonElement el, out ushort value)
+    private static bool TryParseU16Element(JsonElement el, out ushort value, bool allowZero = false)
     {
         value = 0;
         if (el.ValueKind == JsonValueKind.Number)
-            return el.TryGetInt32(out int n) && n >= 0 && n <= 65535 && (value = (ushort)n) >= 0;
+            return el.TryGetInt32(out int n) && n >= (allowZero ? 0 : 1) && n <= 65535 && (value = (ushort)n) >= 0;
         if (el.ValueKind == JsonValueKind.String)
-            return TryParseHexId(el.GetString(), out value);
+            return TryParseHexId(el.GetString(), out value, allowZero);
         return false;
     }
 
