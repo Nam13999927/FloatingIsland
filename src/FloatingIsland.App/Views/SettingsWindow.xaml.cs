@@ -23,7 +23,70 @@ public partial class SettingsWindow : Window
         DataContext = viewModel;
         InitializeComponent();
         _viewModel.ClearTokenBoxRequested += OnClearTokenBoxRequested;
+        _viewModel.NavigationChanged += OnNavigationChanged;
     }
+
+    private void OnNavigationChanged()
+    {
+        if (ContentScrollViewer is not null)
+            ContentScrollViewer.ScrollToTop();
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            SearchTextBox?.Focus();
+            SearchTextBox?.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (key == Key.Escape)
+        {
+            if (IsFocusedInsideOpenComboBox() || IsFocusedInsideHotkeyBox())
+            {
+                base.OnPreviewKeyDown(e);
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_viewModel.SearchQuery))
+            {
+                _viewModel.ClearSearchCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (_viewModel.IsInSubPage)
+            {
+                _viewModel.NavigateBackCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        base.OnPreviewKeyDown(e);
+    }
+
+    private static bool IsFocusedInsideOpenComboBox()
+    {
+        DependencyObject? current = Keyboard.FocusedElement as DependencyObject;
+        while (current is not null)
+        {
+            if (current is ComboBox { IsDropDownOpen: true })
+                return true;
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+        return false;
+    }
+
+    private static bool IsFocusedInsideHotkeyBox() =>
+        Keyboard.FocusedElement is TextBox tb &&
+        (Equals(tb.Tag, "Screenshot") || Equals(tb.Tag, "Record"));
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -282,6 +345,7 @@ public partial class SettingsWindow : Window
     {
         _hwndSource?.RemoveHook(WndProc);
         _viewModel.ClearTokenBoxRequested -= OnClearTokenBoxRequested;
+        _viewModel.NavigationChanged -= OnNavigationChanged;
         _viewModel.Dispose();
         base.OnClosed(e);
     }

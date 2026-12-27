@@ -13,6 +13,7 @@ using FloatingIsland.Core.Notch;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Core.SystemFlyouts;
 using FloatingIsland.Core.Telegram;
+using FloatingIsland.Core.UI;
 using FloatingIsland.Core.Updates;
 using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.SystemFlyouts;
@@ -341,7 +342,33 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new SegmentOption("Cao", "High")
     };
 
-    [ObservableProperty] private SettingsSection _activeSection = SettingsSection.DynamicIsland;
+    [ObservableProperty] private SettingsSectionId _activeSection = SettingsSectionId.General;
+    [ObservableProperty] private SettingsSubPageId _activeSubPage = SettingsSubPageId.None;
+    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private bool _rememberLastSettingsSection = true;
+
+    public ObservableCollection<SettingsSearchEntry> SearchResults { get; } = new();
+
+    public bool IsAtRootPage => ActiveSubPage == SettingsSubPageId.None;
+    public bool IsInSubPage => ActiveSubPage != SettingsSubPageId.None;
+    public string WindowTitle => SettingsNavigationRouter.GetWindowTitle(ActiveSection, ActiveSubPage);
+    public string ActivePageTitle => SettingsNavigationRouter.GetDisplayTitle(ActiveSection, ActiveSubPage);
+    public string ActiveParentTitle => ActiveSubPage != SettingsSubPageId.None
+        ? SettingsNavigationRouter.GetSectionTitle(SettingsNavigationRouter.GetParentSection(ActiveSubPage))
+        : string.Empty;
+    public bool HasSearchQuery => !string.IsNullOrWhiteSpace(SearchQuery);
+    public bool HasNoSearchResults => HasSearchQuery && SearchResults.Count == 0;
+    public string LocalSendDevicesSummaryText
+    {
+        get
+        {
+            int count = MyDevices.Count + TrustedDevices.Count;
+            return count == 0 ? "Chưa có" : $"{count} thiết bị";
+        }
+    }
+    public string TelegramStatusSummaryText => TelegramEnabled ? "Đang bật" : "Tắt";
+    public string CustomDriversSummaryText => CustomBatteryDrivers.Count > 0 ? $"{CustomBatteryDrivers.Count} driver" : string.Empty;
+    public bool HasCustomDriversSummary => CustomBatteryDrivers.Count > 0;
 
     // Live Visual Settings
     [ObservableProperty] private object _selectedIslandShape = IslandShape.Notch;
@@ -559,6 +586,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public event Action? SettingsApplied;
     public event Action? ExitApplicationRequested;
     public event Action? ClearTokenBoxRequested;
+    public event Action? NavigationChanged;
 
     public SettingsViewModel(
         AppSettings settings,
@@ -711,6 +739,67 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         StartWithWindows = WindowsStartupService.IsEnabled();
         _settings.StartWithWindows = StartWithWindows;
         AutoCheckUpdates = _settings.AutoCheckUpdates;
+
+        RememberLastSettingsSection = _settings.RememberLastSettingsSection;
+        var initial = SettingsNavigationRouter.ResolveInitialDestination(
+            _settings.RememberLastSettingsSection,
+            _settings.LastSettingsSection,
+            null);
+        ActiveSection = initial.Section;
+        ActiveSubPage = initial.SubPage;
+        NotifyNavigationProperties();
+    }
+
+    private void NotifyNavigationProperties()
+    {
+        OnPropertyChanged(nameof(IsAtRootPage));
+        OnPropertyChanged(nameof(IsInSubPage));
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(ActivePageTitle));
+        OnPropertyChanged(nameof(ActiveParentTitle));
+    }
+
+    partial void OnActiveSectionChanged(SettingsSectionId value)
+    {
+        NotifyNavigationProperties();
+        NavigationChanged?.Invoke();
+    }
+
+    partial void OnActiveSubPageChanged(SettingsSubPageId value)
+    {
+        NotifyNavigationProperties();
+        NavigationChanged?.Invoke();
+    }
+
+    partial void OnRememberLastSettingsSectionChanged(bool value)
+    {
+        if (_isLoading) return;
+        _settings.RememberLastSettingsSection = value;
+        if (value)
+            _settings.LastSettingsSection = ActiveSection.ToString();
+        _settingsStore.Save(_settings);
+    }
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        SearchResults.Clear();
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            foreach (var match in SettingsSearchIndex.Search(value))
+                SearchResults.Add(match);
+        }
+        OnPropertyChanged(nameof(HasSearchQuery));
+        OnPropertyChanged(nameof(HasNoSearchResults));
+    }
+
+    partial void OnTelegramEnabledChanged(bool value) => OnPropertyChanged(nameof(TelegramStatusSummaryText));
+
+    public void ApplyDeepLink(SettingsSection legacySection)
+    {
+        var dest = SettingsNavigationRouter.ResolveDeepLink(legacySection.ToString());
+        ActiveSection = dest.Section;
+        ActiveSubPage = dest.SubPage;
+        NavigationChanged?.Invoke();
     }
 
     partial void OnSelectedIslandShapeChanged(object value)
@@ -1007,12 +1096,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     {
                         CustomBatteryDrivers.Remove(item);
                         HasNoCustomBatteryDrivers = CustomBatteryDrivers.Count == 0;
+                        OnPropertyChanged(nameof(CustomDriversSummaryText));
+                        OnPropertyChanged(nameof(HasCustomDriversSummary));
                         _ = _batteryMonitorService?.ReloadCustomDriversAsync();
                         CustomDriverStatusText = $"Đã xóa driver '{item.Name}'.";
                     }
                 }));
         }
         HasNoCustomBatteryDrivers = CustomBatteryDrivers.Count == 0;
+        OnPropertyChanged(nameof(CustomDriversSummaryText));
+        OnPropertyChanged(nameof(HasCustomDriversSummary));
     }
 
     public bool ImportCustomDriverFromPath(string sourcePath)
@@ -1299,6 +1392,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         HasMyDevices = MyDevices.Count > 0;
         HasTrustedDevices = TrustedDevices.Count > 0;
+        OnPropertyChanged(nameof(LocalSendDevicesSummaryText));
 
         var prevFp = SelectedCandidateForMyDevice?.Fingerprint;
         CandidateDevices.Clear();
@@ -1417,7 +1511,56 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void SelectSection(SettingsSection section) => ActiveSection = section;
+    private void SelectSection(SettingsSectionId section)
+    {
+        ActiveSection = section;
+        ActiveSubPage = SettingsSubPageId.None;
+        if (!_isLoading && _settings.RememberLastSettingsSection)
+        {
+            _settings.LastSettingsSection = section.ToString();
+            _settingsStore.Save(_settings);
+        }
+        NavigationChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void OpenSubPage(SettingsSubPageId subPage)
+    {
+        if (subPage == SettingsSubPageId.None)
+        {
+            ActiveSubPage = SettingsSubPageId.None;
+            return;
+        }
+        ActiveSection = SettingsNavigationRouter.GetParentSection(subPage);
+        ActiveSubPage = subPage;
+        NavigationChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void NavigateBack()
+    {
+        if (ActiveSubPage == SettingsSubPageId.None) return;
+        ActiveSubPage = SettingsSubPageId.None;
+        NavigationChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void SelectSearchResult(SettingsSearchEntry? entry)
+    {
+        if (entry is null) return;
+        ActiveSection = entry.Section;
+        ActiveSubPage = entry.SubPage;
+        if (!_isLoading && _settings.RememberLastSettingsSection)
+        {
+            _settings.LastSettingsSection = entry.Section.ToString();
+            _settingsStore.Save(_settings);
+        }
+        SearchQuery = string.Empty;
+        NavigationChanged?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ClearSearch() => SearchQuery = string.Empty;
 
     [RelayCommand]
     private void ExitApplication() => ExitApplicationRequested?.Invoke();

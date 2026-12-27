@@ -473,7 +473,7 @@ public partial class App : Application
                 if (_settingsWindow.WindowState == WindowState.Minimized)
                     _settingsWindow.WindowState = WindowState.Normal;
                 if (targetSection.HasValue && _settingsVm is not null)
-                    _settingsVm.ActiveSection = targetSection.Value;
+                    _settingsVm.ApplyDeepLink(targetSection.Value);
                 _settingsWindow.Activate();
                 return;
             }
@@ -496,7 +496,7 @@ public partial class App : Application
                 _batteryMonitorService);
 
             if (targetSection.HasValue)
-                settingsVm.ActiveSection = targetSection.Value;
+                settingsVm.ApplyDeepLink(targetSection.Value);
 
             settingsVm.SetHotkeyStatuses(lastScreenshotHotkeyErr, lastRecordHotkeyErr);
             settingsVm.SetLiquidGlassFallbackReason(_notchWindow.LiquidGlassFallbackReason);
