@@ -163,6 +163,17 @@ public sealed class AudioOutputDeviceMonitor : IDisposable, IMMNotificationClien
             DefaultDeviceChanged?.Invoke(id, name);
     }
 
+    public void HandleSystemResume()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_started)
+                return;
+        }
+
+        ScheduleRefresh(delayMs: 300);
+    }
+
     public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
     {
         if (flow == DataFlow.Render && role is Role.Multimedia or Role.Console)

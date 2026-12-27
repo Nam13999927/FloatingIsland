@@ -443,6 +443,8 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
     private void OnAudioOutputDeviceChanged(string deviceId, string deviceName)
     {
+        _spectrumService.HandleOutputDeviceChanged(deviceId);
+
         void Apply()
         {
             _currentDeviceId = string.IsNullOrWhiteSpace(deviceId) ? AudioOutputDeviceMonitor.DefaultDeviceIdFallback : deviceId;

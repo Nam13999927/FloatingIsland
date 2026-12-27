@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using FloatingIsland.Platform.Media;
 using FloatingIsland.Platform.Windowing;
 using NAudio.Wave;
@@ -113,5 +114,227 @@ public sealed class WindowAndSpectrumTests
 
         Assert.True(WasapiSpectrumService.IsSupportedFloatFormat(WaveFormat.CreateIeeeFloatWaveFormat(48000, 2)));
         Assert.True(WasapiSpectrumService.IsSupportedPcm16Format(new WaveFormat(48000, 16, 2)));
+    }
+
+    private sealed class FakeLoopbackCaptureSession : ILoopbackCaptureSession
+    {
+        public string? DeviceId { get; }
+        public WaveFormat WaveFormat { get; }
+        public bool Started { get; private set; }
+        public bool Stopped { get; private set; }
+        public bool Disposed { get; private set; }
+
+        public event EventHandler<WaveInEventArgs>? DataAvailable;
+        public event EventHandler<StoppedEventArgs>? RecordingStopped;
+
+        public FakeLoopbackCaptureSession(string deviceId, int sampleRate = 48000, int channels = 2)
+        {
+            DeviceId = deviceId;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels);
+        }
+
+        public void StartRecording() => Started = true;
+
+        public void StopRecording() => Stopped = true;
+
+        public void EmitSineWave(float amplitude = 0.6f, int frames = 1024, float freqHz = 440f)
+        {
+            var floats = new float[frames * WaveFormat.Channels];
+            for (int i = 0; i < frames; i++)
+            {
+                float sample = MathF.Sin(2f * MathF.PI * freqHz * i / WaveFormat.SampleRate) * amplitude;
+                for (int c = 0; c < WaveFormat.Channels; c++)
+                    floats[i * WaveFormat.Channels + c] = sample;
+            }
+            var bytes = MemoryMarshal.AsBytes(floats.AsSpan()).ToArray();
+            DataAvailable?.Invoke(this, new WaveInEventArgs(bytes, bytes.Length));
+        }
+
+        public void RaiseRecordingStopped() =>
+            RecordingStopped?.Invoke(this, new StoppedEventArgs());
+
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
+    public async Task HandleOutputDeviceChanged_WhenRunning_SwitchesToNewDeviceAndContinuesEmittingSpectrum()
+    {
+        var sessionA = new FakeLoopbackCaptureSession("device-a");
+        var sessionB = new FakeLoopbackCaptureSession("device-b");
+        var sessionBCreated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int callCount = 0;
+
+        using var service = new WasapiSpectrumService(
+            () =>
+            {
+                callCount++;
+                if (callCount == 1)
+                    return sessionA;
+                sessionBCreated.TrySetResult();
+                return sessionB;
+            },
+            reconnectDelayMs: 25,
+            deviceSwitchDebounceMs: 15);
+
+        float[]? latestBands = null;
+        int updateCount = 0;
+        service.SpectrumUpdated += bands =>
+        {
+            latestBands = bands;
+            Interlocked.Increment(ref updateCount);
+        };
+
+        service.Start();
+        Assert.True(service.IsRunning);
+        Assert.True(sessionA.Started);
+        Assert.Equal("device-a", service.AttachedDeviceId);
+
+        service.HandleOutputDeviceChanged("device-b");
+        await sessionBCreated.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Wait briefly for AttachAndStartLocked to finish after factory returns.
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while ((!service.IsRunning || service.AttachedDeviceId != "device-b") && DateTime.UtcNow < deadline)
+            await Task.Delay(5);
+
+        Assert.True(sessionA.Disposed);
+        Assert.True(sessionB.Started);
+        Assert.Equal("device-b", service.AttachedDeviceId);
+
+        int updatesBeforeStale = Volatile.Read(ref updateCount);
+        sessionA.EmitSineWave(0.8f);
+        Assert.Equal(updatesBeforeStale, Volatile.Read(ref updateCount));
+
+        sessionB.EmitSineWave(0.8f);
+        Assert.True(Volatile.Read(ref updateCount) > updatesBeforeStale);
+        Assert.NotNull(latestBands);
+        Assert.Contains(latestBands!, b => b > 0.1f);
+    }
+
+    [Fact]
+    public async Task HandleOutputDeviceChanged_SameDeviceId_DoesNotRestartCapture()
+    {
+        int callCount = 0;
+        var sessionA = new FakeLoopbackCaptureSession("device-a");
+
+        using var service = new WasapiSpectrumService(
+            () =>
+            {
+                callCount++;
+                return sessionA;
+            },
+            reconnectDelayMs: 25,
+            deviceSwitchDebounceMs: 15);
+
+        service.Start();
+        service.HandleOutputDeviceChanged("device-a");
+        await Task.Delay(80);
+
+        Assert.Equal(1, callCount);
+        Assert.False(sessionA.Disposed);
+        Assert.True(service.IsRunning);
+        Assert.Equal("device-a", service.AttachedDeviceId);
+    }
+
+    [Fact]
+    public async Task HandleOutputDeviceChanged_WhenStopped_DoesNotStartCapture()
+    {
+        int callCount = 0;
+
+        using var service = new WasapiSpectrumService(
+            () =>
+            {
+                callCount++;
+                return new FakeLoopbackCaptureSession("device-b");
+            },
+            reconnectDelayMs: 25,
+            deviceSwitchDebounceMs: 15);
+
+        service.HandleOutputDeviceChanged("device-b");
+        await Task.Delay(80);
+
+        Assert.Equal(0, callCount);
+        Assert.False(service.IsRunning);
+
+        service.Start();
+        Assert.Equal(1, callCount);
+        service.Stop();
+
+        service.HandleOutputDeviceChanged("device-c");
+        await Task.Delay(80);
+
+        Assert.Equal(1, callCount);
+        Assert.False(service.IsRunning);
+    }
+
+    [Fact]
+    public async Task HandleOutputDeviceChanged_TransientFailure_RetriesAndRecovers()
+    {
+        var sessionA = new FakeLoopbackCaptureSession("device-a");
+        var sessionB = new FakeLoopbackCaptureSession("device-b");
+        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var zeroBandsEmitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int callCount = 0;
+
+        using var service = new WasapiSpectrumService(
+            () =>
+            {
+                callCount++;
+                if (callCount == 1)
+                    return sessionA;
+                if (callCount == 2)
+                    throw new COMException("Endpoint temporarily unavailable");
+                recovered.TrySetResult();
+                return sessionB;
+            },
+            reconnectDelayMs: 25,
+            deviceSwitchDebounceMs: 15);
+
+        service.SpectrumUpdated += bands =>
+        {
+            if (bands.All(b => b == 0f))
+                zeroBandsEmitted.TrySetResult();
+        };
+
+        service.Start();
+        service.HandleOutputDeviceChanged("device-b");
+
+        await zeroBandsEmitted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await recovered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while ((!service.IsRunning || service.AttachedDeviceId != "device-b") && DateTime.UtcNow < deadline)
+            await Task.Delay(5);
+
+        Assert.Equal(3, callCount);
+        Assert.True(service.IsRunning);
+        Assert.True(sessionB.Started);
+        Assert.Equal("device-b", service.AttachedDeviceId);
+    }
+
+    [Fact]
+    public async Task Stop_DuringPendingDeviceSwitch_CancelsRestartAndNeverAttaches()
+    {
+        int callCount = 0;
+        var sessionA = new FakeLoopbackCaptureSession("device-a");
+
+        using var service = new WasapiSpectrumService(
+            () =>
+            {
+                callCount++;
+                return callCount == 1 ? sessionA : new FakeLoopbackCaptureSession("device-b");
+            },
+            reconnectDelayMs: 25,
+            deviceSwitchDebounceMs: 120);
+
+        service.Start();
+        service.HandleOutputDeviceChanged("device-b");
+        service.Stop();
+
+        await Task.Delay(220);
+
+        Assert.Equal(1, callCount);
+        Assert.False(service.IsRunning);
+        Assert.True(sessionA.Disposed);
     }
 }

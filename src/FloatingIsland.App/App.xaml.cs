@@ -860,7 +860,11 @@ public partial class App : Application
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
         if (e.Mode == PowerModes.Resume)
+        {
             _volumeMonitor?.HandleSystemResume();
+            _audioOutputDeviceMonitor?.HandleSystemResume();
+            _spectrumService?.HandleSystemResume();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

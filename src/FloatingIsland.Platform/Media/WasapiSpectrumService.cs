@@ -1,7 +1,18 @@
 using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace FloatingIsland.Platform.Media;
+
+internal interface ILoopbackCaptureSession : IDisposable
+{
+    string? DeviceId { get; }
+    WaveFormat WaveFormat { get; }
+    event EventHandler<WaveInEventArgs>? DataAvailable;
+    event EventHandler<StoppedEventArgs>? RecordingStopped;
+    void StartRecording();
+    void StopRecording();
+}
 
 public sealed class WasapiSpectrumService : IDisposable
 {
@@ -10,6 +21,9 @@ public sealed class WasapiSpectrumService : IDisposable
     private const float NoiseFloor = 0.0005f;
     private const float MinAgcPeak = 0.015f;
     private const float InitialAgcPeak = 0.04f;
+    private const int DefaultReconnectDelayMs = 500;
+    private const int DefaultDeviceSwitchDebounceMs = 50;
+    private const int DefaultResumeDelayMs = 300;
 
     private static readonly double[] HannWindow = BuildHannWindow(FftSize);
     private static readonly float[] FourBandLowHz = { 50f, 180f, 650f, 2600f };
@@ -18,7 +32,78 @@ public sealed class WasapiSpectrumService : IDisposable
     private static readonly Guid SubTypeIeeeFloat = new("00000003-0000-0010-8000-00aa00389b71");
     private static readonly Guid SubTypePcm = new("00000001-0000-0010-8000-00aa00389b71");
 
-    private WasapiLoopbackCapture? _capture;
+    private sealed class WasapiLoopbackCaptureSession : ILoopbackCaptureSession
+    {
+        private readonly MMDevice _device;
+        private readonly WasapiLoopbackCapture _capture;
+        private int _disposed;
+
+        public string? DeviceId { get; }
+        public WaveFormat WaveFormat => _capture.WaveFormat;
+
+        public event EventHandler<WaveInEventArgs>? DataAvailable;
+        public event EventHandler<StoppedEventArgs>? RecordingStopped;
+
+        public WasapiLoopbackCaptureSession(MMDevice device)
+        {
+            _device = device;
+            try
+            {
+                DeviceId = device.ID;
+            }
+            catch
+            {
+                DeviceId = null;
+            }
+
+            try
+            {
+                _capture = new WasapiLoopbackCapture(device);
+            }
+            catch
+            {
+                try { _device.Dispose(); } catch { }
+                throw;
+            }
+
+            _capture.DataAvailable += OnInnerDataAvailable;
+            _capture.RecordingStopped += OnInnerRecordingStopped;
+        }
+
+        private void OnInnerDataAvailable(object? sender, WaveInEventArgs e) =>
+            DataAvailable?.Invoke(this, e);
+
+        private void OnInnerRecordingStopped(object? sender, StoppedEventArgs e) =>
+            RecordingStopped?.Invoke(this, e);
+
+        public void StartRecording() => _capture.StartRecording();
+
+        public void StopRecording()
+        {
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+            _capture.StopRecording();
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
+            _capture.DataAvailable -= OnInnerDataAvailable;
+            _capture.RecordingStopped -= OnInnerRecordingStopped;
+            try { _capture.StopRecording(); } catch { }
+            try { _capture.Dispose(); } catch { }
+            try { _device.Dispose(); } catch { }
+        }
+    }
+
+    private readonly Func<ILoopbackCaptureSession> _captureFactory;
+    private readonly int _reconnectDelayMs;
+    private readonly int _deviceSwitchDebounceMs;
+
+    private ILoopbackCaptureSession? _capture;
+    private string? _attachedDeviceId;
     private readonly object _gate = new();
     private readonly float[] _ringBuffer = new float[FftSize];
     private readonly float[] _frameInterleaved = new float[FftSize];
@@ -31,11 +116,48 @@ public sealed class WasapiSpectrumService : IDisposable
     private float _agcPeak = InitialAgcPeak;
     private float[] _bands = new float[BandCount];
     private bool _shouldBeRunning;
-    private bool _reconnectPending;
+    private int _generation;
+    private CancellationTokenSource? _pendingTaskCts;
     private volatile bool _disposed;
 
     public bool IsRunning { get; private set; }
+    internal string? AttachedDeviceId
+    {
+        get { lock (_gate) return _attachedDeviceId; }
+    }
+
     public event Action<float[]>? SpectrumUpdated;
+
+    public WasapiSpectrumService()
+        : this(CreateDefaultCaptureSession, DefaultReconnectDelayMs, DefaultDeviceSwitchDebounceMs)
+    {
+    }
+
+    internal WasapiSpectrumService(
+        Func<ILoopbackCaptureSession> captureFactory,
+        int reconnectDelayMs = DefaultReconnectDelayMs,
+        int deviceSwitchDebounceMs = DefaultDeviceSwitchDebounceMs)
+    {
+        _captureFactory = captureFactory;
+        _reconnectDelayMs = Math.Max(0, reconnectDelayMs);
+        _deviceSwitchDebounceMs = Math.Max(0, deviceSwitchDebounceMs);
+    }
+
+    private static ILoopbackCaptureSession CreateDefaultCaptureSession()
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        MMDevice device;
+        try
+        {
+            device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        }
+        catch (COMException)
+        {
+            device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+        }
+
+        return new WasapiLoopbackCaptureSession(device);
+    }
 
     public static bool IsSupportedFloatFormat(WaveFormat wf) =>
         wf.BitsPerSample == 32 &&
@@ -49,7 +171,9 @@ public sealed class WasapiSpectrumService : IDisposable
 
     public void Start()
     {
-        WasapiLoopbackCapture? toDispose = null;
+        ILoopbackCaptureSession? toDispose = null;
+        CancellationTokenSource? oldCts = null;
+        CancellationTokenSource? retryOldCts = null;
         lock (_gate)
         {
             if (_disposed)
@@ -59,38 +183,87 @@ public sealed class WasapiSpectrumService : IDisposable
             if (IsRunning && _capture is not null)
                 return;
 
-            toDispose = StartCaptureLocked();
+            _generation++;
+            oldCts = SwapPendingCtsLocked(null);
+            toDispose = StartCaptureLocked(out retryOldCts);
         }
+        CancelAndDisposeCts(oldCts);
+        CancelAndDisposeCts(retryOldCts);
         DisposeCaptureOutsideLock(toDispose);
     }
 
-    private WasapiLoopbackCapture? StartCaptureLocked()
+    public void HandleOutputDeviceChanged(string? newDeviceId = null)
     {
+        CancellationTokenSource? oldCts = null;
+        lock (_gate)
+        {
+            if (_disposed || !_shouldBeRunning)
+                return;
+
+            if (IsRunning &&
+                _capture is not null &&
+                !string.IsNullOrWhiteSpace(newDeviceId) &&
+                !string.Equals(newDeviceId, AudioOutputDeviceMonitor.DefaultDeviceIdFallback, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(_attachedDeviceId) &&
+                string.Equals(_attachedDeviceId, newDeviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            oldCts = ScheduleRestartLocked(_deviceSwitchDebounceMs, resetBuffer: true);
+        }
+        CancelAndDisposeCts(oldCts);
+    }
+
+    public void HandleSystemResume()
+    {
+        CancellationTokenSource? oldCts = null;
+        lock (_gate)
+        {
+            if (_disposed || !_shouldBeRunning)
+                return;
+
+            oldCts = ScheduleRestartLocked(DefaultResumeDelayMs, resetBuffer: true);
+        }
+        CancelAndDisposeCts(oldCts);
+    }
+
+    private ILoopbackCaptureSession? StartCaptureLocked(out CancellationTokenSource? retryOldCts)
+    {
+        retryOldCts = null;
         var previous = DetachCaptureLocked();
+        ILoopbackCaptureSession? created = null;
         try
         {
-            var capture = new WasapiLoopbackCapture();
-            _sampleRate = Math.Max(8000, capture.WaveFormat.SampleRate);
-            capture.DataAvailable += OnDataAvailable;
-            capture.RecordingStopped += OnRecordingStopped;
-            _capture = capture;
-            capture.StartRecording();
-            IsRunning = true;
+            created = _captureFactory();
+            AttachAndStartLocked(created);
         }
         catch
         {
-            var failed = DetachCaptureLocked();
+            var failed = DetachCaptureLocked() ?? created;
             if (failed is not null)
                 _ = Task.Run(() => DisposeCaptureOutsideLock(failed));
-            ScheduleReconnectLocked();
+            retryOldCts = ScheduleRestartLocked(_reconnectDelayMs, resetBuffer: true);
         }
         return previous;
     }
 
-    private WasapiLoopbackCapture? DetachCaptureLocked()
+    private void AttachAndStartLocked(ILoopbackCaptureSession capture)
+    {
+        _sampleRate = Math.Max(8000, capture.WaveFormat.SampleRate);
+        _attachedDeviceId = capture.DeviceId;
+        capture.DataAvailable += OnDataAvailable;
+        capture.RecordingStopped += OnRecordingStopped;
+        _capture = capture;
+        capture.StartRecording();
+        IsRunning = true;
+    }
+
+    private ILoopbackCaptureSession? DetachCaptureLocked()
     {
         var old = _capture;
         _capture = null;
+        _attachedDeviceId = null;
         IsRunning = false;
         if (old is not null)
         {
@@ -100,7 +273,33 @@ public sealed class WasapiSpectrumService : IDisposable
         return old;
     }
 
-    private static void DisposeCaptureOutsideLock(WasapiLoopbackCapture? capture)
+    private void ResetAnalysisStateLocked(bool clearBands)
+    {
+        Array.Clear(_ringBuffer);
+        _ringWriteIndex = 0;
+        _ringFilled = 0;
+        _agcPeak = InitialAgcPeak;
+        if (clearBands)
+            _bands = new float[BandCount];
+    }
+
+    private CancellationTokenSource? SwapPendingCtsLocked(CancellationTokenSource? next)
+    {
+        var old = _pendingTaskCts;
+        _pendingTaskCts = next;
+        return old;
+    }
+
+    private static void CancelAndDisposeCts(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+            return;
+
+        try { cts.Cancel(); } catch { }
+        try { cts.Dispose(); } catch { }
+    }
+
+    private static void DisposeCaptureOutsideLock(ILoopbackCaptureSession? capture)
     {
         if (capture is null)
             return;
@@ -111,7 +310,8 @@ public sealed class WasapiSpectrumService : IDisposable
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
     {
-        WasapiLoopbackCapture? toDispose = null;
+        ILoopbackCaptureSession? toDispose = null;
+        CancellationTokenSource? oldCts = null;
         lock (_gate)
         {
             if (!ReferenceEquals(sender, _capture))
@@ -119,60 +319,121 @@ public sealed class WasapiSpectrumService : IDisposable
 
             toDispose = DetachCaptureLocked();
             if (_shouldBeRunning && !_disposed)
-                ScheduleReconnectLocked();
+                oldCts = ScheduleRestartLocked(_reconnectDelayMs, resetBuffer: true);
         }
+        CancelAndDisposeCts(oldCts);
         DisposeCaptureOutsideLock(toDispose);
     }
 
-    private void ScheduleReconnectLocked()
+    private CancellationTokenSource? ScheduleRestartLocked(int delayMs, bool resetBuffer)
     {
-        if (_reconnectPending || !_shouldBeRunning || _disposed)
-            return;
+        if (!_shouldBeRunning || _disposed)
+            return null;
 
-        _reconnectPending = true;
+        int gen = ++_generation;
+        var newCts = new CancellationTokenSource();
+        var token = newCts.Token;
+        var oldCts = SwapPendingCtsLocked(newCts);
+
         _ = Task.Run(async () =>
         {
-            WasapiLoopbackCapture? toDispose = null;
             try
             {
-                await Task.Delay(500).ConfigureAwait(false);
-                lock (_gate)
-                {
-                    _reconnectPending = false;
-                    if (_shouldBeRunning && !_disposed && !IsRunning)
-                        toDispose = StartCaptureLocked();
-                }
+                if (delayMs > 0)
+                    await Task.Delay(delayMs, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            ILoopbackCaptureSession? oldCapture;
+            lock (_gate)
+            {
+                if (!_shouldBeRunning || _disposed || _generation != gen)
+                    return;
+
+                oldCapture = DetachCaptureLocked();
+                if (resetBuffer)
+                    ResetAnalysisStateLocked(clearBands: false);
+            }
+
+            DisposeCaptureOutsideLock(oldCapture);
+
+            ILoopbackCaptureSession? created = null;
+            bool createFailed = false;
+            try
+            {
+                created = _captureFactory();
             }
             catch
             {
-                lock (_gate)
+                createFailed = true;
+            }
+
+            ILoopbackCaptureSession? discardCreated = null;
+            CancellationTokenSource? retryOldCts = null;
+            bool emitZeroBands = false;
+
+            lock (_gate)
+            {
+                if (!_shouldBeRunning || _disposed || _generation != gen)
                 {
-                    _reconnectPending = false;
+                    discardCreated = created;
+                }
+                else if (createFailed || created is null)
+                {
+                    ResetAnalysisStateLocked(clearBands: true);
+                    emitZeroBands = true;
+                    retryOldCts = ScheduleRestartLocked(_reconnectDelayMs, resetBuffer: true);
+                }
+                else
+                {
+                    try
+                    {
+                        AttachAndStartLocked(created);
+                    }
+                    catch
+                    {
+                        discardCreated = DetachCaptureLocked() ?? created;
+                        ResetAnalysisStateLocked(clearBands: true);
+                        emitZeroBands = true;
+                        retryOldCts = ScheduleRestartLocked(_reconnectDelayMs, resetBuffer: true);
+                    }
                 }
             }
-            DisposeCaptureOutsideLock(toDispose);
+
+            CancelAndDisposeCts(retryOldCts);
+            DisposeCaptureOutsideLock(discardCreated);
+            if (emitZeroBands)
+                SpectrumUpdated?.Invoke(new float[BandCount]);
         });
+
+        return oldCts;
     }
 
     public void Stop()
     {
-        WasapiLoopbackCapture? toDispose;
+        ILoopbackCaptureSession? toDispose;
+        CancellationTokenSource? oldCts;
+        bool shouldEmitZero;
         lock (_gate)
         {
             _shouldBeRunning = false;
-            _reconnectPending = false;
-            if (!IsRunning && _capture is null)
-                return;
-
+            _generation++;
+            oldCts = SwapPendingCtsLocked(null);
+            shouldEmitZero = IsRunning || _capture is not null;
             toDispose = DetachCaptureLocked();
-            _bands = new float[BandCount];
-            Array.Clear(_ringBuffer);
-            _ringWriteIndex = 0;
-            _ringFilled = 0;
-            _agcPeak = InitialAgcPeak;
+            ResetAnalysisStateLocked(clearBands: true);
         }
+        CancelAndDisposeCts(oldCts);
         DisposeCaptureOutsideLock(toDispose);
-        SpectrumUpdated?.Invoke(new float[BandCount]);
+        if (shouldEmitZero)
+            SpectrumUpdated?.Invoke(new float[BandCount]);
     }
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
