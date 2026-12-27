@@ -208,7 +208,7 @@ public sealed class BatteryMonitorService : IDisposable
     }
 
     internal void ApplyExternalReadingsForTest(string sourceId, IReadOnlyList<ExternalBatteryReading> readings, DateTimeOffset receivedUtc) =>
-        UpsertExternalReadings(sourceId, readings, receivedUtc);
+        UpsertExternalReadings(sourceId, readings, receivedUtc, nowUtcOverride: receivedUtc);
 
     internal void RemoveExternalSourceForTest(string sourceId) =>
         RemoveExternalSource(sourceId);
@@ -219,7 +219,7 @@ public sealed class BatteryMonitorService : IDisposable
     internal void RecomputeAtForTest(DateTimeOffset nowUtc) =>
         RecomputeAndPublish(raiseAlerts: false, nowUtcOverride: nowUtc);
 
-    private void UpsertExternalReadings(string sourceId, IReadOnlyList<ExternalBatteryReading> readings, DateTimeOffset receivedUtc)
+    private void UpsertExternalReadings(string sourceId, IReadOnlyList<ExternalBatteryReading> readings, DateTimeOffset receivedUtc, DateTimeOffset? nowUtcOverride = null)
     {
         bool changed = false;
         lock (_gate)
@@ -244,7 +244,7 @@ public sealed class BatteryMonitorService : IDisposable
         }
 
         if (changed)
-            RecomputeAndPublish(raiseAlerts: true);
+            RecomputeAndPublish(raiseAlerts: true, nowUtcOverride: nowUtcOverride);
     }
 
     private void RemoveExternalSource(string sourceId)
