@@ -37,6 +37,7 @@ Get-ChildItem -Path $ObjDir -Filter "*.obj" -ErrorAction SilentlyContinue | Remo
 
 $Sources = @(
     (Join-Path $HelperRoot "main.cpp"),
+    (Join-Path $HelperRoot "custom_drivers.cpp"),
     (Join-Path $ShimsDir "battery_history_shim.cpp"),
     (Join-Path $ShimsDir "report_shim.cpp")
 )

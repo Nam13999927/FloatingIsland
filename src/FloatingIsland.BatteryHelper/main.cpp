@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "battery_state.h"
+#include "custom_drivers.h"
 #include "devices.h"
 #include "device_prefs.h"
 #include "drivers/event_decoders.h"
@@ -186,10 +187,25 @@ std::string BuildCompactLineJson(const std::vector<SerializedDevice>& devices, c
 
 class PollEngine {
 public:
+    PollEngine() { customEngine_.Reload(); }
+
+    void SetCustomDriversDir(const std::wstring& dir) {
+        customEngine_.SetDirectory(dir);
+        customEngine_.Reload();
+    }
+
+    void ReloadCustomDrivers() { customEngine_.Reload(); }
+    void ResetCustomBackoff() { customEngine_.ResetBackoff(); }
+
     std::string PollOnceLine() {
         const std::uint64_t nowTick = GetTickCount64();
         const std::string nowUtc = UtcNowIso();
         DevicePollSnapshot snapshot = PollDevicesSnapshot();
+
+        if (customEngine_.HasEnabledDrivers()) {
+            auto colls = EnumHid();
+            customEngine_.ApplyToSnapshot(snapshot, colls, nowTick, nowUtc);
+        }
 
         std::vector<SerializedDevice> output;
         output.reserve(snapshot.devices.size());
@@ -249,10 +265,15 @@ public:
 
 private:
     std::map<std::wstring, battery_state::Reading> readings_;
+    custom_drivers::CustomDriverEngine customEngine_;
 };
 
 struct StreamState {
     std::atomic<bool> stop{false};
+    std::atomic<bool> reloadRequested{false};
+    std::atomic<bool> resetBackoffRequested{false};
+    std::atomic<std::uint64_t> pausedUntilTick{0};
+    std::wstring customDriversDir;
     std::mutex pollMutex;
     bool pollRequested = true;
     std::uint64_t earliestPollTick = 0;
@@ -306,6 +327,7 @@ LRESULT CALLBACK HiddenWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             wParam == DBT_DEVNODES_CHANGED) {
             if (g_streamState->listener)
                 g_streamState->listener->DevicesChanged();
+            g_streamState->resetBackoffRequested.store(true);
             RequestPollAfter(*g_streamState, static_cast<std::uint32_t>(kDeviceChangeDebounceMs));
         }
         return TRUE;
@@ -342,6 +364,14 @@ void RunStdinReader(std::shared_ptr<StreamState> state) {
                 line.pop_back();
             if (line == "refresh") {
                 RequestPollAfter(*state, 0);
+            } else if (line == "reload") {
+                state->reloadRequested.store(true);
+                RequestPollAfter(*state, 0);
+            } else if (line == "pause") {
+                state->pausedUntilTick.store(GetTickCount64() + 5000ULL);
+            } else if (line == "resume") {
+                state->pausedUntilTick.store(0);
+                SignalWake(*state);
             } else if (line == "quit") {
                 state->stop.store(true);
                 SignalWake(*state);
@@ -352,8 +382,9 @@ void RunStdinReader(std::shared_ptr<StreamState> state) {
     }
 }
 
-int RunStreamMode() {
+int RunStreamMode(const std::wstring& customDriversDir) {
     auto state = std::make_shared<StreamState>();
+    state->customDriversDir = customDriversDir;
     state->wakeEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     g_streamState = state.get();
 
@@ -387,9 +418,32 @@ int RunStreamMode() {
     std::thread pollThread([state]() {
         const HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         PollEngine engine;
+        if (!state->customDriversDir.empty())
+            engine.SetCustomDriversDir(state->customDriversDir);
         std::uint64_t nextPeriodicTick = GetTickCount64();
         while (!state->stop.load()) {
+            if (state->reloadRequested.exchange(false))
+                engine.ReloadCustomDrivers();
+            if (state->resetBackoffRequested.exchange(false))
+                engine.ResetCustomBackoff();
+
             const std::uint64_t now = GetTickCount64();
+            const std::uint64_t pausedUntil = state->pausedUntilTick.load();
+            if (pausedUntil > now) {
+                const std::uint64_t diff = pausedUntil - now;
+                DWORD sleepMs = diff > 250 ? 250 : static_cast<DWORD>(diff);
+                HANDLE ev = nullptr;
+                {
+                    std::lock_guard<std::mutex> lock(state->handleMutex);
+                    ev = state->wakeEvent;
+                }
+                if (ev) WaitForSingleObject(ev, sleepMs);
+                else Sleep(sleepMs);
+                continue;
+            }
+            if (pausedUntil != 0)
+                state->pausedUntilTick.store(0);
+
             bool doPoll = false;
             DWORD waitMs = 1000;
 
@@ -476,22 +530,34 @@ int wmain(int argc, wchar_t** argv) {
 
     bool once = false;
     bool dumpHid = false;
+    std::wstring customDriversDir;
+    std::wstring testDriverPath;
     for (int i = 1; i < argc; i++) {
         if (std::wcscmp(argv[i], L"--once") == 0)
             once = true;
         else if (std::wcscmp(argv[i], L"--dump-hid") == 0)
             dumpHid = true;
+        else if (std::wcscmp(argv[i], L"--custom-drivers-dir") == 0 && i + 1 < argc)
+            customDriversDir = argv[++i];
+        else if (std::wcscmp(argv[i], L"--test-driver") == 0 && i + 1 < argc)
+            testDriverPath = argv[++i];
     }
 
     int exitCode = 0;
-    if (dumpHid) {
+    if (!testDriverPath.empty()) {
+        custom_drivers::CustomDriverEngine engine;
+        WriteStdoutUtf8(engine.TestSingleFileJson(testDriverPath));
+        ShutdownDevices();
+    } else if (dumpHid) {
         WriteStdoutUtf8(WideToUtf8(DumpHidCollections()));
     } else if (once) {
         PollEngine engine;
+        if (!customDriversDir.empty())
+            engine.SetCustomDriversDir(customDriversDir);
         WriteStdoutUtf8(engine.PollOnceLine());
         ShutdownDevices();
     } else {
-        exitCode = RunStreamMode();
+        exitCode = RunStreamMode(customDriversDir);
     }
 
     if (SUCCEEDED(comHr))
