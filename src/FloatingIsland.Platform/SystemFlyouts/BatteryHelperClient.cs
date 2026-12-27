@@ -1,8 +1,18 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 
 namespace FloatingIsland.Platform.SystemFlyouts;
+
+public sealed record BatteryCustomDriverTestResult(
+    bool Ok,
+    int MatchedCollections,
+    int? Percent,
+    bool? Charging,
+    bool? Asleep,
+    string? DeviceName,
+    string? Error);
 
 public sealed class BatteryHelperClient : IDisposable
 {
@@ -21,6 +31,7 @@ public sealed class BatteryHelperClient : IDisposable
     private readonly object _gate = new();
     private readonly SemaphoreSlim _stdinLock = new(1, 1);
     private readonly string _helperPath;
+    private readonly string? _customDriversDir;
     private IntPtr _jobHandle;
     private Process? _process;
     private StreamWriter? _stdin;
@@ -38,9 +49,10 @@ public sealed class BatteryHelperClient : IDisposable
     public event Action<string>? StatusChanged;
     public event Action? HelperStoppedWithError;
 
-    public BatteryHelperClient(string? helperPath = null)
+    public BatteryHelperClient(string? helperPath = null, string? customDriversDir = null)
     {
         _helperPath = helperPath ?? ResolveDefaultHelperPath();
+        _customDriversDir = customDriversDir;
         _jobHandle = CreateKillOnCloseJobObject();
     }
 
@@ -159,6 +171,103 @@ public sealed class BatteryHelperClient : IDisposable
             stdin = _stdin;
         }
 
+        await SendStdinCommandAsync("refresh").ConfigureAwait(false);
+    }
+
+    public Task ReloadCustomDriversAsync() => SendStdinCommandAsync("reload");
+
+    public async Task<BatteryCustomDriverTestResult> TestCustomDriverAsync(string driverPath, CancellationToken ct = default)
+    {
+        if (!HelperExists)
+            return new BatteryCustomDriverTestResult(false, 0, null, null, null, null, "Không tìm thấy FloatingIsland.BatteryHelper.exe.");
+
+        if (string.IsNullOrWhiteSpace(driverPath) || !File.Exists(driverPath))
+            return new BatteryCustomDriverTestResult(false, 0, null, null, null, null, "Không tìm thấy file driver.");
+
+        await SendStdinCommandAsync("pause").ConfigureAwait(false);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+
+        Process? proc = null;
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = _helperPath,
+                Arguments = $"--test-driver \"{driverPath}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            proc = Process.Start(psi);
+            if (proc is null)
+                return new BatteryCustomDriverTestResult(false, 0, null, null, null, null, "Không thể khởi chạy helper.");
+
+            if (_jobHandle != IntPtr.Zero)
+            {
+                try { AssignProcessToJobObject(_jobHandle, proc.Handle); } catch { }
+            }
+
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            var stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
+            _ = await stderrTask.ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(stdout))
+                return new BatteryCustomDriverTestResult(false, 0, null, null, null, null, "Helper không trả kết quả.");
+
+            using var doc = JsonDocument.Parse(stdout);
+            var root = doc.RootElement;
+            bool ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+            int matched = root.TryGetProperty("matchedCollections", out var mcEl) && mcEl.TryGetInt32(out int mc) ? mc : 0;
+            string? err = root.TryGetProperty("error", out var errEl) && errEl.ValueKind == JsonValueKind.String ? errEl.GetString() : null;
+
+            int? pct = null;
+            bool? chg = null;
+            bool? asleep = null;
+            string? name = null;
+            if (root.TryGetProperty("device", out var devEl) && devEl.ValueKind == JsonValueKind.Object)
+            {
+                if (devEl.TryGetProperty("percent", out var pEl) && pEl.TryGetInt32(out int p) && p >= 0) pct = p;
+                if (devEl.TryGetProperty("charging", out var cEl) && (cEl.ValueKind == JsonValueKind.True || cEl.ValueKind == JsonValueKind.False)) chg = cEl.GetBoolean();
+                if (devEl.TryGetProperty("asleep", out var aEl) && (aEl.ValueKind == JsonValueKind.True || aEl.ValueKind == JsonValueKind.False)) asleep = aEl.GetBoolean();
+                if (devEl.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String) name = nEl.GetString();
+            }
+
+            return new BatteryCustomDriverTestResult(ok, matched, pct, chg, asleep, name, err);
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc?.Kill(entireProcessTree: true); } catch { }
+            return new BatteryCustomDriverTestResult(false, 0, null, null, null, null, "Quá thời gian chờ khi thử nghiệm driver (10 giây).");
+        }
+        catch (Exception ex)
+        {
+            try { proc?.Kill(entireProcessTree: true); } catch { }
+            return new BatteryCustomDriverTestResult(false, 0, null, null, null, null, $"Lỗi thử nghiệm driver: {ex.Message}");
+        }
+        finally
+        {
+            try { proc?.Dispose(); } catch { }
+            await SendStdinCommandAsync("resume").ConfigureAwait(false);
+        }
+    }
+
+    private async Task SendStdinCommandAsync(string command)
+    {
+        StreamWriter? stdin;
+        lock (_gate)
+        {
+            if (_disposed || _stdin is null)
+                return;
+            stdin = _stdin;
+        }
+
         bool acquired = false;
         try
         {
@@ -172,7 +281,7 @@ public sealed class BatteryHelperClient : IDisposable
             return;
         try
         {
-            await stdin.WriteLineAsync("refresh").ConfigureAwait(false);
+            await stdin.WriteLineAsync(command).ConfigureAwait(false);
             await stdin.FlushAsync().ConfigureAwait(false);
         }
         catch
@@ -254,10 +363,13 @@ public sealed class BatteryHelperClient : IDisposable
 
             try
             {
+                var args = string.IsNullOrWhiteSpace(_customDriversDir)
+                    ? "--stream"
+                    : $"--stream --custom-drivers-dir \"{_customDriversDir}\"";
                 var psi = new ProcessStartInfo
                 {
                     FileName = _helperPath,
-                    Arguments = "--stream",
+                    Arguments = args,
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     RedirectStandardInput = true,
