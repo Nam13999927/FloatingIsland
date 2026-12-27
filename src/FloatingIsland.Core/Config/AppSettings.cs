@@ -147,6 +147,7 @@ public sealed class AppSettings
     public bool EnableCameraPrivacyIndicator { get; set; } = true;
     public bool EnableBluetoothBattery { get; set; } = true;
     public bool EnableBatteryMonitor { get; set; } = true;
+    public bool EnableExternalBatteryGateway { get; set; } = true;
     public bool BatteryShowLaptop { get; set; } = true;
     public bool EnableLowBatteryAlerts { get; set; } = true;
     public int BatteryDefaultLowThresholdPercent { get; set; } = BatteryAlertTracker.DefaultLowThreshold;
