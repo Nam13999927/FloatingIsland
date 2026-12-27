@@ -6,18 +6,71 @@ using FloatingIsland.Core.SystemFlyouts;
 
 namespace FloatingIsland.App.ViewModels;
 
-public sealed record BatteryRingItemViewModel(
-    string Key,
-    string Name,
-    string PercentText,
-    int Percent,
-    BatteryDeviceKind Kind,
-    bool IsLow,
-    bool IsCharging,
-    bool IsDimmed,
-    double Opacity,
-    string TooltipText,
-    string IconResourceKey);
+public sealed partial class BatteryRingItemViewModel : ObservableObject
+{
+    public string Key { get; }
+
+    [ObservableProperty] private string _name;
+    [ObservableProperty] private string _percentText;
+    [ObservableProperty] private int _percent;
+    [ObservableProperty] private BatteryDeviceKind _kind;
+    [ObservableProperty] private bool _isLow;
+    [ObservableProperty] private bool _isCharging;
+    [ObservableProperty] private bool _isDimmed;
+    [ObservableProperty] private double _opacity;
+    [ObservableProperty] private string _tooltipText;
+    [ObservableProperty] private string _iconResourceKey;
+
+    public BatteryRingItemViewModel(
+        string key,
+        string name,
+        string percentText,
+        int percent,
+        BatteryDeviceKind kind,
+        bool isLow,
+        bool isCharging,
+        bool isDimmed,
+        double opacity,
+        string tooltipText,
+        string iconResourceKey)
+    {
+        Key = key;
+        _name = name;
+        _percentText = percentText;
+        _percent = percent;
+        _kind = kind;
+        _isLow = isLow;
+        _isCharging = isCharging;
+        _isDimmed = isDimmed;
+        _opacity = opacity;
+        _tooltipText = tooltipText;
+        _iconResourceKey = iconResourceKey;
+    }
+
+    internal void Update(
+        string name,
+        string percentText,
+        int percent,
+        BatteryDeviceKind kind,
+        bool isLow,
+        bool isCharging,
+        bool isDimmed,
+        double opacity,
+        string tooltipText,
+        string iconResourceKey)
+    {
+        Name = name;
+        PercentText = percentText;
+        Percent = percent;
+        Kind = kind;
+        IsLow = isLow;
+        IsCharging = isCharging;
+        IsDimmed = isDimmed;
+        Opacity = opacity;
+        TooltipText = tooltipText;
+        IconResourceKey = iconResourceKey;
+    }
+}
 
 public sealed partial class BatteryPopoverViewModel : ObservableObject
 {
@@ -50,10 +103,10 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
         EnableLowBatteryAlerts = settings.EnableLowBatteryAlerts;
         ShowLaptop = settings.BatteryShowLaptop;
 
-        Devices.Clear();
-
         if (!settings.EnableBatteryMonitor || devices.Count == 0)
         {
+            if (Devices.Count > 0)
+                Devices.Clear();
             IsVisible = false;
             IsAnyDeviceLow = false;
             HasFooterWarning = false;
@@ -66,25 +119,59 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
             return;
         }
 
+        var incomingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in devices)
+            incomingKeys.Add(d.Key);
+
+        for (int i = Devices.Count - 1; i >= 0; i--)
         {
-            bool isDimmed = d.IsDimmed || !d.IsLive || d.IsAsleep || !d.IsChargeKnown;
+            if (!incomingKeys.Contains(Devices[i].Key))
+                Devices.RemoveAt(i);
+        }
+
+        for (int i = 0; i < devices.Count; i++)
+        {
+            var d = devices[i];
+            bool isDimmed = d.IsDimmed || !d.IsLive || d.IsAsleep || (d.IsCharging && !d.IsChargeKnown);
             bool showCharging = d.IsCharging && d.IsChargeKnown;
             string percentText = d.Percent >= 0 ? $"{d.Percent}%" : "—";
+            int percent = Math.Clamp(d.Percent, 0, 100);
+            double opacity = isDimmed ? 0.55 : 1.0;
             string tooltip = BuildDeviceTooltip(d, showCharging);
+            string iconKey = ResolveIconKey(d.Kind);
 
-            Devices.Add(new BatteryRingItemViewModel(
-                Key: d.Key,
-                Name: d.Name,
-                PercentText: percentText,
-                Percent: Math.Clamp(d.Percent, 0, 100),
-                Kind: d.Kind,
-                IsLow: d.IsLow,
-                IsCharging: showCharging,
-                IsDimmed: isDimmed,
-                Opacity: isDimmed ? 0.55 : 1.0,
-                TooltipText: tooltip,
-                IconResourceKey: ResolveIconKey(d.Kind)));
+            int existingIndex = -1;
+            for (int j = 0; j < Devices.Count; j++)
+            {
+                if (string.Equals(Devices[j].Key, d.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    existingIndex = j;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                var existing = Devices[existingIndex];
+                existing.Update(d.Name, percentText, percent, d.Kind, d.IsLow, showCharging, isDimmed, opacity, tooltip, iconKey);
+                if (existingIndex != i)
+                    Devices.Move(existingIndex, i);
+            }
+            else
+            {
+                Devices.Insert(i, new BatteryRingItemViewModel(
+                    d.Key,
+                    d.Name,
+                    percentText,
+                    percent,
+                    d.Kind,
+                    d.IsLow,
+                    showCharging,
+                    isDimmed,
+                    opacity,
+                    tooltip,
+                    iconKey));
+            }
         }
 
         IsVisible = true;

@@ -3714,8 +3714,7 @@
                                                                          IsCharging="{Binding IsCharging}"
                                                                          IconBrush="{DynamicResource TextPrimaryBrush}"
                                                                          ReducedMotion="{Binding DataContext.IsReducedMotion, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                         Tag="{Binding IconResourceKey}"
-                                                                         Loaded="BatteryRingControl_Loaded"
+                                                                         IconResourceKey="{Binding IconResourceKey}"
                                                                          HorizontalAlignment="Center" />
                                             <TextBlock Text="{Binding PercentText}"
                                                        FontSize="14"

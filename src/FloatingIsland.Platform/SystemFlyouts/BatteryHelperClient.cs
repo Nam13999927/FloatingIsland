@@ -95,17 +95,30 @@ public sealed class BatteryHelperClient : IDisposable
             IsRunning = false;
         }
 
-        if (stdin is not null && _stdinLock.Wait(200))
+        if (stdin is not null)
         {
+            bool acquired = false;
             try
             {
-                stdin.WriteLine("quit");
-                stdin.Flush();
+                acquired = _stdinLock.Wait(200);
             }
-            catch { }
-            finally
+            catch (ObjectDisposedException)
             {
-                _stdinLock.Release();
+                acquired = false;
+            }
+
+            if (acquired)
+            {
+                try
+                {
+                    stdin.WriteLine("quit");
+                    stdin.Flush();
+                }
+                catch { }
+                finally
+                {
+                    try { _stdinLock.Release(); } catch (ObjectDisposedException) { }
+                }
             }
         }
 
@@ -146,7 +159,16 @@ public sealed class BatteryHelperClient : IDisposable
             stdin = _stdin;
         }
 
-        if (!await _stdinLock.WaitAsync(500).ConfigureAwait(false))
+        bool acquired = false;
+        try
+        {
+            acquired = await _stdinLock.WaitAsync(500).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+        if (!acquired)
             return;
         try
         {
@@ -159,7 +181,7 @@ public sealed class BatteryHelperClient : IDisposable
         }
         finally
         {
-            _stdinLock.Release();
+            try { _stdinLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 

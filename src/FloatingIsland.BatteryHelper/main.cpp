@@ -27,7 +27,6 @@ namespace {
 
 constexpr std::uint64_t kPollIntervalMs = 30000;
 constexpr std::uint64_t kDeviceChangeDebounceMs = 1500;
-constexpr UINT kMsgRequestPoll = WM_APP + 1;
 constexpr UINT kMsgQuit = WM_APP + 2;
 
 void WriteStdoutUtf8(const std::string& data) {
@@ -386,7 +385,7 @@ int RunStreamMode() {
     listener.Start(sink);
 
     std::thread pollThread([state]() {
-        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        const HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         PollEngine engine;
         std::uint64_t nextPeriodicTick = GetTickCount64();
         while (!state->stop.load()) {
@@ -429,7 +428,8 @@ int RunStreamMode() {
             else
                 Sleep(waitMs);
         }
-        CoUninitialize();
+        if (SUCCEEDED(comHr))
+            CoUninitialize();
     });
 
     std::thread stdinThread([state]() { RunStdinReader(state); });
@@ -472,7 +472,7 @@ int RunStreamMode() {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
     bool once = false;
     bool dumpHid = false;
@@ -494,6 +494,7 @@ int wmain(int argc, wchar_t** argv) {
         exitCode = RunStreamMode();
     }
 
-    CoUninitialize();
+    if (SUCCEEDED(comHr))
+        CoUninitialize();
     return exitCode;
 }

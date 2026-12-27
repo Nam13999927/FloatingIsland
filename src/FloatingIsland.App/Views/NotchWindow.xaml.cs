@@ -3018,17 +3018,6 @@ public partial class NotchWindow : Window
         _viewModel.Battery.OpenBatterySettingsCommand.Execute(null);
     }
 
-    private void BatteryRingControl_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is Controls.BatteryRingControl ring)
-        {
-            if (ring.Tag is string key && TryFindResource(key) is Geometry geo)
-                ring.IconData = geo;
-            if (_viewModel.Battery.IsOpen)
-                ring.TriggerSweepAnimation();
-        }
-    }
-
     private void MainIslandLayer_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!_viewModel.Battery.IsOpen || e.OriginalSource is not DependencyObject src)

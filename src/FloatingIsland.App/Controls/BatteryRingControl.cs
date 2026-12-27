@@ -30,6 +30,10 @@ public sealed class BatteryRingControl : FrameworkElement
         DependencyProperty.Register(nameof(IconData), typeof(Geometry), typeof(BatteryRingControl),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty IconResourceKeyProperty =
+        DependencyProperty.Register(nameof(IconResourceKey), typeof(string), typeof(BatteryRingControl),
+            new FrameworkPropertyMetadata(null, OnIconResourceKeyChanged));
+
     public static readonly DependencyProperty ReducedMotionProperty =
         DependencyProperty.Register(nameof(ReducedMotion), typeof(bool), typeof(BatteryRingControl),
             new FrameworkPropertyMetadata(false));
@@ -76,6 +80,12 @@ public sealed class BatteryRingControl : FrameworkElement
         set => SetValue(IconDataProperty, value);
     }
 
+    public string? IconResourceKey
+    {
+        get => (string?)GetValue(IconResourceKeyProperty);
+        set => SetValue(IconResourceKeyProperty, value);
+    }
+
     public bool ReducedMotion
     {
         get => (bool)GetValue(ReducedMotionProperty);
@@ -92,6 +102,18 @@ public sealed class BatteryRingControl : FrameworkElement
     {
         Width = RingDiameter;
         Height = RingDiameter;
+        Loaded += (_, _) => ResolveIconFromResourceKey();
+    }
+
+    private static void OnIconResourceKeyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        ((BatteryRingControl)d).ResolveIconFromResourceKey();
+    }
+
+    private void ResolveIconFromResourceKey()
+    {
+        if (!string.IsNullOrEmpty(IconResourceKey) && TryFindResource(IconResourceKey) is Geometry geo)
+            IconData = geo;
     }
 
     public void TriggerSweepAnimation()

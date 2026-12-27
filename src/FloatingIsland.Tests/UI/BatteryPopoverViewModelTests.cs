@@ -123,4 +123,77 @@ public sealed class BatteryPopoverViewModelTests
 
         Assert.Equal(new[] { "laptop", "headset", "mouse" }, vm.Devices.Select(d => d.Key).ToArray());
     }
+
+    [Fact]
+    public void UpdateDevices_ReconcilesExistingItemsInPlace_PreservingInstancesAndUpdatingProperties()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var settings = new AppSettings();
+
+        vm.UpdateDevices(
+            new[]
+            {
+                MakeSnap("mouse", "Mouse", BatteryDeviceKind.Mouse, 80),
+                MakeSnap("kb", "Keyboard", BatteryDeviceKind.Keyboard, 60),
+            },
+            hasLaptopBattery: false,
+            settings);
+
+        var mouseRef = vm.Devices[0];
+        var kbRef = vm.Devices[1];
+
+        var updatedMouse = MakeSnap("mouse", "Mouse", BatteryDeviceKind.Mouse, 79) with
+        {
+            LastReadingAtUtc = new DateTimeOffset(2026, 12, 27, 2, 16, 0, TimeSpan.Zero)
+        };
+        vm.UpdateDevices(
+            new[]
+            {
+                updatedMouse,
+                MakeSnap("kb", "Keyboard", BatteryDeviceKind.Keyboard, 60),
+            },
+            hasLaptopBattery: false,
+            settings);
+
+        Assert.Same(mouseRef, vm.Devices[0]);
+        Assert.Same(kbRef, vm.Devices[1]);
+        Assert.Equal(79, vm.Devices[0].Percent);
+        Assert.Equal("79%", vm.Devices[0].PercentText);
+
+        vm.UpdateDevices(
+            new[]
+            {
+                MakeSnap("headset", "Headset", BatteryDeviceKind.Headset, 90),
+                updatedMouse,
+            },
+            hasLaptopBattery: false,
+            settings);
+
+        Assert.Equal(2, vm.Devices.Count);
+        Assert.Equal("headset", vm.Devices[0].Key);
+        Assert.Same(mouseRef, vm.Devices[1]);
+    }
+
+    [Fact]
+    public void LiveBluetoothFallbackDevice_WithUnknownChargeState_IsNotDimmed_AndHidesBolt()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var btFallback = MakeSnap(
+            "bt-mouse",
+            "MX Master",
+            BatteryDeviceKind.Mouse,
+            65,
+            isLive: true,
+            isDimmed: false,
+            isCharging: false,
+            isChargeKnown: false,
+            isAsleep: false);
+
+        vm.UpdateDevices(new[] { btFallback }, hasLaptopBattery: false, new AppSettings());
+
+        Assert.Single(vm.Devices);
+        Assert.False(vm.Devices[0].IsDimmed);
+        Assert.Equal(1.0, vm.Devices[0].Opacity, 2);
+        Assert.False(vm.Devices[0].IsCharging);
+    }
 }
