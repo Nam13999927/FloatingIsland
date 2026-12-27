@@ -36,6 +36,9 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(53317, settings.LocalSendPort);
         Assert.True(settings.LocalSendEnabled);
         Assert.False(settings.AutoAcceptTrustedFingerprints);
+        Assert.True(settings.StartWithWindows == false);
+        Assert.True(settings.RememberLastSettingsSection);
+        Assert.Null(settings.LastSettingsSection);
         Assert.Equal("vi", settings.Language);
     }
 
@@ -75,7 +78,9 @@ public sealed class SettingsStoreTests : IDisposable
             EnableMusicSpectrum = false,
             EnableEstimatedWordSweep = false,
             ShowLyricsOnPill = true,
-            StartWithWindows = true
+            StartWithWindows = true,
+            RememberLastSettingsSection = false,
+            LastSettingsSection = "Capture"
         };
 
         store.Save(original);
@@ -112,6 +117,19 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.EnableEstimatedWordSweep);
         Assert.True(loaded.ShowLyricsOnPill);
         Assert.True(loaded.StartWithWindows);
+        Assert.False(loaded.RememberLastSettingsSection);
+        Assert.Equal("Capture", loaded.LastSettingsSection);
+    }
+
+    [Fact]
+    public void Load_WhenLegacyJsonOmitsStateRestorationFields_DefaultsRememberTrue()
+    {
+        File.WriteAllText(_settingsPath, "{}");
+        var store = new SettingsStore(_settingsPath);
+        var loaded = store.Load();
+
+        Assert.True(loaded.RememberLastSettingsSection);
+        Assert.Null(loaded.LastSettingsSection);
     }
 
     [Fact]

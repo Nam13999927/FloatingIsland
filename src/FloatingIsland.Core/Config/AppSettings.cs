@@ -154,6 +154,8 @@ public sealed class AppSettings
     public int BatteryDefaultCriticalThresholdPercent { get; set; } = BatteryAlertTracker.DefaultCriticalThreshold;
     public List<BatteryDevicePreference> BatteryDevicePreferences { get; set; } = new();
     public bool StartWithWindows { get; set; } = false;
+    public bool RememberLastSettingsSection { get; set; } = true;
+    public string? LastSettingsSection { get; set; }
 
     // Wave 2: Privacy & Focus
     public bool MaskSensitivePreviewsByDefault { get; set; } = true;
