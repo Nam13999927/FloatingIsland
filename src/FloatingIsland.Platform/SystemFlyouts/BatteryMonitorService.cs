@@ -11,8 +11,13 @@ public sealed class BatteryMonitorService : IDisposable
     private const string PnpConnectedPropertyKey = "System.Devices.Connected";
     private static readonly TimeSpan HelperSeedGraceWindow = TimeSpan.FromSeconds(15);
 
+    private sealed record ExternalEntry(ExternalBatteryReading Reading, string SourceId, DateTimeOffset ReceivedUtc);
+
     private readonly object _gate = new();
     private readonly BatteryHelperClient _helper;
+    private readonly ExternalBatteryFileSource _fileSource;
+    private readonly ExternalBatteryPipeServer _pipeServer;
+    private readonly Dictionary<string, ExternalEntry> _externalEntries = new(StringComparer.OrdinalIgnoreCase);
     private readonly BatteryAlertTracker _tracker = new();
     private AppSettings _settings;
     private CancellationTokenSource? _fallbackCts;
@@ -22,7 +27,12 @@ public sealed class BatteryMonitorService : IDisposable
     private bool _hasLaptopBattery;
     private bool _waitingForFirstHelperSnapshot;
     private DateTimeOffset? _helperWaitDeadlineUtc;
+    private bool _started;
     private bool _disposed;
+
+    public string CustomDriversDirectory { get; }
+    public string ExternalDirectory => _fileSource.DirectoryPath;
+    public string ExternalPipeName => _pipeServer.PipeName;
 
     public IReadOnlyList<BatteryDeviceSnapshot> Devices
     {
@@ -45,33 +55,70 @@ public sealed class BatteryMonitorService : IDisposable
     public event Action<BatteryAlertEvent>? AlertRaised;
     public event Action<string>? HelperStatusChanged;
 
-    public BatteryMonitorService(AppSettings settings, string? helperPath = null)
+    public BatteryMonitorService(
+        AppSettings settings,
+        string? helperPath = null,
+        string? customDriversDir = null,
+        string? externalDir = null,
+        string? externalPipeName = null)
     {
         _settings = settings;
-        _helper = new BatteryHelperClient(helperPath);
+        CustomDriversDirectory = Path.GetFullPath(customDriversDir ?? CustomBatteryDriverStore.GetDefaultDirectory());
+        _helper = new BatteryHelperClient(helperPath, CustomDriversDirectory);
+        _fileSource = new ExternalBatteryFileSource(externalDir);
+        _pipeServer = new ExternalBatteryPipeServer(externalPipeName ?? ExternalBatteryPipeServer.DefaultPipeName);
         _waitingForFirstHelperSnapshot = _helper.HelperExists;
         if (_waitingForFirstHelperSnapshot)
             _helperWaitDeadlineUtc = DateTimeOffset.UtcNow + HelperSeedGraceWindow;
         _helper.SnapshotReceived += OnHelperSnapshot;
         _helper.StatusChanged += s => HelperStatusChanged?.Invoke(s);
         _helper.HelperStoppedWithError += NotifyHelperUnavailable;
+        _fileSource.FileReadingsUpdated += (path, readings) => UpsertExternalReadings($"file:{path}", readings, DateTimeOffset.UtcNow);
+        _fileSource.FileRemoved += path => RemoveExternalSource($"file:{path}");
+        _pipeServer.ReadingsReceived += readings => UpsertExternalReadings("pipe", readings, DateTimeOffset.UtcNow);
+        _pipeServer.KeyRemoved += RemoveExternalKey;
     }
 
     public void UpdateSettings(AppSettings settings)
     {
+        bool shouldRunExternal;
+        bool isStarted;
         lock (_gate)
         {
             _settings = settings;
+            shouldRunExternal = _started && !_disposed && _settings.EnableBatteryMonitor && _settings.EnableExternalBatteryGateway;
+            isStarted = _started;
+            if (!_settings.EnableBatteryMonitor || !_settings.EnableExternalBatteryGateway)
+                _externalEntries.Clear();
         }
+
+        if (isStarted)
+        {
+            if (shouldRunExternal)
+            {
+                _fileSource.Start();
+                _pipeServer.Start();
+            }
+            else
+            {
+                _fileSource.Stop();
+                _pipeServer.Stop();
+            }
+        }
+
         RecomputeAndPublish(raiseAlerts: false);
     }
 
     public void Start()
     {
+        bool startExternal;
         lock (_gate)
         {
             if (_disposed)
                 return;
+
+            _started = true;
+            startExternal = _settings.EnableBatteryMonitor && _settings.EnableExternalBatteryGateway;
 
             if (_waitingForFirstHelperSnapshot)
                 _helperWaitDeadlineUtc = DateTimeOffset.UtcNow + HelperSeedGraceWindow;
@@ -86,6 +133,12 @@ public sealed class BatteryMonitorService : IDisposable
                 _ = Task.Run(() => LaptopAndFallbackLoopAsync(ct), ct);
             }
         }
+
+        if (startExternal)
+        {
+            _fileSource.Start();
+            _pipeServer.Start();
+        }
     }
 
     public void Stop()
@@ -93,6 +146,7 @@ public sealed class BatteryMonitorService : IDisposable
         CancellationTokenSource? cts;
         lock (_gate)
         {
+            _started = false;
             cts = _fallbackCts;
             _fallbackCts = null;
         }
@@ -103,8 +157,15 @@ public sealed class BatteryMonitorService : IDisposable
             cts.Dispose();
         }
 
+        _fileSource.Stop();
+        _pipeServer.Stop();
         _helper.Stop();
     }
+
+    public Task ReloadCustomDriversAsync() => _helper.ReloadCustomDriversAsync();
+
+    public Task<BatteryCustomDriverTestResult> TestCustomDriverAsync(string driverPath, CancellationToken ct = default) =>
+        _helper.TestCustomDriverAsync(driverPath, ct);
 
     public async Task RequestRefreshAsync(bool force = false)
     {
@@ -146,6 +207,78 @@ public sealed class BatteryMonitorService : IDisposable
             RecomputeAndPublish(raiseAlerts: true, suppressAlertsOnly: true);
     }
 
+    internal void ApplyExternalReadingsForTest(string sourceId, IReadOnlyList<ExternalBatteryReading> readings, DateTimeOffset receivedUtc) =>
+        UpsertExternalReadings(sourceId, readings, receivedUtc);
+
+    internal void RemoveExternalSourceForTest(string sourceId) =>
+        RemoveExternalSource(sourceId);
+
+    internal void RemoveExternalKeyForTest(string key) =>
+        RemoveExternalKey(key);
+
+    internal void RecomputeAtForTest(DateTimeOffset nowUtc) =>
+        RecomputeAndPublish(raiseAlerts: false, nowUtcOverride: nowUtc);
+
+    private void UpsertExternalReadings(string sourceId, IReadOnlyList<ExternalBatteryReading> readings, DateTimeOffset receivedUtc)
+    {
+        bool changed = false;
+        lock (_gate)
+        {
+            if (!_settings.EnableBatteryMonitor || !_settings.EnableExternalBatteryGateway)
+                return;
+
+            foreach (var r in readings)
+            {
+                if (string.IsNullOrWhiteSpace(r.Key))
+                    continue;
+                if (_externalEntries.TryGetValue(r.Key, out var existing))
+                {
+                    if (r.UpdatedAtUtc < existing.Reading.UpdatedAtUtc)
+                        continue;
+                    if (r.UpdatedAtUtc == existing.Reading.UpdatedAtUtc && receivedUtc < existing.ReceivedUtc)
+                        continue;
+                }
+                _externalEntries[r.Key] = new ExternalEntry(r, sourceId, receivedUtc);
+                changed = true;
+            }
+        }
+
+        if (changed)
+            RecomputeAndPublish(raiseAlerts: true);
+    }
+
+    private void RemoveExternalSource(string sourceId)
+    {
+        bool removed = false;
+        lock (_gate)
+        {
+            var keys = _externalEntries
+                .Where(kv => string.Equals(kv.Value.SourceId, sourceId, StringComparison.OrdinalIgnoreCase))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var k in keys)
+            {
+                _externalEntries.Remove(k);
+                removed = true;
+            }
+        }
+
+        if (removed)
+            RecomputeAndPublish(raiseAlerts: false);
+    }
+
+    private void RemoveExternalKey(string key)
+    {
+        bool removed;
+        lock (_gate)
+        {
+            removed = _externalEntries.Remove(key);
+        }
+
+        if (removed)
+            RecomputeAndPublish(raiseAlerts: false);
+    }
+
     internal void ApplyTestReadings(IReadOnlyList<RawBatteryDeviceReading> readings, bool isHelperSnapshot)
     {
         bool suppressAlertsThisPass = false;
@@ -185,10 +318,12 @@ public sealed class BatteryMonitorService : IDisposable
 
             RecomputeAndPublish(raiseAlerts: true);
 
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+            int tick = 0;
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                if (!_helper.HelperExists)
+                tick++;
+                if (!_helper.HelperExists && (tick % 2 == 0))
                     await PollFallbackBluetoothAsync(ct).ConfigureAwait(false);
 
                 RecomputeAndPublish(raiseAlerts: true);
@@ -261,20 +396,35 @@ public sealed class BatteryMonitorService : IDisposable
         }
     }
 
-    private void RecomputeAndPublish(bool raiseAlerts, bool suppressAlertsOnly = false)
+    private void RecomputeAndPublish(bool raiseAlerts, bool suppressAlertsOnly = false, DateTimeOffset? nowUtcOverride = null)
     {
         IReadOnlyList<BatteryAlertEvent> alerts = Array.Empty<BatteryAlertEvent>();
         bool changed;
+        var nowUtc = nowUtcOverride ?? DateTimeOffset.UtcNow;
 
         lock (_gate)
         {
             var laptop = SystemLaptopBatteryReader.Read();
             _hasLaptopBattery = laptop is not null;
 
-            var combined = new List<RawBatteryDeviceReading>(_lastHelperReadings.Count + 1);
+            var combined = new List<RawBatteryDeviceReading>(_lastHelperReadings.Count + _externalEntries.Count + 1);
             if (laptop is not null && _settings.BatteryShowLaptop)
                 combined.Add(laptop);
             combined.AddRange(_lastHelperReadings);
+
+            if (_settings.EnableBatteryMonitor && _settings.EnableExternalBatteryGateway && _externalEntries.Count > 0)
+            {
+                var toEvict = new List<string>();
+                foreach (var kv in _externalEntries)
+                {
+                    if (ExternalBatteryProtocol.EvaluateReading(kv.Value.Reading, nowUtc, out var extRaw) && extRaw is not null)
+                        combined.Add(extRaw);
+                    else
+                        toEvict.Add(kv.Key);
+                }
+                foreach (var k in toEvict)
+                    _externalEntries.Remove(k);
+            }
 
             var prefMap = _settings.BatteryDevicePreferences
                 .Where(p => !string.IsNullOrWhiteSpace(p.Key))
@@ -385,6 +535,8 @@ public sealed class BatteryMonitorService : IDisposable
             _disposed = true;
         }
         Stop();
+        _fileSource.Dispose();
+        _pipeServer.Dispose();
         _helper.Dispose();
     }
 }

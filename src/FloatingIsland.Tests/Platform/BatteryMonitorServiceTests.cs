@@ -114,4 +114,83 @@ public sealed class BatteryMonitorServiceTests
         service.ApplyTestReadings(new[] { MakeRaw("razer:007D", "DeathAdder V2 Pro", BatteryDeviceKind.Mouse, 80, t1NextMinute) }, isHelperSnapshot: true);
         Assert.Equal(2, changedCount);
     }
+
+    private static ExternalBatteryReading MakeExt(string key, string name, int percent, DateTimeOffset updatedAt, int ttlSeconds = 120, string expireAction = "dim") =>
+        new(key, name, BatteryDeviceKind.Other, "External", percent, false, true, false, false, true, string.Empty,
+            ttlSeconds, expireAction, updatedAt, Array.Empty<BatteryComponentReading>());
+
+    [Fact]
+    public void ExternalReading_MergesWithHelperDevices_AndTransitionsLiveToDimToEvictedByTtl()
+    {
+        var settings = new AppSettings { EnableBatteryMonitor = true, EnableExternalBatteryGateway = true, BatteryShowLaptop = false };
+        using var service = new BatteryMonitorService(settings, "Z:\\nonexistent\\helper.exe", externalPipeName: "FI.Bat.Test." + Guid.NewGuid().ToString("N"));
+        var t0 = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
+
+        service.ApplyTestReadings(new[] { MakeRaw("razer:007D", "Mouse", BatteryDeviceKind.Mouse, 80, t0) }, isHelperSnapshot: true);
+        service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Pixel 9", 72, t0, ttlSeconds: 120, expireAction: "dim") }, t0);
+
+        service.RecomputeAtForTest(t0.AddSeconds(60));
+        var extLive = Assert.Single(service.Devices.Where(d => d.Key == "ext:phone"));
+        Assert.True(extLive.IsLive);
+        Assert.False(extLive.IsDimmed);
+        Assert.Contains(service.Devices, d => d.Key == "razer:007D");
+
+        service.RecomputeAtForTest(t0.AddSeconds(180));
+        var extDim = Assert.Single(service.Devices.Where(d => d.Key == "ext:phone"));
+        Assert.False(extDim.IsLive);
+        Assert.True(extDim.IsDimmed);
+
+        service.RecomputeAtForTest(t0.AddSeconds(241));
+        Assert.DoesNotContain(service.Devices, d => d.Key == "ext:phone");
+    }
+
+    [Fact]
+    public void FileDelete_DoesNotRemoveKeySupersededByNewerPipeReading()
+    {
+        var settings = new AppSettings { EnableBatteryMonitor = true, EnableExternalBatteryGateway = true, BatteryShowLaptop = false };
+        using var service = new BatteryMonitorService(settings, "Z:\\nonexistent\\helper.exe", externalPipeName: "FI.Bat.Test." + Guid.NewGuid().ToString("N"));
+        var t0 = DateTimeOffset.UtcNow;
+
+        service.ApplyExternalReadingsForTest("file:C:\\ext\\phone.json", new[] { MakeExt("ext:phone", "Phone File", 50, t0) }, t0);
+        service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Phone Pipe", 55, t0.AddSeconds(10)) }, t0.AddSeconds(10));
+
+        service.RemoveExternalSourceForTest("file:C:\\ext\\phone.json");
+        var dev = Assert.Single(service.Devices.Where(d => d.Key == "ext:phone"));
+        Assert.Equal("Phone Pipe", dev.Name);
+        Assert.Equal(55, dev.Percent);
+    }
+
+    [Fact]
+    public void FileDelete_RemovesKeyStillOwnedByThatFile()
+    {
+        var settings = new AppSettings { EnableBatteryMonitor = true, EnableExternalBatteryGateway = true, BatteryShowLaptop = false };
+        using var service = new BatteryMonitorService(settings, "Z:\\nonexistent\\helper.exe", externalPipeName: "FI.Bat.Test." + Guid.NewGuid().ToString("N"));
+        var t0 = DateTimeOffset.UtcNow;
+
+        service.ApplyExternalReadingsForTest("file:C:\\ext\\phone.json", new[] { MakeExt("ext:phone", "Phone File", 50, t0) }, t0);
+        service.RemoveExternalSourceForTest("file:C:\\ext\\phone.json");
+
+        Assert.DoesNotContain(service.Devices, d => d.Key == "ext:phone");
+    }
+
+    [Fact]
+    public void DisablingExternalGatewayOrMasterBattery_ClearsExternalDevices()
+    {
+        var settings = new AppSettings { EnableBatteryMonitor = true, EnableExternalBatteryGateway = true, BatteryShowLaptop = false };
+        using var service = new BatteryMonitorService(settings, "Z:\\nonexistent\\helper.exe", externalPipeName: "FI.Bat.Test." + Guid.NewGuid().ToString("N"));
+        var t0 = DateTimeOffset.UtcNow;
+
+        service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Phone", 60, t0) }, t0);
+        Assert.Contains(service.Devices, d => d.Key == "ext:phone");
+
+        service.UpdateSettings(new AppSettings { EnableBatteryMonitor = true, EnableExternalBatteryGateway = false, BatteryShowLaptop = false });
+        Assert.DoesNotContain(service.Devices, d => d.Key == "ext:phone");
+
+        service.UpdateSettings(new AppSettings { EnableBatteryMonitor = true, EnableExternalBatteryGateway = true, BatteryShowLaptop = false });
+        service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Phone", 60, t0) }, t0);
+        Assert.Contains(service.Devices, d => d.Key == "ext:phone");
+
+        service.UpdateSettings(new AppSettings { EnableBatteryMonitor = false, EnableExternalBatteryGateway = true, BatteryShowLaptop = false });
+        Assert.DoesNotContain(service.Devices, d => d.Key == "ext:phone");
+    }
 }
