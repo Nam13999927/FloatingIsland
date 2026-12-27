@@ -152,7 +152,7 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
                     <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     <Setter Property="BorderThickness" Value="1" />
                 </DataTrigger>
             </Style.Triggers>
@@ -164,7 +164,7 @@
             <Setter Property="Stroke" Value="#FFFFFFFF" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
-                    <Setter Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                    <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -173,7 +173,7 @@
             <Setter Property="Foreground" Value="#FFFFFFFF" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -202,6 +202,13 @@
                             <Trigger Property="Tag" Value="Active">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardSelectedBgBrush}" />
                             </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
+                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Active" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -393,15 +400,23 @@
                                     </Border>
                                     <TextBlock Grid.Column="1" Text="Cài đặt chung" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{DynamicResource AccentPrimaryBrush}"
+                                    <Ellipse Grid.Column="2" Width="6" Height="6"
                                              Margin="6,0,2,0" VerticalAlignment="Center">
                                         <Ellipse.Style>
                                             <Style TargetType="Ellipse">
                                                 <Setter Property="Visibility" Value="Collapsed" />
+                                                <Setter Property="Fill" Value="{DynamicResource AccentPrimaryBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding HasUpdateBadge}" Value="True">
                                                         <Setter Property="Visibility" Value="Visible" />
                                                     </DataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
+                                                            <Condition Binding="{Binding ActiveSection}" Value="{x:Static ui:SettingsSectionId.General}" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Fill" Value="{DynamicResource SelectionFgBrush}" />
+                                                    </MultiDataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </Ellipse.Style>
@@ -1750,11 +1765,15 @@
                                 <Separator Background="{DynamicResource HairlineBrush}" />
 
                                 <Grid Margin="0,12">
-                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                         <TextBlock Text="Hiển thị ngày cạnh giờ" Style="{StaticResource SettingsRowLabelStyle}" />
                                         <TextBlock Text="Mở rộng thanh đồng hồ ngoài đảo để hiện thêm ngày." Style="{StaticResource SettingsRowCaptionStyle}" />
                                     </StackPanel>
-                                    <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    <controls:ModernToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                                                  AutomationProperties.Name="Hiển thị ngày cạnh giờ"
                                                                  IsChecked="{Binding ShowClockDateOnPill, Mode=TwoWay}" />
                                 </Grid>
@@ -2492,13 +2511,18 @@
                             </StackPanel>
                         </Border>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                        <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
                                     BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
+                                    VerticalAlignment="Center"
                                     Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" />
-                            <TextBlock Text="Nhấn tổ hợp phím trực tiếp vào ô phím tắt rồi bấm Lưu &amp; Áp dụng."
+                            <TextBlock Grid.Column="1" Text="Nhấn tổ hợp phím trực tiếp vào ô phím tắt rồi bấm Lưu &amp; Áp dụng."
                                        Style="{StaticResource SettingsRowCaptionStyle}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                        </StackPanel>
+                        </Grid>
                     </StackPanel>
 
                     <!-- ==================== 7. CLIPBOARD ==================== -->
@@ -2580,17 +2604,23 @@
                             </StackPanel>
                         </Border>
 
-                        <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
-                                    BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
-                                    Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
-                            <Button Style="{StaticResource PillActionButtonStyle}" Content="Xóa toàn bộ lịch sử"
-                                    AutomationProperties.Name="Xóa toàn bộ lịch sử"
-                                    AutomationProperties.HelpText="Xóa tất cả mục đã lưu trong lịch sử Clipboard"
-                                    Command="{Binding ClearClipboardHistoryCommand}" />
-                            <TextBlock Text="{Binding ClipboardStatusText}" Style="{StaticResource SettingsRowCaptionStyle}"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                                        BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
+                                        Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource PillActionButtonStyle}" Content="Xóa toàn bộ lịch sử"
+                                        AutomationProperties.Name="Xóa toàn bộ lịch sử"
+                                        AutomationProperties.HelpText="Xóa tất cả mục đã lưu trong lịch sử Clipboard"
+                                        Command="{Binding ClearClipboardHistoryCommand}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding ClipboardStatusText}" Style="{StaticResource SettingsRowCaptionStyle}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" />
-                        </StackPanel>
+                        </Grid>
                     </StackPanel>
 
                     <!-- ==================== 8. LOCALSEND ==================== -->
@@ -3135,15 +3165,21 @@
                             </StackPanel>
                         </Border>
 
-                        <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
-                                    BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
-                                    Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
-                            <Button Style="{StaticResource PillActionButtonStyle}" Content="Gửi tin nhắn thử"
-                                    Command="{Binding SendTelegramTestCommand}" />
-                            <TextBlock Text="{Binding TelegramStatusText}" Style="{StaticResource SettingsRowCaptionStyle}"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource PillActionButtonStyle}" Background="{DynamicResource AccentPrimaryBrush}"
+                                        BorderBrush="Transparent" Foreground="{DynamicResource AccentPrimaryFgBrush}" Padding="16,8"
+                                        Content="Lưu &amp; Áp dụng" Command="{Binding SaveAndApplyCommand}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource PillActionButtonStyle}" Content="Gửi tin nhắn thử"
+                                        Command="{Binding SendTelegramTestCommand}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding TelegramStatusText}" Style="{StaticResource SettingsRowCaptionStyle}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" />
-                        </StackPanel>
+                        </Grid>
                     </StackPanel>
 
                 </Grid>

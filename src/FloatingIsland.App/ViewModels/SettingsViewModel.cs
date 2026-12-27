@@ -758,8 +758,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             _settings.RememberLastSettingsSection,
             _settings.LastSettingsSection,
             null);
-        ActiveSection = initial.Section;
-        ActiveSubPage = initial.SubPage;
+        _activeSection = initial.Section;
+        _activeSubPage = initial.SubPage;
         NotifyNavigationProperties();
     }
 
@@ -794,7 +794,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (!string.Equals(_settings.LastSettingsSection, nextKey, StringComparison.Ordinal))
             {
                 _settings.LastSettingsSection = nextKey;
-                _settingsStore.Save(_settings);
+                try { _settingsStore.Save(_settings); } catch { }
             }
         }
 
@@ -807,7 +807,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.RememberLastSettingsSection = value;
         if (value)
             _settings.LastSettingsSection = ActiveSection.ToString();
-        _settingsStore.Save(_settings);
+        try { _settingsStore.Save(_settings); } catch { }
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -827,6 +827,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public void ApplyDeepLink(SettingsSection legacySection)
     {
         var dest = SettingsNavigationRouter.ResolveDeepLink(legacySection.ToString());
+        if (!string.IsNullOrEmpty(SearchQuery))
+            SearchQuery = string.Empty;
         NavigateTo(dest.Section, dest.SubPage, persist: false);
     }
 

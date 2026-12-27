@@ -138,6 +138,7 @@ public sealed class SettingsNavigationTests
                 finally
                 {
                     host.Close();
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 }
             }
             catch (Exception ex)
