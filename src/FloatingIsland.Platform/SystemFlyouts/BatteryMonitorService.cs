@@ -207,6 +207,12 @@ public sealed class BatteryMonitorService : IDisposable
             RecomputeAndPublish(raiseAlerts: true, suppressAlertsOnly: true);
     }
 
+    public void RemoveExternalDevice(string key)
+    {
+        if (!string.IsNullOrWhiteSpace(key))
+            RemoveExternalKey(key);
+    }
+
     internal void ApplyExternalReadingsForTest(string sourceId, IReadOnlyList<ExternalBatteryReading> readings, DateTimeOffset receivedUtc) =>
         UpsertExternalReadings(sourceId, readings, receivedUtc, nowUtcOverride: receivedUtc);
 
@@ -437,7 +443,7 @@ public sealed class BatteryMonitorService : IDisposable
                 _settings.BatteryDefaultLowThresholdPercent,
                 _settings.BatteryDefaultCriticalThresholdPercent);
 
-            changed = !DevicesEqual(_devices, visible) || known.Count != _knownDevices.Count;
+            changed = !DevicesEqual(_devices, visible) || !KnownDevicesEqual(_knownDevices, known);
             _devices = visible;
             _knownDevices = known;
 
@@ -466,6 +472,26 @@ public sealed class BatteryMonitorService : IDisposable
 
         foreach (var alert in alerts)
             AlertRaised?.Invoke(alert);
+    }
+
+    private static bool KnownDevicesEqual(IReadOnlyList<RawBatteryDeviceReading> a, IReadOnlyList<RawBatteryDeviceReading> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Key != b[i].Key ||
+                a[i].Percent != b[i].Percent ||
+                a[i].IsConnected != b[i].IsConnected ||
+                a[i].IsCharging != b[i].IsCharging ||
+                a[i].IsChargeKnown != b[i].IsChargeKnown ||
+                a[i].Name != b[i].Name ||
+                a[i].Via != b[i].Via)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static bool DevicesEqual(IReadOnlyList<BatteryDeviceSnapshot> a, IReadOnlyList<BatteryDeviceSnapshot> b)

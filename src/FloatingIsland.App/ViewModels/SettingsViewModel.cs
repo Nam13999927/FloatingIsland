@@ -48,11 +48,13 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
     public string Via { get; }
     public bool IsOnline { get; private set; }
     public string StatusText { get; private set; }
-    public bool CanRemove => !IsOnline;
+    public bool CanRemove => !IsOnline || !string.Equals(Key, "system:laptop", StringComparison.OrdinalIgnoreCase);
     public ObservableCollection<string> LowOptions { get; } = new();
     public ObservableCollection<string> CriticalOptions { get; } = new();
 
     private readonly int _defaultLow;
+    private int? _currentPercent;
+    private bool _isCharging;
     [ObservableProperty] private bool _alertsEnabled;
     [ObservableProperty] private int? _lowThresholdPercent;
     [ObservableProperty] private int? _criticalThresholdPercent;
@@ -79,13 +81,15 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
         Kind = kind;
         Via = via;
         IsOnline = isOnline;
-        StatusText = FormatStatusText(isOnline, currentPercent, isCharging);
+        _currentPercent = currentPercent;
+        _isCharging = isCharging;
         _defaultLow = defaultLow;
         _onChanged = onChanged;
         _onRemove = onRemove;
 
         _suppressChange = true;
         _alertsEnabled = alertsEnabled;
+        StatusText = FormatStatusText(isOnline, currentPercent, isCharging, alertsEnabled);
         _lowThresholdPercent = lowThreshold;
         RebuildLowOptions(defaultLow, lowThreshold);
         _selectedLowOption = lowThreshold.HasValue ? $"{lowThreshold.Value}%" : LowOptions[0];
@@ -101,7 +105,9 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
     public void UpdateRuntimeState(bool isOnline, int? currentPercent, bool isCharging = false)
     {
         bool wasOnline = IsOnline;
-        string nextStatus = FormatStatusText(isOnline, currentPercent, isCharging);
+        _currentPercent = currentPercent;
+        _isCharging = isCharging;
+        string nextStatus = FormatStatusText(isOnline, currentPercent, isCharging, AlertsEnabled);
         IsOnline = isOnline;
         if (!string.Equals(StatusText, nextStatus, StringComparison.Ordinal))
         {
@@ -117,6 +123,12 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
 
     partial void OnAlertsEnabledChanged(bool value)
     {
+        string nextStatus = FormatStatusText(IsOnline, _currentPercent, _isCharging, value);
+        if (!string.Equals(StatusText, nextStatus, StringComparison.Ordinal))
+        {
+            StatusText = nextStatus;
+            OnPropertyChanged(nameof(StatusText));
+        }
         if (!_suppressChange) _onChanged();
     }
 
@@ -174,13 +186,16 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
         return Math.Clamp(crit.Value, 5, effectiveLow - 1);
     }
 
-    private static string FormatStatusText(bool isOnline, int? pct, bool isCharging) =>
-        !isOnline || !pct.HasValue
+    private static string FormatStatusText(bool isOnline, int? pct, bool isCharging, bool showOnIsland)
+    {
+        string baseText = !isOnline || !pct.HasValue
             ? "Ngoại tuyến"
             : (isCharging ? $"{pct.Value}% · Đang sạc" : $"{pct.Value}%");
+        return showOnIsland ? baseText : $"{baseText} · Đã ẩn";
+    }
 
     [RelayCommand]
-    private void RemoveOffline() => _onRemove(this);
+    private void Remove() => _onRemove(this);
 
     private static int? ParsePercentOption(string? text)
     {
@@ -545,6 +560,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _batteryDiagStatus = string.Empty;
     [ObservableProperty] private bool _hasBatteryLaptopHardware;
     [ObservableProperty] private bool _hasNoBatteryDeviceRules = true;
+    [ObservableProperty] private int _removedBatteryDeviceCount;
+    [ObservableProperty] private bool _hasRemovedBatteryDevices;
+    [ObservableProperty] private string _removedBatteryDevicesText = string.Empty;
     [ObservableProperty] private bool _hasNoCustomBatteryDrivers = true;
     [ObservableProperty] private string _customDriverStatusText = string.Empty;
     public string ExternalPipeDisplayPath => $@"\\.\pipe\{_batteryMonitorService?.ExternalPipeName ?? ExternalBatteryPipeServer.DefaultPipeName}";
@@ -980,11 +998,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var known = _batteryMonitorService?.KnownDevices ?? Array.Empty<RawBatteryDeviceReading>();
-        var live = _batteryMonitorService?.Devices ?? Array.Empty<BatteryDeviceSnapshot>();
-        var liveByKey = live
-            .Where(d => !string.IsNullOrWhiteSpace(d.Key))
-            .GroupBy(d => d.Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var desired = new List<(string Key, string Name, BatteryDeviceKind Kind, string Via, bool IsOnline, int? Pct, bool IsCharging, BatteryDevicePreference? Pref)>();
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -994,16 +1007,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (string.IsNullOrWhiteSpace(k.Key) || !seenKeys.Add(k.Key))
                 continue;
             prefMap.TryGetValue(k.Key, out var pref);
-            liveByKey.TryGetValue(k.Key, out var snap);
-            desired.Add((k.Key, k.Name, k.Kind, k.Via, snap is not null, snap?.Percent, snap?.IsCharging ?? false, pref));
+            if (pref is not null && pref.IsRemoved)
+                continue;
+            bool isOnline = k.IsConnected && k.Percent is >= 0 and <= 100;
+            int? pct = isOnline ? k.Percent : null;
+            bool isCharging = isOnline && k.IsCharging && k.IsChargeKnown;
+            desired.Add((k.Key, k.Name, k.Kind, k.Via, isOnline, pct, isCharging, pref));
         }
 
         foreach (var pref in prefMap.Values)
         {
-            if (!seenKeys.Add(pref.Key))
+            if (pref.IsRemoved || !seenKeys.Add(pref.Key))
                 continue;
             desired.Add((pref.Key, string.IsNullOrWhiteSpace(pref.LastKnownName) ? pref.Key : pref.LastKnownName, pref.Kind, pref.Via, false, null, false, pref));
         }
+
+        UpdateRemovedBatterySummary(prefMap.Values);
 
         if (forceRecreate)
         {
@@ -1037,16 +1056,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         HasNoBatteryDeviceRules = BatteryDeviceRules.Count == 0;
     }
 
+    private void UpdateRemovedBatterySummary(IEnumerable<BatteryDevicePreference> prefs)
+    {
+        int removedCount = prefs.Count(p => p.IsRemoved);
+        RemovedBatteryDeviceCount = removedCount;
+        HasRemovedBatteryDevices = removedCount > 0;
+        RemovedBatteryDevicesText = removedCount > 0
+            ? $"Đã xóa {removedCount} thiết bị khỏi danh sách."
+            : string.Empty;
+    }
+
     private void AddRuleItem(string key, string name, BatteryDeviceKind kind, string via, bool isOnline, int? pct, bool isCharging, BatteryDevicePreference? pref)
     {
         BatteryDeviceRules.Add(new BatteryDeviceRuleItemViewModel(
             key, name, kind, via, isOnline, pct,
-            alertsEnabled: pref?.AlertsEnabled ?? true,
+            alertsEnabled: pref?.EffectiveShowOnIsland ?? true,
             lowThreshold: pref?.LowThresholdPercent,
             criticalThreshold: pref?.CriticalThresholdPercent,
             defaultLow: BatteryDefaultLowThresholdPercent,
             onChanged: SaveBatteryDeviceRulePreferences,
-            onRemove: RemoveOfflineBatteryRule,
+            onRemove: RemoveBatteryRule,
             isCharging: isCharging));
     }
 
@@ -1070,26 +1099,96 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 Kind = item.Kind,
                 Via = item.Via,
                 AlertsEnabled = item.AlertsEnabled,
+                ShowOnIsland = item.AlertsEnabled,
+                IsRemoved = false,
                 LowThresholdPercent = item.LowThresholdPercent,
                 CriticalThresholdPercent = item.CriticalThresholdPercent
             };
         }
 
         _settings.BatteryDevicePreferences = map.Values.ToList();
+        _batteryMonitorService?.UpdateSettings(_settings);
         BatterySettingsChanged?.Invoke();
         _visualSaveTimer.Stop();
         _visualSaveTimer.Start();
     }
 
-    private void RemoveOfflineBatteryRule(BatteryDeviceRuleItemViewModel item)
+    private void RemoveBatteryRule(BatteryDeviceRuleItemViewModel item)
     {
+        bool isKnownByRuntime = _batteryMonitorService?.KnownDevices
+            .Any(k => string.Equals(k.Key, item.Key, StringComparison.OrdinalIgnoreCase)) ?? false;
+
+        _batteryMonitorService?.RemoveExternalDevice(item.Key);
+
         // Replace with a new list reference instead of mutating in place while BatteryMonitorService reads it.
-        _settings.BatteryDevicePreferences = _settings.BatteryDevicePreferences
-            .Where(p => !string.Equals(p.Key, item.Key, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var map = _settings.BatteryDevicePreferences
+            .Where(p => !string.IsNullOrWhiteSpace(p.Key))
+            .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        if (!isKnownByRuntime)
+        {
+            map.Remove(item.Key);
+        }
+        else
+        {
+            map[item.Key] = new BatteryDevicePreference
+            {
+                Key = item.Key,
+                LastKnownName = item.Name,
+                Kind = item.Kind,
+                Via = item.Via,
+                AlertsEnabled = false,
+                ShowOnIsland = false,
+                IsRemoved = true,
+                LowThresholdPercent = item.LowThresholdPercent,
+                CriticalThresholdPercent = item.CriticalThresholdPercent
+            };
+        }
+
+        _settings.BatteryDevicePreferences = map.Values.ToList();
         BatteryDeviceRules.Remove(item);
         HasNoBatteryDeviceRules = BatteryDeviceRules.Count == 0;
+        UpdateRemovedBatterySummary(_settings.BatteryDevicePreferences);
+        _batteryMonitorService?.UpdateSettings(_settings);
         BatterySettingsChanged?.Invoke();
+        _visualSaveTimer.Stop();
+        _visualSaveTimer.Start();
+    }
+
+    [RelayCommand]
+    private void RestoreRemovedBatteryDevices()
+    {
+        var updated = new List<BatteryDevicePreference>(_settings.BatteryDevicePreferences.Count);
+        foreach (var p in _settings.BatteryDevicePreferences)
+        {
+            if (!p.IsRemoved)
+            {
+                updated.Add(p);
+                continue;
+            }
+
+            if (p.LowThresholdPercent.HasValue || p.CriticalThresholdPercent.HasValue)
+            {
+                updated.Add(new BatteryDevicePreference
+                {
+                    Key = p.Key,
+                    LastKnownName = p.LastKnownName,
+                    Kind = p.Kind,
+                    Via = p.Via,
+                    AlertsEnabled = true,
+                    ShowOnIsland = true,
+                    IsRemoved = false,
+                    LowThresholdPercent = p.LowThresholdPercent,
+                    CriticalThresholdPercent = p.CriticalThresholdPercent
+                });
+            }
+        }
+
+        _settings.BatteryDevicePreferences = updated;
+        _batteryMonitorService?.UpdateSettings(_settings);
+        BatterySettingsChanged?.Invoke();
+        RebuildBatteryDeviceRules();
         _visualSaveTimer.Stop();
         _visualSaveTimer.Start();
     }
@@ -1145,6 +1244,31 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             CustomDriverStatusText = result.Error ?? "Không nhập được file driver.";
             return false;
+        }
+
+        if (result.Entry is not null)
+        {
+            string prefix = $"custom:{result.Entry.Definition.Id}:";
+            bool clearedRemoved = false;
+            var updatedPrefs = new List<BatteryDevicePreference>(_settings.BatteryDevicePreferences.Count);
+            foreach (var p in _settings.BatteryDevicePreferences)
+            {
+                if (p.IsRemoved && p.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    clearedRemoved = true;
+                    continue;
+                }
+                updatedPrefs.Add(p);
+            }
+            if (clearedRemoved)
+            {
+                _settings.BatteryDevicePreferences = updatedPrefs;
+                _batteryMonitorService?.UpdateSettings(_settings);
+                BatterySettingsChanged?.Invoke();
+                UpdateRemovedBatterySummary(_settings.BatteryDevicePreferences);
+                _visualSaveTimer.Stop();
+                _visualSaveTimer.Start();
+            }
         }
 
         RefreshCustomDrivers();

@@ -35,6 +35,8 @@ public static class BatterySnapshotNormalizer
                     continue;
 
                 prefs.TryGetValue(item.Key, out var pref);
+                if (pref is not null && (pref.IsRemoved || !pref.EffectiveShowOnIsland))
+                    continue;
                 var (warning, critical) = BatteryAlertTracker.ResolveThresholds(pref, defaultLow, defaultCritical);
                 bool alertsEnabled = pref?.AlertsEnabled ?? true;
                 bool isCharging = item.IsCharging && item.IsChargeKnown;

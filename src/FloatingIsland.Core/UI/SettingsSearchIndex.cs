@@ -108,7 +108,7 @@ public static class SettingsSearchIndex
         new("battery.alerts", SettingsSectionId.Battery, SettingsSubPageId.None,
             "Cảnh báo pin yếu", "Pin thiết bị", "low battery alerts toast nguong warning critical"),
         new("battery.thresholds", SettingsSectionId.Battery, SettingsSubPageId.None,
-            "Ngưỡng cảnh báo pin", "Pin thiết bị", "threshold warning critical tung thiet bi"),
+            "Ngưỡng cảnh báo pin", "Pin thiết bị", "threshold warning critical tung thiet bi an xoa thiet bi 2.4ghz"),
         new("battery.advanced", SettingsSectionId.Battery, SettingsSubPageId.BatteryAdvanced,
             "Thiết bị tùy chỉnh & Chẩn đoán", "Pin thiết bị › Thiết bị tùy chỉnh & Chẩn đoán", "custom driver json external gateway named pipe hid diagnostics"),
 

@@ -193,4 +193,62 @@ public sealed class BatteryMonitorServiceTests
         service.UpdateSettings(new AppSettings { EnableBatteryMonitor = false, EnableExternalBatteryGateway = true, BatteryShowLaptop = false });
         Assert.DoesNotContain(service.Devices, d => d.Key == "ext:phone");
     }
+
+    [Fact]
+    public void HiddenDevice_ExcludedFromDevices_ButPercentChangeInKnownStillRaisesDevicesChanged()
+    {
+        var settings = new AppSettings
+        {
+            EnableBatteryMonitor = true,
+            BatteryShowLaptop = false,
+            BatteryDevicePreferences = new List<BatteryDevicePreference>
+            {
+                new() { Key = "razer:007D", AlertsEnabled = false, ShowOnIsland = false }
+            }
+        };
+        using var service = new BatteryMonitorService(settings, "Z:\\nonexistent\\helper.exe", externalPipeName: "FI.Bat.Test." + Guid.NewGuid().ToString("N"));
+        int changedCount = 0;
+        service.DevicesChanged += () => changedCount++;
+
+        var t0 = DateTimeOffset.UtcNow;
+        service.ApplyTestReadings(new[] { MakeRaw("razer:007D", "DeathAdder V2 Pro", BatteryDeviceKind.Mouse, 77, t0) }, isHelperSnapshot: true);
+        Assert.Empty(service.Devices);
+        Assert.Single(service.KnownDevices);
+        Assert.Equal(1, changedCount);
+
+        service.ApplyTestReadings(new[] { MakeRaw("razer:007D", "DeathAdder V2 Pro", BatteryDeviceKind.Mouse, 75, t0.AddSeconds(30)) }, isHelperSnapshot: true);
+        Assert.Empty(service.Devices);
+        Assert.Equal(75, Assert.Single(service.KnownDevices).Percent);
+        Assert.Equal(2, changedCount);
+    }
+
+    [Fact]
+    public void RemoveExternalDevice_AndIsRemovedTombstone_PreventReappearingAcrossPolls()
+    {
+        var settings = new AppSettings
+        {
+            EnableBatteryMonitor = true,
+            EnableExternalBatteryGateway = true,
+            BatteryShowLaptop = false
+        };
+        using var service = new BatteryMonitorService(settings, "Z:\\nonexistent\\helper.exe", externalPipeName: "FI.Bat.Test." + Guid.NewGuid().ToString("N"));
+        var t0 = DateTimeOffset.UtcNow;
+
+        service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Pixel 9", 60, t0) }, t0);
+        service.ApplyTestReadings(new[] { MakeRaw("razer:007D", "DeathAdder V2 Pro", BatteryDeviceKind.Mouse, 79, t0) }, isHelperSnapshot: true);
+        Assert.Equal(2, service.Devices.Count);
+
+        service.RemoveExternalDevice("ext:phone");
+        Assert.DoesNotContain(service.Devices, d => d.Key == "ext:phone");
+
+        settings.BatteryDevicePreferences = new List<BatteryDevicePreference>
+        {
+            new() { Key = "razer:007D", AlertsEnabled = false, ShowOnIsland = false, IsRemoved = true }
+        };
+        service.UpdateSettings(settings);
+        Assert.Empty(service.Devices);
+
+        service.ApplyTestReadings(new[] { MakeRaw("razer:007D", "DeathAdder V2 Pro", BatteryDeviceKind.Mouse, 78, t0.AddSeconds(30)) }, isHelperSnapshot: true);
+        Assert.Empty(service.Devices);
+    }
 }

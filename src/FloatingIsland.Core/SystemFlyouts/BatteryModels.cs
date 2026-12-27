@@ -44,8 +44,13 @@ public sealed class BatteryDevicePreference
     public BatteryDeviceKind Kind { get; set; } = BatteryDeviceKind.Other;
     public string Via { get; set; } = string.Empty;
     public bool AlertsEnabled { get; set; } = true;
+    public bool? ShowOnIsland { get; set; }
+    public bool IsRemoved { get; set; }
     public int? LowThresholdPercent { get; set; }
     public int? CriticalThresholdPercent { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool EffectiveShowOnIsland => ShowOnIsland ?? AlertsEnabled;
 }
 
 public sealed record BatteryDeviceSnapshot(

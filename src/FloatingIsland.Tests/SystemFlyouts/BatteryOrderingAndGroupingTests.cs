@@ -135,4 +135,29 @@ public sealed class BatteryOrderingAndGroupingTests
         Assert.NotNull(rep);
         Assert.Equal("mouse", rep!.Key);
     }
+
+    [Fact]
+    public void HiddenOrRemovedPreferences_ExcludedFromVisible_ButKeptInKnown()
+    {
+        var raw = new[]
+        {
+            MakeRaw("hidden", "Hidden Mouse", BatteryDeviceKind.Mouse, 75),
+            MakeRaw("legacyOff", "Legacy Off KB", BatteryDeviceKind.Keyboard, 60),
+            MakeRaw("removed", "Removed Headset", BatteryDeviceKind.Headset, 45),
+            MakeRaw("shown", "Visible Pad", BatteryDeviceKind.Gamepad, 90),
+        };
+
+        var prefs = new Dictionary<string, BatteryDevicePreference>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["hidden"] = new BatteryDevicePreference { Key = "hidden", AlertsEnabled = true, ShowOnIsland = false },
+            ["legacyOff"] = new BatteryDevicePreference { Key = "legacyOff", AlertsEnabled = false, ShowOnIsland = null },
+            ["removed"] = new BatteryDevicePreference { Key = "removed", AlertsEnabled = true, ShowOnIsland = true, IsRemoved = true },
+        };
+
+        var (visible, known) = BatterySnapshotNormalizer.NormalizeAndSort(raw, prefs, defaultLow: 20, defaultCritical: 10);
+
+        Assert.Single(visible);
+        Assert.Equal("shown", visible[0].Key);
+        Assert.Equal(4, known.Count);
+    }
 }

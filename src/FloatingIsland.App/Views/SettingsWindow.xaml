@@ -2148,8 +2148,8 @@
                                 </Grid>
 
                                 <Separator Background="{DynamicResource HairlineBrush}" Margin="0,0,0,12" />
-                                <TextBlock Text="Cảnh báo theo từng thiết bị" Style="{StaticResource SettingsRowLabelStyle}" FontWeight="Medium" Margin="0,0,0,2" />
-                                <TextBlock Text="Tùy chỉnh ngưỡng riêng cho từng thiết bị đã từng kết nối." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,0,10" />
+                                <TextBlock Text="Quản lý theo từng thiết bị" Style="{StaticResource SettingsRowLabelStyle}" FontWeight="Medium" Margin="0,0,0,2" />
+                                <TextBlock Text="Bật/tắt hiển thị trên đảo, xóa thiết bị hoặc tùy chỉnh ngưỡng cảnh báo riêng." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,0,10" />
 
                                 <ItemsControl ItemsSource="{Binding BatteryDeviceRules}">
                                     <ItemsControl.ItemTemplate>
@@ -2183,17 +2183,28 @@
                                                         </StackPanel>
                                                         <controls:ModernToggleSwitch Grid.Column="2" VerticalAlignment="Center"
                                                                                      IsChecked="{Binding AlertsEnabled, Mode=TwoWay}"
-                                                                                     ToolTip="Bật/tắt cảnh báo thiết bị này" />
+                                                                                     AutomationProperties.Name="Hiển thị thiết bị này trên đảo"
+                                                                                     ToolTip="Bật/tắt hiển thị thiết bị này trên đảo" />
                                                         <Button Grid.Column="3" Content="×" Width="24" Height="24" Margin="8,0,0,0"
-                                                                Cursor="Hand" ToolTip="Xóa thiết bị ngoại tuyến"
-                                                                Command="{Binding RemoveOfflineCommand}"
+                                                                Cursor="Hand" ToolTip="Xóa thiết bị khỏi đảo và danh sách"
+                                                                AutomationProperties.Name="Xóa thiết bị"
+                                                                Command="{Binding RemoveCommand}"
                                                                 Style="{StaticResource PillActionButtonStyle}"
                                                                 Padding="0"
                                                                 Visibility="{Binding CanRemove, Converter={StaticResource BoolToVis}}" />
                                                     </Grid>
 
                                                     <!-- Row 2: Threshold ComboBoxes (enough room for Vietnamese labels at MinWidth) -->
-                                                    <WrapPanel Margin="0,8,0,0">
+                                                    <WrapPanel Margin="0,8,0,0" IsEnabled="{Binding AlertsEnabled}">
+                                                        <WrapPanel.Style>
+                                                            <Style TargetType="WrapPanel">
+                                                                <Style.Triggers>
+                                                                    <Trigger Property="IsEnabled" Value="False">
+                                                                        <Setter Property="Opacity" Value="0.45" />
+                                                                    </Trigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </WrapPanel.Style>
                                                         <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
                                                             <TextBlock Text="Cảnh báo" Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                                             <ComboBox Style="{StaticResource DarkComboBoxStyle}" MinWidth="148"
@@ -2218,6 +2229,20 @@
                                 <TextBlock Text="Chưa có thiết bị nào được phát hiện. Khi kết nối chuột, tai nghe, bàn phím hoặc dùng laptop, thiết bị sẽ hiện ở đây."
                                            Style="{StaticResource SettingsRowCaptionStyle}" Opacity="0.75"
                                            Visibility="{Binding HasNoBatteryDeviceRules, Converter={StaticResource BoolToVis}}" />
+
+                                <Grid Margin="0,8,0,0"
+                                      Visibility="{Binding HasRemovedBatteryDevices, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding RemovedBatteryDevicesText}"
+                                               Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,8,0"
+                                               VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="Khôi phục"
+                                            Command="{Binding RestoreRemovedBatteryDevicesCommand}"
+                                            Style="{StaticResource PillActionButtonStyle}" />
+                                </Grid>
                             </StackPanel>
                         </Border>
 
