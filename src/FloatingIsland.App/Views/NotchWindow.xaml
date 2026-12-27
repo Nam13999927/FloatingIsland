@@ -3034,7 +3034,7 @@
                                 <Grid Width="24" Height="24">
                                     <controls:BatteryStatusGlyph Percent="{Binding Battery.RepresentativePercent}"
                                                                  IsLow="{Binding Battery.IsAnyDeviceLow}"
-                                                                 IsCharging="{Binding Battery.IsRepresentativeCharging}"
+                                                                 IsCharging="{Binding Battery.IsAnyDeviceCharging}"
                                                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                                                  HorizontalAlignment="Center"
                                                                  VerticalAlignment="Center" />

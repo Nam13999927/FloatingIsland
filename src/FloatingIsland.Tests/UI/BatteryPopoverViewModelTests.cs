@@ -53,9 +53,24 @@ public sealed class BatteryPopoverViewModelTests
         vm.UpdateDevices(Array.Empty<BatteryDeviceSnapshot>(), hasLaptopBattery: false, settings);
         Assert.False(vm.IsVisible);
 
-        vm.UpdateDevices(new[] { MakeSnap("m", "Mouse", BatteryDeviceKind.Mouse, 80) }, hasLaptopBattery: false,
+        vm.UpdateDevices(new[] { MakeSnap("m", "Mouse", BatteryDeviceKind.Mouse, 80, isCharging: true) }, hasLaptopBattery: false,
+            new AppSettings { EnableBatteryMonitor = true });
+        Assert.True(vm.IsRepresentativeCharging);
+        Assert.True(vm.IsAnyDeviceCharging);
+
+        vm.UpdateDevices(new[] { MakeSnap("m", "Mouse", BatteryDeviceKind.Mouse, 80, isCharging: true) }, hasLaptopBattery: false,
             new AppSettings { EnableBatteryMonitor = false });
         Assert.False(vm.IsVisible);
+        Assert.False(vm.IsRepresentativeCharging);
+        Assert.False(vm.IsAnyDeviceCharging);
+
+        vm.UpdateDevices(new[] { MakeSnap("m", "Mouse", BatteryDeviceKind.Mouse, 80, isCharging: true) }, hasLaptopBattery: false,
+            new AppSettings { EnableBatteryMonitor = true });
+        vm.UpdateDevices(Array.Empty<BatteryDeviceSnapshot>(), hasLaptopBattery: false,
+            new AppSettings { EnableBatteryMonitor = true });
+        Assert.False(vm.IsVisible);
+        Assert.False(vm.IsRepresentativeCharging);
+        Assert.False(vm.IsAnyDeviceCharging);
     }
 
     [Fact]
@@ -218,5 +233,41 @@ public sealed class BatteryPopoverViewModelTests
         Assert.DoesNotContain("Charging", vm.ButtonTooltip);
         Assert.Contains("Đang cắm nguồn", vm.Devices[0].TooltipText);
         Assert.DoesNotContain("Charging", vm.Devices[0].TooltipText);
+    }
+
+    [Fact]
+    public void NonRepresentativeDeviceCharging_SetsIsAnyDeviceChargingTrue_AndMentionsChargingDeviceInTooltip()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var devices = new[]
+        {
+            MakeSnap("system:laptop", "Laptop", BatteryDeviceKind.Laptop, 80, isCharging: true, isChargeKnown: true, detail: "Đang cắm nguồn"),
+            MakeSnap("mouse:razer", "Razer DeathAdder", BatteryDeviceKind.Mouse, 79, isCharging: false, isChargeKnown: true),
+        };
+
+        vm.UpdateDevices(devices, hasLaptopBattery: true, new AppSettings());
+
+        Assert.Equal(79, vm.RepresentativePercent);
+        Assert.False(vm.IsRepresentativeCharging);
+        Assert.True(vm.IsAnyDeviceCharging);
+        Assert.Contains("Razer DeathAdder 79%", vm.ButtonTooltip);
+        Assert.Contains("Laptop đang cắm nguồn", vm.ButtonTooltip);
+        Assert.Contains("Laptop charging", vm.ButtonAutomationName);
+    }
+
+    [Fact]
+    public void UnknownChargeStateDevice_DoesNotSetIsAnyDeviceChargingTrue()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var devices = new[]
+        {
+            MakeSnap("system:laptop", "Laptop", BatteryDeviceKind.Laptop, 80, isCharging: false, isChargeKnown: true),
+            MakeSnap("mouse:stale", "Mouse", BatteryDeviceKind.Mouse, 40, isCharging: true, isChargeKnown: false),
+        };
+
+        vm.UpdateDevices(devices, hasLaptopBattery: true, new AppSettings());
+
+        Assert.False(vm.IsRepresentativeCharging);
+        Assert.False(vm.IsAnyDeviceCharging);
     }
 }

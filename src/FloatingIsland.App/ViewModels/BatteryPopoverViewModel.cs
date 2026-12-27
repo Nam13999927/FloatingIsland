@@ -80,6 +80,7 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
     [ObservableProperty] private int _representativePercent = 100;
     [ObservableProperty] private bool _isAnyDeviceLow;
     [ObservableProperty] private bool _isRepresentativeCharging;
+    [ObservableProperty] private bool _isAnyDeviceCharging;
     [ObservableProperty] private string _buttonTooltip = "Battery";
     [ObservableProperty] private string _buttonAutomationName = "Battery";
     [ObservableProperty] private string _footerWarningText = string.Empty;
@@ -109,6 +110,8 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
                 Devices.Clear();
             IsVisible = false;
             IsAnyDeviceLow = false;
+            IsRepresentativeCharging = false;
+            IsAnyDeviceCharging = false;
             HasFooterWarning = false;
             FooterWarningText = string.Empty;
             ConnectedCountText = "0 connected";
@@ -181,7 +184,9 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
         if (rep is not null)
         {
             RepresentativePercent = Math.Clamp(rep.Percent, 0, 100);
+            var chargingDevices = devices.Where(d => d.IsCharging && d.IsChargeKnown).ToList();
             IsRepresentativeCharging = rep.IsCharging && rep.IsChargeKnown;
+            IsAnyDeviceCharging = chargingDevices.Count > 0;
 
             var lowDevices = devices.Where(d => d.IsLow).ToList();
             IsAnyDeviceLow = lowDevices.Count > 0;
@@ -208,9 +213,28 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
                     ? (rep.Detail.Contains("cắm nguồn", StringComparison.OrdinalIgnoreCase) ? " · Đang cắm nguồn" : " · Charging")
                     : (!rep.IsLive || rep.IsAsleep ? FormatUpdatedSuffix(rep.LastReadingAtUtc) : string.Empty);
 
-            ButtonTooltip = $"Battery — {rep.Name} {rep.Percent}%{statusSuffix}";
+            string otherChargingSuffix = string.Empty;
+            string spokeOtherCharging = string.Empty;
+            if (!IsRepresentativeCharging && chargingDevices.Count > 0)
+            {
+                if (chargingDevices.Count == 1)
+                {
+                    var ch = chargingDevices[0];
+                    otherChargingSuffix = ch.Detail.Contains("cắm nguồn", StringComparison.OrdinalIgnoreCase)
+                        ? $" · {ch.Name} đang cắm nguồn"
+                        : $" · {ch.Name} charging";
+                    spokeOtherCharging = $", {ch.Name} charging";
+                }
+                else
+                {
+                    otherChargingSuffix = $" · {chargingDevices.Count} charging";
+                    spokeOtherCharging = $", {chargingDevices.Count} devices charging";
+                }
+            }
 
-            string spokeCharging = IsRepresentativeCharging ? ", charging" : string.Empty;
+            ButtonTooltip = $"Battery — {rep.Name} {rep.Percent}%{statusSuffix}{otherChargingSuffix}";
+
+            string spokeCharging = IsRepresentativeCharging ? ", charging" : spokeOtherCharging;
             string spokeLow = IsAnyDeviceLow ? ", low battery" : string.Empty;
             ButtonAutomationName = $"Battery, {devices.Count} connected. Lowest: {rep.Name}, {rep.Percent} percent{spokeCharging}{spokeLow}";
         }
