@@ -36,7 +36,7 @@ public partial class SettingsWindow : Window
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
-        if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !IsFocusedInsideHotkeyBox())
         {
             SearchTextBox?.Focus();
             SearchTextBox?.SelectAll();
@@ -70,19 +70,40 @@ public partial class SettingsWindow : Window
         base.OnPreviewKeyDown(e);
     }
 
-    private static bool IsFocusedInsideOpenComboBox()
+    internal static bool IsElementInsideOpenComboBox(DependencyObject? element, DependencyObject? mouseCaptured = null)
     {
-        DependencyObject? current = Keyboard.FocusedElement as DependencyObject;
+        if (mouseCaptured is ComboBox { IsDropDownOpen: true })
+            return true;
+
+        DependencyObject? current = element;
         while (current is not null)
         {
             if (current is ComboBox { IsDropDownOpen: true })
                 return true;
-            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+
+            if (current is ComboBoxItem item &&
+                ItemsControl.ItemsControlFromItemContainer(item) is ComboBox { IsDropDownOpen: true })
+                return true;
+
+            if (current is System.Windows.Controls.Primitives.Popup { PlacementTarget: DependencyObject target })
+            {
+                current = target;
+                continue;
+            }
+
+            DependencyObject? parent = current is Visual or System.Windows.Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
+                : null;
+            current = parent ?? LogicalTreeHelper.GetParent(current);
         }
+
         return false;
     }
+
+    private static bool IsFocusedInsideOpenComboBox() =>
+        IsElementInsideOpenComboBox(
+            Keyboard.FocusedElement as DependencyObject,
+            Mouse.Captured as DependencyObject);
 
     private static bool IsFocusedInsideHotkeyBox() =>
         Keyboard.FocusedElement is TextBox tb &&

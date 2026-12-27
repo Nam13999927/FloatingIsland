@@ -158,6 +158,26 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="SidebarBadgeGlyphStyle" TargetType="Path" BasedOn="{StaticResource LucideIconPathStyle}">
+            <Setter Property="Width" Value="13" />
+            <Setter Property="Height" Value="13" />
+            <Setter Property="Stroke" Value="#FFFFFFFF" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SidebarBadgeBatteryGlyphStyle" TargetType="{x:Type controls:BatteryStatusGlyph}">
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="SidebarNavButtonStyle" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,1" />
@@ -369,8 +389,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeGeneralBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Grid.Column="1" Text="Cài đặt chung" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -411,8 +430,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeAppearanceBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconSliders}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconSliders}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="Giao diện &amp; Đảo" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -440,8 +458,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeMediaClockBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconMusic}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="Nhạc &amp; Đồng hồ" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -472,8 +489,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeIndicatorsBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconShield}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconShield}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="Chỉ báo &amp; Riêng tư" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -501,9 +517,11 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeBatteryBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <controls:BatteryStatusGlyph Percent="75" Foreground="#FFFFFFFF"
-                                                                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                     Width="13" Height="13" />
+                                        <Viewbox Width="13" Height="13" Stretch="Uniform"
+                                                 HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <controls:BatteryStatusGlyph Percent="75"
+                                                                         Style="{StaticResource SidebarBadgeBatteryGlyphStyle}" />
+                                        </Viewbox>
                                     </Border>
                                     <TextBlock Text="Pin thiết bị" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -531,8 +549,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeCaptureBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconCamera}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconCamera}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="Quay &amp; Chụp" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -563,8 +580,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeClipboardBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconClipboard}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconClipboard}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="Clipboard" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -592,8 +608,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeLocalSendBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconTransfer}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconTransfer}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="LocalSend (LAN)" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -621,8 +636,7 @@
                                                 <Setter Property="Background" Value="{StaticResource BadgeAiAgentsBrush}" />
                                             </Style>
                                         </Border.Style>
-                                        <Path Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
-                                              Width="13" Height="13" Stroke="#FFFFFFFF" />
+                                        <Path Data="{StaticResource IconSparkles}" Style="{StaticResource SidebarBadgeGlyphStyle}" />
                                     </Border>
                                     <TextBlock Text="AI Agents" FontFamily="{StaticResource AppFontFamily}"
                                                FontSize="13" VerticalAlignment="Center" />
@@ -2159,8 +2173,8 @@
                                                                 Visibility="{Binding CanRemove, Converter={StaticResource BoolToVis}}" />
                                                     </Grid>
 
-                                                    <!-- Row 2: Threshold ComboBoxes (enough room for Vietnamese labels) -->
-                                                    <WrapPanel Margin="38,8,0,0">
+                                                    <!-- Row 2: Threshold ComboBoxes (enough room for Vietnamese labels at MinWidth) -->
+                                                    <WrapPanel Margin="0,8,0,0">
                                                         <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
                                                             <TextBlock Text="Cảnh báo" Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                                             <ComboBox Style="{StaticResource DarkComboBoxStyle}" MinWidth="148"

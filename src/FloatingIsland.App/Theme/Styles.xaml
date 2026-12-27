@@ -566,7 +566,7 @@
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                          Margin="12,4,32,4"
+                                          Margin="12,4,36,4"
                                           VerticalAlignment="Center"
                                           HorizontalAlignment="Left" />
 

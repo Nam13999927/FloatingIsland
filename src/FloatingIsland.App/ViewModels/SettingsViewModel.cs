@@ -342,8 +342,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new SegmentOption("Cao", "High")
     };
 
-    [ObservableProperty] private SettingsSectionId _activeSection = SettingsSectionId.General;
-    [ObservableProperty] private SettingsSubPageId _activeSubPage = SettingsSubPageId.None;
+    private SettingsSectionId _activeSection = SettingsSectionId.General;
+    private SettingsSubPageId _activeSubPage = SettingsSubPageId.None;
+
+    public SettingsSectionId ActiveSection
+    {
+        get => _activeSection;
+        set => NavigateTo(value, _activeSubPage, persist: false);
+    }
+
+    public SettingsSubPageId ActiveSubPage
+    {
+        get => _activeSubPage;
+        set => NavigateTo(_activeSection, value, persist: false);
+    }
+
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private bool _rememberLastSettingsSection = true;
 
@@ -759,15 +772,32 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveParentTitle));
     }
 
-    partial void OnActiveSectionChanged(SettingsSectionId value)
+    private void NavigateTo(SettingsSectionId section, SettingsSubPageId subPage, bool persist)
     {
-        NotifyNavigationProperties();
-        NavigationChanged?.Invoke();
-    }
+        bool sectionChanged = _activeSection != section;
+        bool subPageChanged = _activeSubPage != subPage;
+        if (!sectionChanged && !subPageChanged)
+            return;
 
-    partial void OnActiveSubPageChanged(SettingsSubPageId value)
-    {
+        _activeSection = section;
+        _activeSubPage = subPage;
+
+        if (sectionChanged)
+            OnPropertyChanged(nameof(ActiveSection));
+        if (subPageChanged)
+            OnPropertyChanged(nameof(ActiveSubPage));
         NotifyNavigationProperties();
+
+        if (persist && !_isLoading && _settings.RememberLastSettingsSection)
+        {
+            var nextKey = section.ToString();
+            if (!string.Equals(_settings.LastSettingsSection, nextKey, StringComparison.Ordinal))
+            {
+                _settings.LastSettingsSection = nextKey;
+                _settingsStore.Save(_settings);
+            }
+        }
+
         NavigationChanged?.Invoke();
     }
 
@@ -797,9 +827,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public void ApplyDeepLink(SettingsSection legacySection)
     {
         var dest = SettingsNavigationRouter.ResolveDeepLink(legacySection.ToString());
-        ActiveSection = dest.Section;
-        ActiveSubPage = dest.SubPage;
-        NavigationChanged?.Invoke();
+        NavigateTo(dest.Section, dest.SubPage, persist: false);
     }
 
     partial void OnSelectedIslandShapeChanged(object value)
@@ -1511,52 +1539,33 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void SelectSection(SettingsSectionId section)
-    {
-        ActiveSection = section;
-        ActiveSubPage = SettingsSubPageId.None;
-        if (!_isLoading && _settings.RememberLastSettingsSection)
-        {
-            _settings.LastSettingsSection = section.ToString();
-            _settingsStore.Save(_settings);
-        }
-        NavigationChanged?.Invoke();
-    }
+    private void SelectSection(SettingsSectionId section) =>
+        NavigateTo(section, SettingsSubPageId.None, persist: true);
 
     [RelayCommand]
     private void OpenSubPage(SettingsSubPageId subPage)
     {
         if (subPage == SettingsSubPageId.None)
         {
-            ActiveSubPage = SettingsSubPageId.None;
+            NavigateTo(ActiveSection, SettingsSubPageId.None, persist: false);
             return;
         }
-        ActiveSection = SettingsNavigationRouter.GetParentSection(subPage);
-        ActiveSubPage = subPage;
-        NavigationChanged?.Invoke();
+        NavigateTo(SettingsNavigationRouter.GetParentSection(subPage), subPage, persist: false);
     }
 
     [RelayCommand]
     private void NavigateBack()
     {
         if (ActiveSubPage == SettingsSubPageId.None) return;
-        ActiveSubPage = SettingsSubPageId.None;
-        NavigationChanged?.Invoke();
+        NavigateTo(ActiveSection, SettingsSubPageId.None, persist: false);
     }
 
     [RelayCommand]
     private void SelectSearchResult(SettingsSearchEntry? entry)
     {
         if (entry is null) return;
-        ActiveSection = entry.Section;
-        ActiveSubPage = entry.SubPage;
-        if (!_isLoading && _settings.RememberLastSettingsSection)
-        {
-            _settings.LastSettingsSection = entry.Section.ToString();
-            _settingsStore.Save(_settings);
-        }
+        NavigateTo(entry.Section, entry.SubPage, persist: true);
         SearchQuery = string.Empty;
-        NavigationChanged?.Invoke();
     }
 
     [RelayCommand]

@@ -1,4 +1,7 @@
+using FloatingIsland.App.Views;
 using FloatingIsland.Core.UI;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace FloatingIsland.Tests.UI;
 
@@ -91,5 +94,62 @@ public sealed class SettingsNavigationTests
             SettingsNavigationRouter.GetWindowTitle(SettingsSectionId.Appearance, SettingsSubPageId.None));
         Assert.Equal("Cài đặt FloatingIsland — Giới thiệu & Cập nhật",
             SettingsNavigationRouter.GetWindowTitle(SettingsSectionId.General, SettingsSubPageId.AboutUpdate));
+    }
+
+    [Fact]
+    public void IsElementInsideOpenComboBox_HandlesComboBoxItemPopupAndClosedState()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var combo = new ComboBox();
+                var item = new ComboBoxItem { Content = "Option" };
+                combo.Items.Add(item);
+                var popup = new Popup { PlacementTarget = combo };
+
+                var host = new System.Windows.Window
+                {
+                    Content = combo,
+                    Width = 100,
+                    Height = 40,
+                    Left = -10000,
+                    Top = -10000,
+                    ShowActivated = false,
+                    ShowInTaskbar = false,
+                    WindowStyle = System.Windows.WindowStyle.None
+                };
+
+                try
+                {
+                    host.Show();
+                    combo.IsDropDownOpen = false;
+                    Assert.False(SettingsWindow.IsElementInsideOpenComboBox(item));
+                    Assert.False(SettingsWindow.IsElementInsideOpenComboBox(popup));
+                    Assert.False(SettingsWindow.IsElementInsideOpenComboBox(null, combo));
+
+                    combo.IsDropDownOpen = true;
+                    Assert.True(combo.IsDropDownOpen);
+                    Assert.True(SettingsWindow.IsElementInsideOpenComboBox(item));
+                    Assert.True(SettingsWindow.IsElementInsideOpenComboBox(popup));
+                    Assert.True(SettingsWindow.IsElementInsideOpenComboBox(null, combo));
+                }
+                finally
+                {
+                    host.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (failure is not null)
+            throw failure;
     }
 }
