@@ -2078,6 +2078,118 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Custom drivers & external gateway -->
+                    <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,12"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Thiết bị tùy chỉnh &amp; Cổng mở rộng" Style="{StaticResource TitleTextStyle}" FontSize="12" Margin="0,0,0,4" />
+                            <TextBlock Text="Nhập file JSON định nghĩa HID an toàn (không chạy code) hoặc đẩy dữ liệu pin từ script/thiết bị ngoài qua thư mục drop-in và Named Pipe."
+                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Bật cổng đẩy dữ liệu ngoài (File &amp; Named Pipe)" Style="{StaticResource TitleTextStyle}" FontSize="12" />
+                                    <TextBlock Text="Tự động lưu trữ tại %LOCALAPPDATA%\FloatingIsland — giữ nguyên sau mỗi lần update." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <controls:ModernToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                                             IsChecked="{Binding EnableExternalBatteryGateway, Mode=TwoWay}" />
+                            </Grid>
+
+                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="Named Pipe (chỉ user Windows hiện tại)" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
+                                        <TextBlock Text="{Binding ExternalPipeDisplayPath}" FontFamily="Consolas" FontSize="11"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Copy" Command="{Binding CopyExternalPipeNameCommand}"
+                                            Style="{StaticResource PillActionButtonStyle}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <WrapPanel Margin="0,0,0,10">
+                                <Button Content="Nhập file .json…" Click="ImportCustomBatteryDriver_Click"
+                                        Style="{StaticResource PillActionButtonStyle}" Margin="0,0,8,6" />
+                                <Button Content="Tạo file mẫu" Command="{Binding CreateSampleCustomDriverCommand}"
+                                        Style="{StaticResource PillActionButtonStyle}" Margin="0,0,8,6" />
+                                <Button Content="Mở thư mục driver" Command="{Binding OpenCustomDriversFolderCommand}"
+                                        Style="{StaticResource PillActionButtonStyle}" Margin="0,0,8,6" />
+                                <Button Content="Mở thư mục external" Command="{Binding OpenExternalBatteryFolderCommand}"
+                                        Style="{StaticResource PillActionButtonStyle}" Margin="0,0,0,6" />
+                            </WrapPanel>
+
+                            <ItemsControl ItemsSource="{Binding CustomBatteryDrivers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                                BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="8" Background="#12FFFFFF"
+                                                        Margin="0,0,10,0" VerticalAlignment="Center">
+                                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Tag="{Binding IconResourceKey}" Loaded="BatteryRuleIcon_Loaded" />
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource TitleTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding SummaryText}" Style="{StaticResource CaptionTextStyle}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding TestResultText}" Style="{StaticResource CaptionTextStyle}" FontSize="10"
+                                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+
+                                                <Button Grid.Column="2" Content="Test" Command="{Binding TestCommand}"
+                                                        Style="{StaticResource PillActionButtonStyle}" Margin="0,0,8,0" VerticalAlignment="Center" />
+
+                                                <controls:ModernToggleSwitch Grid.Column="3" VerticalAlignment="Center"
+                                                                             IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                                             ToolTip="Bật/tắt driver này" />
+
+                                                <Button Grid.Column="4" Content="×" Width="24" Height="24" Margin="6,0,0,0"
+                                                        Cursor="Hand" ToolTip="Xóa driver"
+                                                        Command="{Binding DeleteCommand}"
+                                                        Style="{StaticResource PillActionButtonStyle}" Padding="0" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="Chưa có driver tùy chỉnh nào được nhập. Nhấn “Nhập file .json…” hoặc “Tạo file mẫu” để bắt đầu."
+                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" Opacity="0.75">
+                                <TextBlock.Visibility>
+                                    <Binding Path="HasNoCustomBatteryDrivers">
+                                        <Binding.Converter>
+                                            <BooleanToVisibilityConverter />
+                                        </Binding.Converter>
+                                    </Binding>
+                                </TextBlock.Visibility>
+                            </TextBlock>
+
+                            <TextBlock Text="{Binding CustomDriverStatusText}" Style="{StaticResource CaptionTextStyle}"
+                                       Margin="0,6,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
                     <!-- Diagnostics -->
                     <Border Background="{DynamicResource SettingsCardBrush}" CornerRadius="12" Padding="16"
                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">

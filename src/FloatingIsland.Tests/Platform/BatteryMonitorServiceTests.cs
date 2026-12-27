@@ -130,13 +130,13 @@ public sealed class BatteryMonitorServiceTests
         service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Pixel 9", 72, t0, ttlSeconds: 120, expireAction: "dim") }, t0);
 
         service.RecomputeAtForTest(t0.AddSeconds(60));
-        var extLive = Assert.Single(service.Devices.Where(d => d.Key == "ext:phone"));
+        var extLive = Assert.Single(service.Devices, d => d.Key == "ext:phone");
         Assert.True(extLive.IsLive);
         Assert.False(extLive.IsDimmed);
         Assert.Contains(service.Devices, d => d.Key == "razer:007D");
 
         service.RecomputeAtForTest(t0.AddSeconds(180));
-        var extDim = Assert.Single(service.Devices.Where(d => d.Key == "ext:phone"));
+        var extDim = Assert.Single(service.Devices, d => d.Key == "ext:phone");
         Assert.False(extDim.IsLive);
         Assert.True(extDim.IsDimmed);
 
@@ -155,7 +155,7 @@ public sealed class BatteryMonitorServiceTests
         service.ApplyExternalReadingsForTest("pipe", new[] { MakeExt("ext:phone", "Phone Pipe", 55, t0.AddSeconds(10)) }, t0.AddSeconds(10));
 
         service.RemoveExternalSourceForTest("file:C:\\ext\\phone.json");
-        var dev = Assert.Single(service.Devices.Where(d => d.Key == "ext:phone"));
+        var dev = Assert.Single(service.Devices, d => d.Key == "ext:phone");
         Assert.Equal("Phone Pipe", dev.Name);
         Assert.Equal(55, dev.Percent);
     }

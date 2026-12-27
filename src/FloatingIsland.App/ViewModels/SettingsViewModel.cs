@@ -189,6 +189,86 @@ public sealed partial class BatteryDeviceRuleItemViewModel : ObservableObject
     }
 }
 
+public sealed partial class CustomBatteryDriverItemViewModel : ObservableObject
+{
+    private readonly Func<string, bool, bool> _onSetEnabled;
+    private readonly Func<string, Task<BatteryCustomDriverTestResult>> _onTest;
+    private readonly Action<CustomBatteryDriverItemViewModel> _onDelete;
+    private bool _suppress;
+
+    public string FilePath { get; }
+    public string Id { get; }
+    public string Name { get; }
+    public BatteryDeviceKind Kind { get; }
+    public string IconResourceKey => BatteryPopoverViewModel.ResolveIconKey(Kind);
+    public string SummaryText { get; }
+
+    [ObservableProperty] private bool _enabled;
+    [ObservableProperty] private bool _isTesting;
+    [ObservableProperty] private string _testResultText = string.Empty;
+
+    public CustomBatteryDriverItemViewModel(
+        CustomBatteryDriverEntry entry,
+        Func<string, bool, bool> onSetEnabled,
+        Func<string, Task<BatteryCustomDriverTestResult>> onTest,
+        Action<CustomBatteryDriverItemViewModel> onDelete)
+    {
+        FilePath = entry.FilePath;
+        Id = entry.Definition.Id;
+        Name = entry.Definition.Name;
+        Kind = entry.Definition.Kind;
+        var pids = string.Join(", ", entry.Definition.Match.Pids.Select(p => $"0x{p:X4}"));
+        var modeLabel = entry.Definition.Mode == "family" ? $"family:{entry.Definition.Family}" : entry.Definition.Mode;
+        SummaryText = $"0x{entry.Definition.Match.Vid:X4}:{pids} · {modeLabel}";
+
+        _onSetEnabled = onSetEnabled;
+        _onTest = onTest;
+        _onDelete = onDelete;
+
+        _suppress = true;
+        _enabled = entry.Definition.Enabled;
+        _suppress = false;
+    }
+
+    partial void OnEnabledChanged(bool value)
+    {
+        if (_suppress) return;
+        _onSetEnabled(FilePath, value);
+    }
+
+    [RelayCommand]
+    private async Task TestAsync()
+    {
+        if (IsTesting) return;
+        IsTesting = true;
+        TestResultText = "Đang kiểm tra…";
+        try
+        {
+            var res = await _onTest(FilePath);
+            if (res.Ok)
+            {
+                if (res.Asleep == true)
+                    TestResultText = "OK — Thiết bị đang ngủ";
+                else if (res.Percent.HasValue)
+                    TestResultText = res.Charging == true ? $"OK — {res.Percent.Value}% · Đang sạc" : $"OK — {res.Percent.Value}%";
+                else
+                    TestResultText = "OK";
+            }
+            else
+            {
+                TestResultText = res.Error ?? "Không đọc được pin.";
+            }
+        }
+        finally
+        {
+            IsTesting = false;
+        }
+    }
+
+    [RelayCommand]
+    private void Delete() => _onDelete(this);
+}
+
 public sealed record DeviceCandidateItem(string Fingerprint, string Alias, string DisplayLabel);
 
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
@@ -416,6 +496,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     // Battery Monitor Settings
     [ObservableProperty] private bool _enableBatteryMonitor = true;
+    [ObservableProperty] private bool _enableExternalBatteryGateway = true;
     [ObservableProperty] private bool _batteryShowLaptop = true;
     [ObservableProperty] private bool _enableLowBatteryAlerts = true;
     [ObservableProperty] private int _batteryDefaultLowThresholdPercent = 20;
@@ -424,7 +505,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _batteryDiagStatus = string.Empty;
     [ObservableProperty] private bool _hasBatteryLaptopHardware;
     [ObservableProperty] private bool _hasNoBatteryDeviceRules = true;
+    [ObservableProperty] private bool _hasNoCustomBatteryDrivers = true;
+    [ObservableProperty] private string _customDriverStatusText = string.Empty;
+    public string ExternalPipeDisplayPath => $@"\\.\pipe\{_batteryMonitorService?.ExternalPipeName ?? ExternalBatteryPipeServer.DefaultPipeName}";
     public ObservableCollection<BatteryDeviceRuleItemViewModel> BatteryDeviceRules { get; } = new();
+    public ObservableCollection<CustomBatteryDriverItemViewModel> CustomBatteryDrivers { get; } = new();
+    private CustomBatteryDriverStore _customDriverStore = new();
     public event Action? BatterySettingsChanged;
 
     // Self-Update (About Page)
@@ -613,6 +699,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         EnableCameraPrivacyIndicator = _settings.EnableCameraPrivacyIndicator;
         MaskSensitivePreviewsByDefault = _settings.MaskSensitivePreviewsByDefault;
         EnableBatteryMonitor = _settings.EnableBatteryMonitor;
+        EnableExternalBatteryGateway = _settings.EnableExternalBatteryGateway;
         BatteryShowLaptop = _settings.BatteryShowLaptop;
         EnableLowBatteryAlerts = _settings.EnableLowBatteryAlerts;
         BatteryDefaultLowThresholdPercent = Math.Clamp(_settings.BatteryDefaultLowThresholdPercent, 5, 50);
@@ -620,6 +707,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         HasBatteryLaptopHardware = _batteryMonitorService?.HasLaptopBattery ?? false;
         BatteryHelperStatus = _batteryMonitorService?.HelperStatus ?? "Không khả dụng";
         RebuildBatteryDeviceRules();
+        RefreshCustomDrivers();
         StartWithWindows = WindowsStartupService.IsEnabled();
         _settings.StartWithWindows = StartWithWindows;
         AutoCheckUpdates = _settings.AutoCheckUpdates;
@@ -706,6 +794,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnEnableCameraPrivacyIndicatorChanged(bool value) => ApplyStage3Live();
     partial void OnMaskSensitivePreviewsByDefaultChanged(bool value) => ApplyStage3Live();
     partial void OnEnableBatteryMonitorChanged(bool value) => ApplyBatteryLive();
+    partial void OnEnableExternalBatteryGatewayChanged(bool value) => ApplyBatteryLive();
     partial void OnBatteryShowLaptopChanged(bool value) => ApplyBatteryLive();
     partial void OnEnableLowBatteryAlertsChanged(bool value) => ApplyBatteryLive();
     partial void OnBatteryDefaultLowThresholdPercentChanged(int value)
@@ -739,10 +828,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_isLoading) return;
         _settings.EnableBatteryMonitor = EnableBatteryMonitor;
+        _settings.EnableExternalBatteryGateway = EnableExternalBatteryGateway;
         _settings.BatteryShowLaptop = BatteryShowLaptop;
         _settings.EnableLowBatteryAlerts = EnableLowBatteryAlerts;
         _settings.BatteryDefaultLowThresholdPercent = Math.Clamp(BatteryDefaultLowThresholdPercent, 5, 50);
         _settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(BatteryDefaultCriticalThresholdPercent, 5, 30);
+        _batteryMonitorService?.UpdateSettings(_settings);
         BatterySettingsChanged?.Invoke();
         _visualSaveTimer.Stop();
         _visualSaveTimer.Start();
@@ -882,6 +973,107 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         BatterySettingsChanged?.Invoke();
         _visualSaveTimer.Stop();
         _visualSaveTimer.Start();
+    }
+
+    public void AttachCustomBatteryDriverStore(CustomBatteryDriverStore store)
+    {
+        _customDriverStore = store;
+        RefreshCustomDrivers();
+    }
+
+    public void RefreshCustomDrivers()
+    {
+        CustomBatteryDrivers.Clear();
+        foreach (var entry in _customDriverStore.ListDrivers())
+        {
+            CustomBatteryDrivers.Add(new CustomBatteryDriverItemViewModel(
+                entry,
+                onSetEnabled: (path, enabled) =>
+                {
+                    bool ok = _customDriverStore.SetEnabled(path, enabled);
+                    if (ok)
+                    {
+                        _ = _batteryMonitorService?.ReloadCustomDriversAsync();
+                        CustomDriverStatusText = enabled ? "Đã bật driver tùy chỉnh." : "Đã tắt driver tùy chỉnh.";
+                    }
+                    return ok;
+                },
+                onTest: path => _batteryMonitorService is not null
+                    ? _batteryMonitorService.TestCustomDriverAsync(path)
+                    : Task.FromResult(new BatteryCustomDriverTestResult(false, 0, null, null, null, null, "Dịch vụ pin chưa sẵn sàng.")),
+                onDelete: item =>
+                {
+                    if (_customDriverStore.Delete(item.FilePath))
+                    {
+                        CustomBatteryDrivers.Remove(item);
+                        HasNoCustomBatteryDrivers = CustomBatteryDrivers.Count == 0;
+                        _ = _batteryMonitorService?.ReloadCustomDriversAsync();
+                        CustomDriverStatusText = $"Đã xóa driver '{item.Name}'.";
+                    }
+                }));
+        }
+        HasNoCustomBatteryDrivers = CustomBatteryDrivers.Count == 0;
+    }
+
+    public bool ImportCustomDriverFromPath(string sourcePath)
+    {
+        var result = _customDriverStore.ImportFromFile(sourcePath);
+        if (!result.Ok)
+        {
+            CustomDriverStatusText = result.Error ?? "Không nhập được file driver.";
+            return false;
+        }
+
+        RefreshCustomDrivers();
+        _ = _batteryMonitorService?.ReloadCustomDriversAsync();
+        CustomDriverStatusText = result.OverwroteExisting
+            ? $"Đã cập nhật driver '{result.Entry!.Definition.Name}'."
+            : $"Đã nhập driver '{result.Entry!.Definition.Name}'.";
+        return true;
+    }
+
+    [RelayCommand]
+    private void CreateSampleCustomDriver()
+    {
+        var path = _customDriverStore.CreateSampleFile();
+        RefreshCustomDrivers();
+        CustomDriverStatusText = $"Đã tạo file mẫu: {System.IO.Path.GetFileName(path)} (mặc định tắt).";
+    }
+
+    [RelayCommand]
+    private void OpenCustomDriversFolder()
+    {
+        OpenOrCreateFolder(_customDriverStore.DriversDirectory);
+    }
+
+    [RelayCommand]
+    private void OpenExternalBatteryFolder()
+    {
+        OpenOrCreateFolder(_batteryMonitorService?.ExternalDirectory ?? ExternalBatteryFileSource.GetDefaultDirectory());
+    }
+
+    [RelayCommand]
+    private void CopyExternalPipeName()
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(ExternalPipeDisplayPath);
+            CustomDriverStatusText = "Đã sao chép tên Named Pipe.";
+        }
+        catch (Exception ex)
+        {
+            CustomDriverStatusText = $"Không sao chép được: {ex.Message}";
+        }
+    }
+
+    private static void OpenOrCreateFolder(string path)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch { }
     }
 
     [RelayCommand]
@@ -1415,6 +1607,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.EnableCameraPrivacyIndicator = EnableCameraPrivacyIndicator;
         _settings.MaskSensitivePreviewsByDefault = MaskSensitivePreviewsByDefault;
         _settings.EnableBatteryMonitor = EnableBatteryMonitor;
+        _settings.EnableExternalBatteryGateway = EnableExternalBatteryGateway;
         _settings.BatteryShowLaptop = BatteryShowLaptop;
         _settings.EnableLowBatteryAlerts = EnableLowBatteryAlerts;
         _settings.BatteryDefaultLowThresholdPercent = Math.Clamp(BatteryDefaultLowThresholdPercent, 5, 50);

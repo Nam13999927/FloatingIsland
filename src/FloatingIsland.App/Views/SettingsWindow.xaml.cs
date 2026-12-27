@@ -263,6 +263,21 @@ public partial class SettingsWindow : Window
             path.Data = geo;
     }
 
+    private void ImportCustomBatteryDriver_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Chọn file driver pin JSON",
+            Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dlg.ShowDialog(this) == true)
+        {
+            _viewModel.ImportCustomDriverFromPath(dlg.FileName);
+        }
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _hwndSource?.RemoveHook(WndProc);
