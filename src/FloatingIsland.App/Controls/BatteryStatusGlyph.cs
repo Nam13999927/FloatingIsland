@@ -26,7 +26,7 @@ public sealed class BatteryStatusGlyph : FrameworkElement
             new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
 
     private static readonly Brush LowRedBrush = CreateFrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44));
-    private static readonly Brush BoltOutlineBrush = CreateFrozenBrush(Color.FromArgb(0xD8, 0x10, 0x10, 0x12));
+    private static readonly Brush BoltOutlineBrush = CreateFrozenBrush(Color.FromArgb(0xF2, 0x10, 0x10, 0x14));
 
     public int Percent
     {
@@ -86,24 +86,25 @@ public sealed class BatteryStatusGlyph : FrameworkElement
             dc.DrawRoundedRectangle(fillBrush, null, fillRect, 1.2, 1.2);
         }
 
-        // Minimal charging bolt centered in the battery body
+        // Minimal high-contrast charging bolt centered in the battery body (cutout halo + crisp fill)
         if (IsCharging)
         {
             var bolt = new StreamGeometry();
             using (var ctx = bolt.Open())
             {
-                ctx.BeginFigure(new Point(9.9, 1.9), isFilled: true, isClosed: true);
-                ctx.LineTo(new Point(6.6, 6.4), true, false);
-                ctx.LineTo(new Point(9.1, 6.4), true, false);
-                ctx.LineTo(new Point(8.5, 10.1), true, false);
-                ctx.LineTo(new Point(12.0, 5.5), true, false);
-                ctx.LineTo(new Point(9.4, 5.5), true, false);
+                ctx.BeginFigure(new Point(10.2, 0.4), isFilled: true, isClosed: true);
+                ctx.LineTo(new Point(6.2, 6.4), true, false);
+                ctx.LineTo(new Point(9.2, 6.4), true, false);
+                ctx.LineTo(new Point(8.3, 11.6), true, false);
+                ctx.LineTo(new Point(12.6, 5.4), true, false);
+                ctx.LineTo(new Point(9.5, 5.4), true, false);
             }
             bolt.Freeze();
 
-            var boltPen = new Pen(BoltOutlineBrush, 0.9) { LineJoin = PenLineJoin.Round };
-            boltPen.Freeze();
-            dc.DrawGeometry(Brushes.White, boltPen, bolt);
+            var cutoutPen = new Pen(BoltOutlineBrush, 2.4) { LineJoin = PenLineJoin.Round };
+            cutoutPen.Freeze();
+            dc.DrawGeometry(null, cutoutPen, bolt);
+            dc.DrawGeometry(IsLow ? LowRedBrush : Brushes.White, null, bolt);
         }
     }
 

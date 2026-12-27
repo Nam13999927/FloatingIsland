@@ -51,4 +51,20 @@ public sealed class BatteryPopoverPolicyTests
         Assert.True(combined.Contains(300, 150));
         Assert.True(combined.Contains(60, 40));
     }
+
+    [Fact]
+    public void ComputeKeepOpenRegion_ExcludesEmptyAreaUnderLeftHalfOfNarrowTab()
+    {
+        var shell = new LogicalRect(40, 0, 620, 264);
+        var button = new LogicalRect(580, 18, 32, 32);
+        var popover = new LogicalRect(252, 62, 392, 328);
+
+        var region = BatteryPopoverPolicy.ComputeKeepOpenRegion(shell, popover, button);
+
+        Assert.True(region.Contains(60, 40));     // Inside shell
+        Assert.True(region.Contains(596, 56));    // Inside bridge
+        Assert.True(region.Contains(300, 300));   // Inside popover
+        Assert.False(region.Contains(100, 300));  // Empty corner below left half of shell
+        Assert.True(region.BoundingRect.Contains(100, 300));
+    }
 }

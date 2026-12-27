@@ -196,4 +196,27 @@ public sealed class BatteryPopoverViewModelTests
         Assert.Equal(1.0, vm.Devices[0].Opacity, 2);
         Assert.False(vm.Devices[0].IsCharging);
     }
+
+    [Fact]
+    public void PluggedInLaptopAtChargeCap_ShowsBoltWithoutDuplicateChargingText()
+    {
+        var vm = new BatteryPopoverViewModel();
+        var laptop = MakeSnap(
+            "system:laptop",
+            "Laptop",
+            BatteryDeviceKind.Laptop,
+            80,
+            isCharging: true,
+            isChargeKnown: true,
+            detail: "Đang cắm nguồn");
+
+        vm.UpdateDevices(new[] { laptop }, hasLaptopBattery: true, new AppSettings());
+
+        Assert.True(vm.IsRepresentativeCharging);
+        Assert.True(vm.Devices[0].IsCharging);
+        Assert.Contains("Đang cắm nguồn", vm.ButtonTooltip);
+        Assert.DoesNotContain("Charging", vm.ButtonTooltip);
+        Assert.Contains("Đang cắm nguồn", vm.Devices[0].TooltipText);
+        Assert.DoesNotContain("Charging", vm.Devices[0].TooltipText);
+    }
 }

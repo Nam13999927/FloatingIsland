@@ -135,4 +135,28 @@ public sealed class BatteryPopoverDismissGuardTests
         Assert.Equal(1, backend.MouseUnhookCount);
         Assert.Equal(1, backend.KeyboardUnhookCount);
     }
+
+    [Fact]
+    public void MouseDownInEmptyCornerOutsideLShapedRegion_DismissesPopover()
+    {
+        var backend = new FakeHookBackend();
+        int dismissed = 0;
+        using var guard = new BatteryPopoverDismissGuard(backend);
+        var region = new BatteryKeepOpenScreenRegion(
+            ShellRect: new BatteryScreenRect(40, 0, 620, 264),
+            PopoverRect: new BatteryScreenRect(252, 62, 392, 328),
+            BridgeRect: new BatteryScreenRect(252, 50, 392, 12));
+
+        guard.Activate(region, new IntPtr(100), () => dismissed++);
+
+        // Inside popover / bridge / shell -> stay open
+        Assert.False(backend.MouseDownCallback!(300, 300));
+        Assert.False(backend.MouseDownCallback!(590, 56));
+        Assert.False(backend.MouseDownCallback!(60, 100));
+        Assert.Equal(0, dismissed);
+
+        // Empty corner below left half of shell -> dismiss without swallowing click
+        Assert.False(backend.MouseDownCallback!(100, 300));
+        Assert.Equal(1, dismissed);
+    }
 }

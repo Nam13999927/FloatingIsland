@@ -257,6 +257,12 @@ public partial class SettingsWindow : Window
         e.Handled = true;
     }
 
+    private void BatteryRuleIcon_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Shapes.Path path && path.Tag is string key && TryFindResource(key) is Geometry geo)
+            path.Data = geo;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _hwndSource?.RemoveHook(WndProc);

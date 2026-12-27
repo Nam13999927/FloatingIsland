@@ -12,6 +12,17 @@ public readonly record struct BatteryScreenRect(int Left, int Top, int Width, in
         x >= Left && x <= Right && y >= Top && y <= Bottom;
 }
 
+public sealed record BatteryKeepOpenScreenRegion(
+    BatteryScreenRect ShellRect,
+    BatteryScreenRect PopoverRect,
+    BatteryScreenRect BridgeRect)
+{
+    public bool Contains(int x, int y) =>
+        (ShellRect.Width > 0 && ShellRect.Height > 0 && ShellRect.Contains(x, y))
+        || (PopoverRect.Width > 0 && PopoverRect.Height > 0 && PopoverRect.Contains(x, y))
+        || (BridgeRect.Width > 0 && BridgeRect.Height > 0 && BridgeRect.Contains(x, y));
+}
+
 public interface IBatteryDismissHookBackend
 {
     bool InstallMouseHook(Func<int, int, bool> onMouseDown);
@@ -35,10 +46,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
     private readonly bool _isRealWin32Backend;
     private volatile bool _isActive;
     private int _dismissSignaled;
-    private int _rectLeft;
-    private int _rectTop;
-    private int _rectRight;
-    private int _rectBottom;
+    private BatteryKeepOpenScreenRegion? _keepOpenRegion;
     private IntPtr _initialForegroundHwnd;
     private Action? _onDismiss;
     private bool _sessionEventsSubscribed;
@@ -53,13 +61,16 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
         _backend = backend ?? new Win32BatteryDismissHookBackend();
     }
 
-    public void Activate(BatteryScreenRect keepOpenRect, IntPtr initialForegroundHwnd, Action onDismiss)
+    public void Activate(BatteryScreenRect keepOpenRect, IntPtr initialForegroundHwnd, Action onDismiss) =>
+        Activate(new BatteryKeepOpenScreenRegion(keepOpenRect, default, default), initialForegroundHwnd, onDismiss);
+
+    public void Activate(BatteryKeepOpenScreenRegion keepOpenRegion, IntPtr initialForegroundHwnd, Action onDismiss)
     {
         Deactivate();
         if (_disposed)
             return;
 
-        UpdateBounds(keepOpenRect);
+        UpdateBounds(keepOpenRegion);
         _initialForegroundHwnd = initialForegroundHwnd;
         _onDismiss = onDismiss;
         Volatile.Write(ref _dismissSignaled, 0);
@@ -103,12 +114,12 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
         }
     }
 
-    public void UpdateBounds(BatteryScreenRect keepOpenRect)
+    public void UpdateBounds(BatteryScreenRect keepOpenRect) =>
+        UpdateBounds(new BatteryKeepOpenScreenRegion(keepOpenRect, default, default));
+
+    public void UpdateBounds(BatteryKeepOpenScreenRegion keepOpenRegion)
     {
-        Volatile.Write(ref _rectLeft, keepOpenRect.Left);
-        Volatile.Write(ref _rectTop, keepOpenRect.Top);
-        Volatile.Write(ref _rectRight, keepOpenRect.Right);
-        Volatile.Write(ref _rectBottom, keepOpenRect.Bottom);
+        Volatile.Write(ref _keepOpenRegion, keepOpenRegion);
     }
 
     public bool CheckForegroundChanged()
@@ -129,6 +140,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
     {
         _isActive = false;
         Volatile.Write(ref _dismissSignaled, 1);
+        Volatile.Write(ref _keepOpenRegion, null);
         _initialForegroundHwnd = IntPtr.Zero;
         _onDismiss = null;
         IsUsingHooks = false;
@@ -162,12 +174,8 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
         if (!_isActive || Volatile.Read(ref _dismissSignaled) != 0)
             return false;
 
-        int l = Volatile.Read(ref _rectLeft);
-        int t = Volatile.Read(ref _rectTop);
-        int r = Volatile.Read(ref _rectRight);
-        int b = Volatile.Read(ref _rectBottom);
-
-        if (x < l || x > r || y < t || y > b)
+        var region = Volatile.Read(ref _keepOpenRegion);
+        if (region is not null && !region.Contains(x, y))
             SignalDismiss();
 
         // Always observe-only: underlying app receives the click normally.

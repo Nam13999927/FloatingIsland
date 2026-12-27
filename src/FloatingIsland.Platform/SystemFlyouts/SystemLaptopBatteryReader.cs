@@ -29,13 +29,20 @@ public static class SystemLaptopBatteryReader
         if (!GetSystemPowerStatus(out var status))
             return null;
 
-        if ((status.BatteryFlag & BatteryFlagNoSystemBattery) != 0 || status.BatteryLifePercent == BatteryPercentUnknown)
+        return Parse(status.ACLineStatus, status.BatteryFlag, status.BatteryLifePercent, DateTimeOffset.UtcNow);
+    }
+
+    internal static RawBatteryDeviceReading? Parse(byte acLineStatus, byte batteryFlag, byte batteryLifePercent, DateTimeOffset nowUtc)
+    {
+        if ((batteryFlag & BatteryFlagNoSystemBattery) != 0 || batteryLifePercent == BatteryPercentUnknown)
             return null;
 
-        int pct = Math.Clamp((int)status.BatteryLifePercent, 0, 100);
-        bool isCharging = (status.BatteryFlag & BatteryFlagCharging) != 0;
-        bool isAcOnline = status.ACLineStatus == 1;
-        bool isFull = isAcOnline && pct >= 100 && !isCharging;
+        int pct = Math.Clamp((int)batteryLifePercent, 0, 100);
+        bool isActivelyCharging = (batteryFlag & BatteryFlagCharging) != 0;
+        bool isAcOnline = acLineStatus == 1;
+        bool isChargingOrPlugged = isActivelyCharging || isAcOnline;
+        bool isFull = isAcOnline && pct >= 100 && !isActivelyCharging;
+        string detail = isAcOnline && !isActivelyCharging && !isFull ? "Đang cắm nguồn" : string.Empty;
 
         return new RawBatteryDeviceReading(
             Key: "system:laptop",
@@ -45,16 +52,16 @@ public static class SystemLaptopBatteryReader
             Percent: pct,
             IsLive: true,
             IsDimmed: false,
-            IsCharging: isCharging,
+            IsCharging: isChargingOrPlugged,
             IsChargeKnown: true,
             IsFull: isFull,
             IsAsleep: false,
             IsConnected: true,
-            Detail: isAcOnline && !isCharging ? "Đang cắm sạc" : string.Empty,
+            Detail: detail,
             LevelText: string.Empty,
             State: "current",
             Reason: "none",
-            LastReadingAtUtc: DateTimeOffset.UtcNow,
+            LastReadingAtUtc: nowUtc,
             ReadingAgeSeconds: 0,
             Batteries: Array.Empty<BatteryComponentReading>());
     }

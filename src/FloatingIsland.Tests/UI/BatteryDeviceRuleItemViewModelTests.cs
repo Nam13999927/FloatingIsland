@@ -56,4 +56,22 @@ public sealed class BatteryDeviceRuleItemViewModelTests
         Assert.Equal("9%", item.SelectedCriticalOption);
         Assert.Contains("9%", item.CriticalOptions);
     }
+
+    [Fact]
+    public void IconResourceKey_ResolvesByDeviceKind_AndStatusTextShowsCharging()
+    {
+        var laptop = new BatteryDeviceRuleItemViewModel(
+            "system:laptop", "Laptop", BatteryDeviceKind.Laptop, "System", true, 80,
+            alertsEnabled: true, lowThreshold: null, criticalThreshold: null, defaultLow: 20,
+            onChanged: () => { }, onRemove: _ => { }, isCharging: true);
+
+        Assert.Equal("IconLaptop", laptop.IconResourceKey);
+        Assert.Equal("80% · Đang sạc", laptop.StatusText);
+
+        laptop.UpdateRuntimeState(isOnline: true, currentPercent: 78, isCharging: false);
+        Assert.Equal("78%", laptop.StatusText);
+
+        laptop.UpdateRuntimeState(isOnline: false, currentPercent: null, isCharging: true);
+        Assert.Equal("Ngoại tuyến", laptop.StatusText);
+    }
 }

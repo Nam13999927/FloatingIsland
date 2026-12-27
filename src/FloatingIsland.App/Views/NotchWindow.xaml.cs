@@ -1832,9 +1832,9 @@ public partial class NotchWindow : Window
             else if (batteryPopoverRect is { } popRect)
             {
                 var btnRect = GetCurrentBatteryButtonRect();
-                var combined = BatteryPopoverPolicy.ComputeCombinedKeepOpenRect(GetCurrentShellRect(), popRect, btnRect);
-                bool insideCombined = combined.Contains(dipX, dipY);
-                if (!keepOpen && _batteryHoverGrace.Evaluate(insideCombined, DateTimeOffset.UtcNow))
+                var region = BatteryPopoverPolicy.ComputeKeepOpenRegion(GetCurrentShellRect(), popRect, btnRect);
+                bool insideKeepOpen = region.Contains(dipX, dipY);
+                if (!keepOpen && _batteryHoverGrace.Evaluate(insideKeepOpen, DateTimeOffset.UtcNow))
                 {
                     _viewModel.Battery.ClosePopover();
                     _viewModel.ResetCollapseDelay();
@@ -1844,7 +1844,7 @@ public partial class NotchWindow : Window
                 {
                     // Hold island expanded during the 400 ms hover-leave grace so NotchStateMachine (300 ms) doesn't preempt it.
                     batteryGraceKeepOpen = true;
-                    _batteryDismissGuard.UpdateBounds(CanvasDipToScreenRect(combined));
+                    _batteryDismissGuard.UpdateBounds(CanvasDipToScreenRegion(region));
                 }
             }
         }
@@ -3066,9 +3066,9 @@ public partial class NotchWindow : Window
 
         var popRect = GetCurrentBatteryPopoverRect() ?? new LogicalRect(252, 60, 392, 200);
         var btnRect = GetCurrentBatteryButtonRect();
-        var combined = BatteryPopoverPolicy.ComputeCombinedKeepOpenRect(GetCurrentShellRect(), popRect, btnRect);
+        var region = BatteryPopoverPolicy.ComputeKeepOpenRegion(GetCurrentShellRect(), popRect, btnRect);
         var fg = WindowActivationHelper.GetForegroundWindowHandle();
-        _batteryDismissGuard.Activate(CanvasDipToScreenRect(combined), fg, () =>
+        _batteryDismissGuard.Activate(CanvasDipToScreenRegion(region), fg, () =>
         {
             Dispatcher.BeginInvoke(() => _viewModel.Battery.ClosePopover());
         });
@@ -3127,6 +3127,14 @@ public partial class NotchWindow : Window
         var raw = new LogicalRect(572.0, _curTopOffset + 16.0, 32.0, 40.0);
         return IslandScaleCalculator.ScaleRectAroundTopCenter(raw, _curMainScale, BaseLayoutWidth, FixedCanvasWidth);
     }
+
+    private BatteryKeepOpenScreenRegion CanvasDipToScreenRegion(BatteryPopoverKeepOpenRegion region) =>
+        new(
+            ShellRect: CanvasDipToScreenRect(region.ShellRect),
+            PopoverRect: CanvasDipToScreenRect(region.PopoverRect),
+            BridgeRect: region.BridgeRect.Width > 0 && region.BridgeRect.Height > 0
+                ? CanvasDipToScreenRect(region.BridgeRect)
+                : default);
 
     private BatteryScreenRect CanvasDipToScreenRect(LogicalRect rect)
     {

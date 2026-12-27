@@ -2006,6 +2006,7 @@
                                                 BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
@@ -2013,7 +2014,16 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="8" Background="#12FFFFFF"
+                                                        Margin="0,0,10,0" VerticalAlignment="Center">
+                                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Tag="{Binding IconResourceKey}" Loaded="BatteryRuleIcon_Loaded" />
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                                                     <TextBlock Text="{Binding Name}" Style="{StaticResource TitleTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                         <TextBlock Text="{Binding Via}" Style="{StaticResource CaptionTextStyle}" FontSize="10" />
@@ -2022,21 +2032,21 @@
                                                     </StackPanel>
                                                 </StackPanel>
 
-                                                <ComboBox Grid.Column="1" Width="116" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                <ComboBox Grid.Column="2" Width="116" Margin="0,0,6,0" VerticalAlignment="Center"
                                                           ItemsSource="{Binding LowOptions}"
                                                           SelectedItem="{Binding SelectedLowOption, Mode=TwoWay}"
                                                           ToolTip="Ngưỡng cảnh báo" />
 
-                                                <ComboBox Grid.Column="2" Width="126" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                <ComboBox Grid.Column="3" Width="126" Margin="0,0,8,0" VerticalAlignment="Center"
                                                           ItemsSource="{Binding CriticalOptions}"
                                                           SelectedItem="{Binding SelectedCriticalOption, Mode=TwoWay}"
                                                           ToolTip="Ngưỡng nguy cấp" />
 
-                                                <controls:ModernToggleSwitch Grid.Column="3" VerticalAlignment="Center"
+                                                <controls:ModernToggleSwitch Grid.Column="4" VerticalAlignment="Center"
                                                                              IsChecked="{Binding AlertsEnabled, Mode=TwoWay}"
                                                                              ToolTip="Bật/tắt cảnh báo thiết bị này" />
 
-                                                <Button Grid.Column="4" Content="×" Width="24" Height="24" Margin="6,0,0,0"
+                                                <Button Grid.Column="5" Content="×" Width="24" Height="24" Margin="6,0,0,0"
                                                         Cursor="Hand" ToolTip="Xóa thiết bị ngoại tuyến"
                                                         Command="{Binding RemoveOfflineCommand}"
                                                         Style="{StaticResource PillActionButtonStyle}"
@@ -2054,6 +2064,17 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <TextBlock Text="Chưa có thiết bị nào được phát hiện. Khi kết nối chuột, tai nghe, bàn phím hoặc dùng laptop, thiết bị sẽ hiện ở đây."
+                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" Opacity="0.75">
+                                <TextBlock.Visibility>
+                                    <Binding Path="HasNoBatteryDeviceRules">
+                                        <Binding.Converter>
+                                            <BooleanToVisibilityConverter />
+                                        </Binding.Converter>
+                                    </Binding>
+                                </TextBlock.Visibility>
+                            </TextBlock>
                         </StackPanel>
                     </Border>
 

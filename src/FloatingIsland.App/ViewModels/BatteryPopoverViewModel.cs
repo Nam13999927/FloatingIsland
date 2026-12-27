@@ -202,9 +202,11 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
                 HasFooterWarning = false;
             }
 
-            string statusSuffix = IsRepresentativeCharging
-                ? " · Charging"
-                : (!rep.IsLive || rep.IsAsleep ? FormatUpdatedSuffix(rep.LastReadingAtUtc) : string.Empty);
+            string statusSuffix = rep.IsFull
+                ? " · Full"
+                : IsRepresentativeCharging
+                    ? (rep.Detail.Contains("cắm nguồn", StringComparison.OrdinalIgnoreCase) ? " · Đang cắm nguồn" : " · Charging")
+                    : (!rep.IsLive || rep.IsAsleep ? FormatUpdatedSuffix(rep.LastReadingAtUtc) : string.Empty);
 
             ButtonTooltip = $"Battery — {rep.Name} {rep.Percent}%{statusSuffix}";
 
@@ -281,10 +283,10 @@ public sealed partial class BatteryPopoverViewModel : ObservableObject
             parts.Add(d.Via);
         if (!string.IsNullOrWhiteSpace(d.Detail))
             parts.Add(d.Detail);
-        if (showCharging)
-            parts.Add("Charging");
-        else if (d.IsFull)
+        if (d.IsFull)
             parts.Add("Full");
+        else if (showCharging && !d.Detail.Contains("cắm nguồn", StringComparison.OrdinalIgnoreCase))
+            parts.Add("Charging");
         else if (d.IsAsleep)
             parts.Add("Sleeping");
         else if (!d.IsLive || d.IsDimmed)

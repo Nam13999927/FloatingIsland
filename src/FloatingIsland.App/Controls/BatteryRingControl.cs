@@ -46,6 +46,7 @@ public sealed class BatteryRingControl : FrameworkElement
     private static readonly Brush NormalGreenBrush = CreateFrozenBrush(Color.FromRgb(0x30, 0xD1, 0x58));
     private static readonly Brush LowRedBrush = CreateFrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44));
     private static readonly Brush BoltBgBrush = CreateFrozenBrush(Color.FromArgb(0xF0, 0x16, 0x16, 0x1A));
+    private static readonly Pen BoltBorderPen = CreateFrozenPen(Color.FromArgb(0x45, 0xFF, 0xFF, 0xFF), 1.0);
 
     private const double RingDiameter = 68.0;
     private const double StrokeThickness = 6.5;
@@ -218,7 +219,7 @@ public sealed class BatteryRingControl : FrameworkElement
         if (IsCharging)
         {
             var badgeCenter = new Point(RingDiameter - 11.0, RingDiameter - 11.0);
-            dc.DrawEllipse(BoltBgBrush, null, badgeCenter, 9.0, 9.0);
+            dc.DrawEllipse(BoltBgBrush, BoltBorderPen, badgeCenter, 9.5, 9.5);
 
             var bolt = new StreamGeometry();
             using (var ctx = bolt.Open())
@@ -240,5 +241,12 @@ public sealed class BatteryRingControl : FrameworkElement
         var b = new SolidColorBrush(c);
         b.Freeze();
         return b;
+    }
+
+    private static Pen CreateFrozenPen(Color c, double thickness)
+    {
+        var p = new Pen(CreateFrozenBrush(c), thickness);
+        p.Freeze();
+        return p;
     }
 }
