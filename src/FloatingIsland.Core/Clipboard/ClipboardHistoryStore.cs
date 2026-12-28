@@ -113,14 +113,20 @@ public sealed class ClipboardHistoryStore
             }
         }
 
+        bool persistNow;
+        lock (_gate)
+            persistNow = _settings.ClipboardPersistToDisk;
+
         var hash = ClipboardContentHasher.HashImage(pngBytes);
         return AddCore(
             hash,
             () => new ClipboardEntry
             {
                 ContentType = ClipboardContentType.Image,
-                ImagePngBytes = (byte[])pngBytes.Clone(),
-                ThumbnailPngBytes = thumbnailBytes is { Length: > 0 } ? (byte[])thumbnailBytes.Clone() : null,
+                ImagePngBytes = persistNow ? pngBytes : (byte[])pngBytes.Clone(),
+                ThumbnailPngBytes = thumbnailBytes is { Length: > 0 }
+                    ? (persistNow ? thumbnailBytes : (byte[])thumbnailBytes.Clone())
+                    : null,
                 SourceAppName = sourceApp ?? string.Empty,
                 CreatedAt = DateTimeOffset.UtcNow,
                 ContentHash = hash

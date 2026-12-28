@@ -100,6 +100,10 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
     private readonly LocalSendTabViewModel _localSendTab;
     private readonly Dictionary<string, ImageSource?> _thumbCache = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _bannerTimer;
+    private bool _isTabActive;
+    private bool _itemsDirty = true;
+
+    public bool IsTabActive => _isTabActive;
 
     [ObservableProperty] private string _activeFilterKey = ClipboardHistoryStore.FilterAll;
     [ObservableProperty] private string _searchQuery = string.Empty;
@@ -132,27 +136,62 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
         _store.FoldersChanged += OnFoldersChanged;
 
         RebuildFilters();
-        RefreshItems();
     }
 
-    partial void OnSearchQueryChanged(string value) => RefreshItems();
+    public void SetTabActive(bool isActive)
+    {
+        if (_isTabActive == isActive)
+            return;
+        _isTabActive = isActive;
+        if (_isTabActive && _itemsDirty)
+            RefreshItems();
+    }
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        if (_isTabActive)
+            RefreshItems();
+        else
+            _itemsDirty = true;
+    }
 
     private void OnStoreChanged()
     {
-        Application.Current?.Dispatcher.BeginInvoke(() =>
+        var disp = Application.Current?.Dispatcher;
+        void Apply()
         {
             IsPaused = _store.IsPaused;
-            RefreshItems();
-        });
+            if (_isTabActive)
+            {
+                RefreshItems();
+            }
+            else
+            {
+                _itemsDirty = true;
+                UpdateFilterCounts();
+            }
+        }
+        if (disp is not null)
+            disp.BeginInvoke(Apply);
+        else
+            Apply();
     }
 
     private void OnFoldersChanged()
     {
-        Application.Current?.Dispatcher.BeginInvoke(() =>
+        var disp = Application.Current?.Dispatcher;
+        void Apply()
         {
             RebuildFilters();
-            RefreshItems();
-        });
+            if (_isTabActive)
+                RefreshItems();
+            else
+                _itemsDirty = true;
+        }
+        if (disp is not null)
+            disp.BeginInvoke(Apply);
+        else
+            Apply();
     }
 
     public void RefreshRelativeTimes()
@@ -197,6 +236,7 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
 
     public void RefreshItems()
     {
+        _itemsDirty = false;
         UpdateFilterCounts();
         var entries = _store.Query(ActiveFilterKey, SearchQuery);
         var activeIds = new HashSet<string>(entries.Select(e => e.Id), StringComparer.Ordinal);

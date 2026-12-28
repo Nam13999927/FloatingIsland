@@ -58,7 +58,7 @@ public partial class App : Application
     private AudioOutputDeviceMonitor? _audioOutputDeviceMonitor;
     private NowTabViewModel? _nowTabVm;
     private ScreenCaptureService? _screenshotService;
-    private ScreenRecorderLibService? _recorderService;
+    private IScreenRecorderService? _recorderService;
     private CaptureTabViewModel? _captureTabVm;
     private VolumeMonitorService? _volumeMonitor;
     private BrightnessMonitorService? _brightnessMonitor;
@@ -168,7 +168,7 @@ public partial class App : Application
         // Stage 3 services
         CapturedImageHelper.CleanupTempCaptureFiles();
         _screenshotService = new ScreenCaptureService();
-        _recorderService = new ScreenRecorderLibService();
+        _recorderService = new LazyScreenRecorderService(() => new ScreenRecorderLibService());
         _volumeMonitor = new VolumeMonitorService();
         _brightnessMonitor = new BrightnessMonitorService();
         _micPrivacyService = new MicPrivacyService();
@@ -546,8 +546,24 @@ public partial class App : Application
                 settingsVm.Dispose();
                 _settingsWindow = null;
                 _settingsVm = null;
+                SchedulePostSettingsGc();
             };
             _settingsWindow.Show();
+        }
+
+        void SchedulePostSettingsGc()
+        {
+            var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (NotchWindow.ShouldTriggerOptimizedGc(GC.GetTotalMemory(forceFullCollection: false)))
+                    GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            };
+            timer.Start();
         }
 
         _updateCoordinator = new UpdateCoordinator(_settings, _settingsStore);

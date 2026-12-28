@@ -51,12 +51,18 @@ public partial class NotchWindow : Window
     private bool _pendingRepositionAfterDpi;
     private int _repositionRetryCount;
 
-    private readonly NowTabView _nowTabView;
-    private readonly FileTrayTabView _fileTrayTabView;
-    private readonly LocalSendTabView _localSendTabView;
-    private readonly FrameworkElement _clipboardTabView;
-    private readonly FrameworkElement _notesTabView;
-    private readonly FrameworkElement _captureTabView;
+    private NowTabView? _nowTabView;
+    private FileTrayTabView? _fileTrayTabView;
+    private LocalSendTabView? _localSendTabView;
+    private FrameworkElement? _clipboardTabView;
+    private FrameworkElement? _notesTabView;
+    private FrameworkElement? _captureTabView;
+    private DispatcherTimer? _idleGcTimer;
+
+    internal const long OptimizedGcHeapThresholdBytes = 25L * 1024 * 1024;
+
+    internal static bool ShouldTriggerOptimizedGc(long totalMemoryBytes, long thresholdBytes = OptimizedGcHeapThresholdBytes) =>
+        totalMemoryBytes > thresholdBytes;
     private readonly ExpandingNavTabButton[] _navTabButtons;
     private GlobalHotkeyService? _globalHotkeyService;
     private WpfClipboardMonitor? _clipboardMonitor;
@@ -190,45 +196,7 @@ public partial class NotchWindow : Window
 
         _navTabButtons = [BtnNow, BtnClipboard, BtnLocalSend, BtnFileTray, BtnNotes, BtnCapture];
 
-        _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
-        _fileTrayTabView = new FileTrayTabView { DataContext = _viewModel.LocalSendTab };
-        _fileTrayTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
-        _fileTrayTabView.PopupMenuStateChanged += SetPopupOpen;
-        _localSendTabView = new LocalSendTabView { DataContext = _viewModel.LocalSendTab };
-        _localSendTabView.InternalDragStateChanged += active => IsInternalDragActive = active;
-        _localSendTabView.PopupMenuStateChanged += SetPopupOpen;
-
-        if (_viewModel.ClipboardTab is not null)
-        {
-            var clipView = new ClipboardTabView { DataContext = _viewModel.ClipboardTab };
-            clipView.InternalDragStateChanged += active => IsInternalDragActive = active;
-            clipView.PopupMenuStateChanged += SetPopupOpen;
-            _clipboardTabView = clipView;
-        }
-        else
-        {
-            _clipboardTabView = new ComingSoonTabView("Clipboard History", "Store copied text, image thumbnails, and file paths locally.");
-        }
-
-        if (_viewModel.NotesTab is not null)
-        {
-            var notesView = new NotesTabView { DataContext = _viewModel.NotesTab };
-            notesView.PopupMenuStateChanged += SetPopupOpen;
-            _notesTabView = notesView;
-        }
-        else
-        {
-            _notesTabView = new ComingSoonTabView("Notes", "Local auto-saving scratchpad.");
-        }
-
-        if (_viewModel.CaptureTab is not null)
-        {
-            _captureTabView = new CaptureTabView { DataContext = _viewModel.CaptureTab };
-        }
-        else
-        {
-            _captureTabView = new ComingSoonTabView("Capture", "Capture screen regions, record .mp4, and share via LocalSend.");
-        }
+        // Tabs are created lazily on first access in GetOrCreateTabView() to minimize startup RAM and XAML load.
 
         if (clipboardStore is not null)
         {
@@ -2053,6 +2021,7 @@ public partial class NotchWindow : Window
         _lastTab = _viewModel.ActiveTab;
         SyncSpectrumVisibility();
         SyncClockTimerInterval();
+        ScheduleIdleGcIfCollapsed(state);
 
         if (state != NotchVisualState.Expanded && _viewModel.Battery.IsOpen)
             _viewModel.Battery.ClosePopover();
@@ -2080,6 +2049,7 @@ public partial class NotchWindow : Window
             Visibility = Visibility.Hidden;
             _liquidGlassHost?.Pause();
             _viewModel.NowTab.SetPanelVisibility(isExpanded: false, isNowTabActive: _viewModel.ActiveTab == NotchTabKind.Now);
+            _viewModel.ClipboardTab?.SetTabActive(false);
             _viewModel.NowTab.SetPillLyricsVisibility(false);
             return;
         }
@@ -2130,8 +2100,12 @@ public partial class NotchWindow : Window
         UltraThinView.Visibility = state == NotchVisualState.UltraThinStrip ? Visibility.Visible : Visibility.Collapsed;
         FullPillView.Visibility = state == NotchVisualState.FullPill ? Visibility.Visible : Visibility.Collapsed;
         ExpandedView.Visibility = state == NotchVisualState.Expanded ? Visibility.Visible : Visibility.Collapsed;
+        bool isExpandedNow = state == NotchVisualState.Expanded && Visibility == Visibility.Visible;
+        if (isExpandedNow && TabContentHost.Content is null)
+            TabContentHost.Content = GetOrCreateTabView(_viewModel.ActiveTab);
+        _viewModel.ClipboardTab?.SetTabActive(isExpandedNow && _viewModel.ActiveTab == NotchTabKind.Clipboard);
         _viewModel.NowTab.SetPanelVisibility(
-            isExpanded: state == NotchVisualState.Expanded && Visibility == Visibility.Visible,
+            isExpanded: isExpandedNow,
             isNowTabActive: _viewModel.ActiveTab == NotchTabKind.Now);
         _viewModel.NowTab.SetPillLyricsVisibility(
             state == NotchVisualState.FullPill &&
@@ -3499,20 +3473,121 @@ public partial class NotchWindow : Window
         e.Handled = true;
     }
 
+    private FrameworkElement GetOrCreateTabView(NotchTabKind tab)
+    {
+        switch (tab)
+        {
+            case NotchTabKind.Now:
+                return _nowTabView ??= new NowTabView { DataContext = _viewModel.NowTab };
+
+            case NotchTabKind.FileTray:
+                if (_fileTrayTabView is null)
+                {
+                    var v = new FileTrayTabView { DataContext = _viewModel.LocalSendTab };
+                    v.InternalDragStateChanged += active => IsInternalDragActive = active;
+                    v.PopupMenuStateChanged += SetPopupOpen;
+                    _fileTrayTabView = v;
+                }
+                return _fileTrayTabView;
+
+            case NotchTabKind.LocalSend:
+                if (_localSendTabView is null)
+                {
+                    var v = new LocalSendTabView { DataContext = _viewModel.LocalSendTab };
+                    v.InternalDragStateChanged += active => IsInternalDragActive = active;
+                    v.PopupMenuStateChanged += SetPopupOpen;
+                    _localSendTabView = v;
+                }
+                return _localSendTabView;
+
+            case NotchTabKind.Clipboard:
+                if (_clipboardTabView is null)
+                {
+                    if (_viewModel.ClipboardTab is not null)
+                    {
+                        var v = new ClipboardTabView { DataContext = _viewModel.ClipboardTab };
+                        v.InternalDragStateChanged += active => IsInternalDragActive = active;
+                        v.PopupMenuStateChanged += SetPopupOpen;
+                        _clipboardTabView = v;
+                    }
+                    else
+                    {
+                        _clipboardTabView = new ComingSoonTabView("Clipboard History", "Store copied text, image thumbnails, and file paths locally.");
+                    }
+                }
+                return _clipboardTabView;
+
+            case NotchTabKind.Notes:
+                if (_notesTabView is null)
+                {
+                    if (_viewModel.NotesTab is not null)
+                    {
+                        var v = new NotesTabView { DataContext = _viewModel.NotesTab };
+                        v.PopupMenuStateChanged += SetPopupOpen;
+                        _notesTabView = v;
+                    }
+                    else
+                    {
+                        _notesTabView = new ComingSoonTabView("Notes", "Local auto-saving scratchpad.");
+                    }
+                }
+                return _notesTabView;
+
+            case NotchTabKind.Capture:
+                if (_captureTabView is null)
+                {
+                    _captureTabView = _viewModel.CaptureTab is not null
+                        ? new CaptureTabView { DataContext = _viewModel.CaptureTab }
+                        : new ComingSoonTabView("Capture", "Capture screen regions, record .mp4, and share via LocalSend.");
+                }
+                return _captureTabView;
+
+            default:
+                return _nowTabView ??= new NowTabView { DataContext = _viewModel.NowTab };
+        }
+    }
+
+    private void ScheduleIdleGcIfCollapsed(NotchVisualState state)
+    {
+        if (state is NotchVisualState.Expanded or NotchVisualState.DropToSend or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult)
+        {
+            _idleGcTimer?.Stop();
+            return;
+        }
+
+        _idleGcTimer ??= CreateIdleGcTimer();
+        _idleGcTimer.Stop();
+        _idleGcTimer.Start();
+    }
+
+    private DispatcherTimer CreateIdleGcTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(30)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (_viewModel.VisualState != NotchVisualState.Expanded &&
+                ShouldTriggerOptimizedGc(GC.GetTotalMemory(forceFullCollection: false)))
+            {
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            }
+        };
+        return timer;
+    }
+
     private void UpdateActiveTabContent()
     {
-        TabContentHost.Content = _viewModel.ActiveTab switch
+        bool isExpanded = _viewModel.VisualState == NotchVisualState.Expanded && Visibility == Visibility.Visible;
+        if (isExpanded)
         {
-            NotchTabKind.Now => _nowTabView,
-            NotchTabKind.Clipboard => _clipboardTabView,
-            NotchTabKind.FileTray => _fileTrayTabView,
-            NotchTabKind.Notes => _notesTabView,
-            NotchTabKind.LocalSend => _localSendTabView,
-            NotchTabKind.Capture => _captureTabView,
-            _ => _nowTabView
-        };
+            TabContentHost.Content = GetOrCreateTabView(_viewModel.ActiveTab);
+        }
+        _viewModel.ClipboardTab?.SetTabActive(isExpanded && _viewModel.ActiveTab == NotchTabKind.Clipboard);
         _viewModel.NowTab.SetPanelVisibility(
-            isExpanded: _viewModel.VisualState == NotchVisualState.Expanded && Visibility == Visibility.Visible,
+            isExpanded: isExpanded,
             isNowTabActive: _viewModel.ActiveTab == NotchTabKind.Now);
         SyncSpectrumVisibility();
     }
@@ -3623,6 +3698,7 @@ public partial class NotchWindow : Window
         _clipboardMonitor?.Dispose();
         _pointerTimer.Stop();
         _clockTimer.Stop();
+        _idleGcTimer?.Stop();
         _displaySettleTimer.Stop();
         _displaySettleTimer.Tick -= OnDisplaySettleTick;
         _animator.Dispose();
