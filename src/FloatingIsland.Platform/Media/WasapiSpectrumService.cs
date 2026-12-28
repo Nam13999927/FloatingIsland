@@ -24,6 +24,7 @@ public sealed class WasapiSpectrumService : IDisposable
     private const int DefaultReconnectDelayMs = 500;
     private const int DefaultDeviceSwitchDebounceMs = 50;
     private const int DefaultResumeDelayMs = 300;
+    private const int DefaultMinEmitIntervalMs = 33;
 
     private static readonly double[] HannWindow = BuildHannWindow(FftSize);
     private static readonly float[] FourBandLowHz = { 50f, 180f, 650f, 2600f };
@@ -101,6 +102,7 @@ public sealed class WasapiSpectrumService : IDisposable
     private readonly Func<ILoopbackCaptureSession> _captureFactory;
     private readonly int _reconnectDelayMs;
     private readonly int _deviceSwitchDebounceMs;
+    private readonly int _minEmitIntervalMs;
 
     private ILoopbackCaptureSession? _capture;
     private string? _attachedDeviceId;
@@ -109,6 +111,9 @@ public sealed class WasapiSpectrumService : IDisposable
     private readonly float[] _frameInterleaved = new float[FftSize];
     private readonly double[] _fftReal = new double[FftSize];
     private readonly double[] _fftImag = new double[FftSize];
+    private readonly float[][] _emitBuffers = { new float[BandCount], new float[BandCount] };
+    private int _emitBufferIndex;
+    private long _lastEmitTimestamp;
 
     private int _ringWriteIndex;
     private int _ringFilled;
@@ -129,18 +134,20 @@ public sealed class WasapiSpectrumService : IDisposable
     public event Action<float[]>? SpectrumUpdated;
 
     public WasapiSpectrumService()
-        : this(CreateDefaultCaptureSession, DefaultReconnectDelayMs, DefaultDeviceSwitchDebounceMs)
+        : this(CreateDefaultCaptureSession, DefaultReconnectDelayMs, DefaultDeviceSwitchDebounceMs, DefaultMinEmitIntervalMs)
     {
     }
 
     internal WasapiSpectrumService(
         Func<ILoopbackCaptureSession> captureFactory,
         int reconnectDelayMs = DefaultReconnectDelayMs,
-        int deviceSwitchDebounceMs = DefaultDeviceSwitchDebounceMs)
+        int deviceSwitchDebounceMs = DefaultDeviceSwitchDebounceMs,
+        int minEmitIntervalMs = DefaultMinEmitIntervalMs)
     {
         _captureFactory = captureFactory;
         _reconnectDelayMs = Math.Max(0, reconnectDelayMs);
         _deviceSwitchDebounceMs = Math.Max(0, deviceSwitchDebounceMs);
+        _minEmitIntervalMs = Math.Max(0, minEmitIntervalMs);
     }
 
     private static ILoopbackCaptureSession CreateDefaultCaptureSession()
@@ -279,6 +286,7 @@ public sealed class WasapiSpectrumService : IDisposable
         _ringWriteIndex = 0;
         _ringFilled = 0;
         _agcPeak = InitialAgcPeak;
+        _lastEmitTimestamp = 0;
         if (clearBands)
             _bands = new float[BandCount];
     }
@@ -484,6 +492,15 @@ public sealed class WasapiSpectrumService : IDisposable
             if (_ringFilled < 256)
                 return;
 
+            long nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_minEmitIntervalMs > 0 && _lastEmitTimestamp != 0)
+            {
+                double elapsedMs = (double)(nowTicks - _lastEmitTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (elapsedMs < _minEmitIntervalMs)
+                    return;
+            }
+            _lastEmitTimestamp = nowTicks;
+
             int start = (_ringWriteIndex - _ringFilled + FftSize) & (FftSize - 1);
             int pad = FftSize - _ringFilled;
             Array.Clear(_frameInterleaved, 0, pad);
@@ -500,7 +517,10 @@ public sealed class WasapiSpectrumService : IDisposable
                 _fftReal,
                 _fftImag);
 
-            snapshot = (float[])_bands.Clone();
+            var outBuf = _emitBuffers[_emitBufferIndex];
+            _emitBufferIndex ^= 1;
+            Array.Copy(_bands, outBuf, Math.Min(_bands.Length, outBuf.Length));
+            snapshot = outBuf;
         }
 
         if (snapshot is not null)

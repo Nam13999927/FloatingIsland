@@ -273,6 +273,7 @@ public partial class NotchWindow : Window
         _animator.FrameStepped += OnAnimatorFrameStepped;
         _animator.Settled += OnAnimatorSettled;
         Loaded += OnNotchWindowLoaded;
+        IsVisibleChanged += OnNotchWindowIsVisibleChanged;
         PreviewMouseMove += OnNotchWindowPreviewMouseMove;
 
         RegisterSpringChannels();
@@ -918,6 +919,7 @@ public partial class NotchWindow : Window
         _viewModel.NowTab.RefreshVisualPreferences();
         PositionFixedCanvasOnMonitor();
         ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
+        SyncSpectrumVisibility();
         SyncLiquidGlassHost(rebuildIfRunning: false);
         _liquidGlassHost?.Invalidate();
     }
@@ -1620,6 +1622,13 @@ public partial class NotchWindow : Window
         {
             if (_viewModel.VisualState is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden)
                 ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
+            SyncSpectrumVisibility();
+        }
+        else if (e.PropertyName is nameof(NowTabViewModel.HasSyncedLyrics)
+                 or nameof(NowTabViewModel.HasPlainLyrics)
+                 or nameof(NowTabViewModel.IsLyricsPaneSelected))
+        {
+            SyncSpectrumVisibility();
         }
     }
 
@@ -1984,6 +1993,7 @@ public partial class NotchWindow : Window
         _lastSatelliteKind = _viewModel.ActiveSatelliteKind;
         _lastInlineActivityKind = _viewModel.InlineActivityKind;
         _lastTab = _viewModel.ActiveTab;
+        SyncSpectrumVisibility();
 
         if (state != NotchVisualState.Expanded && _viewModel.Battery.IsOpen)
             _viewModel.Battery.ClosePopover();
@@ -3443,6 +3453,75 @@ public partial class NotchWindow : Window
         _viewModel.NowTab.SetPanelVisibility(
             isExpanded: _viewModel.VisualState == NotchVisualState.Expanded && Visibility == Visibility.Visible,
             isNowTabActive: _viewModel.ActiveTab == NotchTabKind.Now);
+        SyncSpectrumVisibility();
+    }
+
+    internal static bool ShouldSpectrumBeVisible(
+        bool windowVisible,
+        bool isGameMode,
+        NotchVisualState state,
+        OuterPillMode activeOuterMode,
+        SatelliteActivityKind activeSatellite,
+        NotchTabKind activeTab,
+        bool isMusicSpectrumEnabled,
+        bool showSpectrumOnUltraThin,
+        bool hasMedia,
+        bool isLyricsPaneSelected,
+        bool hasSyncedLyrics,
+        bool hasPlainLyrics)
+    {
+        if (!windowVisible || isGameMode || state == NotchVisualState.Hidden)
+            return false;
+
+        // Host 1: Satellite media pill
+        if (activeSatellite == SatelliteActivityKind.Media && isMusicSpectrumEnabled)
+            return true;
+
+        // Host 2: UltraThinStrip spectrum
+        if (state == NotchVisualState.UltraThinStrip && showSpectrumOnUltraThin)
+            return true;
+
+        // Host 3: FullPill OuterSpectrumBars
+        if (state == NotchVisualState.FullPill && activeOuterMode == OuterPillMode.Media && isMusicSpectrumEnabled)
+            return true;
+
+        // Host 4: Expanded Now tab empty-lyrics fallback SpectrumBars (excludes static SettingsWindow preview)
+        if (state == NotchVisualState.Expanded &&
+            activeTab == NotchTabKind.Now &&
+            hasMedia &&
+            isLyricsPaneSelected &&
+            !hasSyncedLyrics &&
+            !hasPlainLyrics &&
+            isMusicSpectrumEnabled)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private void OnNotchWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        SyncSpectrumVisibility();
+    }
+
+    private void SyncSpectrumVisibility()
+    {
+        var now = _viewModel.NowTab;
+        bool visible = ShouldSpectrumBeVisible(
+            windowVisible: Visibility == Visibility.Visible,
+            isGameMode: _viewModel.IsGameModeActive,
+            state: _viewModel.VisualState,
+            activeOuterMode: _viewModel.ActiveOuterMode,
+            activeSatellite: _viewModel.ActiveSatelliteKind,
+            activeTab: _viewModel.ActiveTab,
+            isMusicSpectrumEnabled: now.IsMusicSpectrumEnabled,
+            showSpectrumOnUltraThin: now.ShowSpectrumOnUltraThin,
+            hasMedia: now.HasMedia,
+            isLyricsPaneSelected: now.IsLyricsPaneSelected,
+            hasSyncedLyrics: now.HasSyncedLyrics,
+            hasPlainLyrics: now.HasPlainLyrics);
+        now.SetSpectrumVisible(visible);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -3477,6 +3556,7 @@ public partial class NotchWindow : Window
         _batteryDismissGuard.Dispose();
         _animator.FrameStepped -= OnAnimatorFrameStepped;
         _animator.Settled -= OnAnimatorSettled;
+        IsVisibleChanged -= OnNotchWindowIsVisibleChanged;
         PreviewMouseMove -= OnNotchWindowPreviewMouseMove;
         _hwndSource?.RemoveHook(WndProc);
         _clipboardMonitor?.Dispose();

@@ -322,7 +322,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 static (_, state) =>
                 {
                     if (state is ValueTuple<ConcurrentDictionary<int, Task>, int> s)
-                        s.Item1.TryRemove(s.Item2, out _);
+                        s.Item1.TryRemove(s.Item2, out Task? _);
                 },
                 (_activeConnections, connId),
                 CancellationToken.None,

@@ -9,6 +9,9 @@ public sealed class SpectrumBars : FrameworkElement
     private const double AttackTauSeconds = 0.025;
     private const double ReleaseTauSeconds = 0.085;
     private const float SettleEpsilon = 0.004f;
+    // Slight headroom (1/65s = 15.38ms) prevents 60Hz VSync jitter from dropping to 30Hz while capping 120/144/165Hz displays to ~60Hz
+    internal const double MinRenderIntervalSeconds = 1.0 / 65.0;
+    private const double DefaultPixelThreshold = 0.25;
 
     public static readonly DependencyProperty LevelsProperty =
         DependencyProperty.Register(nameof(Levels), typeof(float[]), typeof(SpectrumBars),
@@ -24,6 +27,7 @@ public sealed class SpectrumBars : FrameworkElement
 
     private float[] _displayLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
     private float[] _targetLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
+    private float[] _lastRenderedLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
 
     private Color[] _currentColors =
     {
@@ -76,19 +80,31 @@ public sealed class SpectrumBars : FrameworkElement
 
         if (e.NewValue is float[] incoming && incoming.Length > 0)
         {
+            bool sizeChanged = false;
             if (bars._targetLevels.Length != incoming.Length)
             {
                 bars._targetLevels = new float[incoming.Length];
                 bars._displayLevels = incoming.ToArray();
+                bars._lastRenderedLevels = incoming.ToArray();
+                sizeChanged = true;
             }
 
             for (int i = 0; i < incoming.Length; i++)
                 bars._targetLevels[i] = float.IsFinite(incoming[i]) ? Math.Clamp(incoming[i], 0f, 1f) : 0f;
 
             if (bars.IsLoaded && bars.IsVisible)
+            {
+                bool wasActive = bars._renderLoopActive;
                 bars.StartRenderLoop();
+                if (!wasActive || sizeChanged)
+                    bars.InvalidateVisual();
+            }
             else
+            {
                 Array.Copy(bars._targetLevels, bars._displayLevels, incoming.Length);
+                bars.InvalidateVisual();
+            }
+            return;
         }
 
         bars.InvalidateVisual();
@@ -180,13 +196,46 @@ public sealed class SpectrumBars : FrameworkElement
         _lastRenderTime = TimeSpan.Zero;
     }
 
+    internal static bool ShouldRunRenderTick(TimeSpan elapsedSinceLastRender) =>
+        elapsedSinceLastRender.TotalSeconds >= MinRenderIntervalSeconds;
+
+    internal static bool ShouldInvalidateBars(
+        ReadOnlySpan<float> currentLevels,
+        ReadOnlySpan<float> lastRenderedLevels,
+        double barMaxHeightPx,
+        bool colorsChanged,
+        double pixelThreshold = DefaultPixelThreshold)
+    {
+        if (colorsChanged)
+            return true;
+
+        int count = Math.Min(currentLevels.Length, lastRenderedLevels.Length);
+        if (currentLevels.Length != lastRenderedLevels.Length)
+            return true;
+
+        double height = Math.Max(1.0, barMaxHeightPx);
+        for (int i = 0; i < count; i++)
+        {
+            double curNorm = Math.Clamp(currentLevels[i], 0.14f, 1.0f);
+            double prevNorm = Math.Clamp(lastRenderedLevels[i], 0.14f, 1.0f);
+            if (Math.Abs(curNorm - prevNorm) * height >= pixelThreshold)
+                return true;
+        }
+        return false;
+    }
+
     private void OnRenderTick(object? sender, EventArgs e)
     {
         double dt = 1.0 / 60.0;
         if (e is RenderingEventArgs rea)
         {
             if (_lastRenderTime != TimeSpan.Zero)
-                dt = Math.Clamp((rea.RenderingTime - _lastRenderTime).TotalSeconds, 0.001, 0.05);
+            {
+                var elapsed = rea.RenderingTime - _lastRenderTime;
+                if (!ShouldRunRenderTick(elapsed))
+                    return;
+                dt = Math.Clamp(elapsed.TotalSeconds, 0.001, 0.05);
+            }
             _lastRenderTime = rea.RenderingTime;
         }
 
@@ -210,6 +259,7 @@ public sealed class SpectrumBars : FrameworkElement
             anyMoving = true;
         }
 
+        bool colorsChanged = false;
         const double colorFactor = 0.14; // ~250ms smooth settle at 60Hz
         for (int i = 0; i < _currentColors.Length && i < _targetColors.Length; i++)
         {
@@ -226,12 +276,20 @@ public sealed class SpectrumBars : FrameworkElement
             {
                 _currentColors[i] = nextColor;
                 _barBrushes[i] = CreateFrozenBrush(nextColor);
+                colorsChanged = true;
             }
             if (nr != tgt.R || ng != tgt.G || nb != tgt.B)
                 anyMoving = true;
         }
 
-        InvalidateVisual();
+        if (!anyMoving || ShouldInvalidateBars(_displayLevels, _lastRenderedLevels, ActualHeight, colorsChanged))
+        {
+            if (_lastRenderedLevels.Length != _displayLevels.Length)
+                _lastRenderedLevels = new float[_displayLevels.Length];
+            Array.Copy(_displayLevels, _lastRenderedLevels, _displayLevels.Length);
+            InvalidateVisual();
+        }
+
         if (!anyMoving)
             StopRenderLoop();
     }

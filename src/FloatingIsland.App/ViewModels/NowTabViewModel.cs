@@ -143,6 +143,11 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     private bool _isPanelExpanded;
     private bool _isNowTabActive = true;
     private bool _isPillLyricsHostVisible;
+    private bool _isSpectrumVisible = true;
+    private float[]? _pendingSpectrumBands;
+    private int _spectrumDispatchPending;
+
+    internal bool IsSpectrumVisible => _isSpectrumVisible;
     private string _currentLyricsProvider = string.Empty;
     private bool _currentLyricsDurationMismatch;
 
@@ -318,6 +323,30 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             return;
         _isPillLyricsHostVisible = isPillLyricsHostVisible;
         UpdateLyricsCanvasActivityAndTimers();
+    }
+
+    public void SetSpectrumVisible(bool visible)
+    {
+        if (_isSpectrumVisible == visible)
+            return;
+        _isSpectrumVisible = visible;
+        SyncSpectrumServiceState();
+    }
+
+    internal void ApplyPlaybackStateForSpectrumTest(bool hasSession, bool isPlaying)
+    {
+        _latestTrack = _latestTrack with { HasSession = hasSession, IsPlaying = isPlaying };
+        HasMedia = hasSession;
+        IsPlaying = isPlaying;
+        SyncSpectrumServiceState();
+    }
+
+    private void SyncSpectrumServiceState()
+    {
+        if (_latestTrack.IsPlaying && _latestTrack.HasSession && _settings.EnableMusicSpectrum && _isSpectrumVisible)
+            _spectrumService.Start();
+        else
+            _spectrumService.Stop();
     }
 
     public TimeSpan GetCurrentMediaPosition() =>
@@ -546,14 +575,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
         EnableEstimatedWordSweep = _settings.EnableEstimatedWordSweep;
         ShowSpectrumOnUltraThin = IsPlaying && IsMusicSpectrumEnabled;
 
-        if (!_settings.EnableMusicSpectrum)
-        {
-            _spectrumService.Stop();
-        }
-        else if (_latestTrack.IsPlaying && _latestTrack.HasSession)
-        {
-            _spectrumService.Start();
-        }
+        SyncSpectrumServiceState();
 
         if (_latestTrack.ThumbnailBytes is { Length: > 0 })
         {
@@ -1040,17 +1062,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 ClearLyrics("No lyrics");
             }
 
-            if (track.IsPlaying && track.HasSession)
-            {
-                if (_settings.EnableMusicSpectrum)
-                    _spectrumService.Start();
-                else
-                    _spectrumService.Stop();
-            }
-            else
-            {
-                _spectrumService.Stop();
-            }
+            SyncSpectrumServiceState();
 
             UpdateLyricsVsAiLayout();
             UpdateLyricsCanvasActivityAndTimers();
@@ -1268,7 +1280,24 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
     private void OnSpectrumUpdated(float[] bands)
     {
-        Application.Current?.Dispatcher.BeginInvoke(() => SpectrumLevels = bands);
+        Interlocked.Exchange(ref _pendingSpectrumBands, bands);
+        if (Interlocked.CompareExchange(ref _spectrumDispatchPending, 1, 0) != 0)
+            return;
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            Volatile.Write(ref _spectrumDispatchPending, 0);
+            return;
+        }
+
+        dispatcher.BeginInvoke(() =>
+        {
+            Volatile.Write(ref _spectrumDispatchPending, 0);
+            var latest = Interlocked.Exchange(ref _pendingSpectrumBands, null);
+            if (latest is not null)
+                SpectrumLevels = latest;
+        });
     }
 
     [RelayCommand]

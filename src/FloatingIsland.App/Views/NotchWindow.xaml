@@ -586,7 +586,7 @@
                                                 </MultiDataTrigger.Conditions>
                                                 <MultiDataTrigger.EnterActions>
                                                     <BeginStoryboard Name="SatRecPulse">
-                                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True" Timeline.DesiredFrameRate="30">
                                                             <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1.0" To="0.3" Duration="0:0:0.75" />
                                                         </Storyboard>
                                                     </BeginStoryboard>
@@ -957,7 +957,7 @@
                                                         </MultiDataTrigger.Conditions>
                                                         <MultiDataTrigger.EnterActions>
                                                             <BeginStoryboard Name="NotchUltraRecPulse">
-                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True" Timeline.DesiredFrameRate="30">
                                                                     <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1.0" To="0.3" Duration="0:0:0.75" />
                                                                 </Storyboard>
                                                             </BeginStoryboard>
@@ -1737,7 +1737,7 @@
                                                     </MultiDataTrigger.Conditions>
                                                     <MultiDataTrigger.EnterActions>
                                                         <BeginStoryboard Name="RecPulse">
-                                                            <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                            <Storyboard RepeatBehavior="Forever" AutoReverse="True" Timeline.DesiredFrameRate="30">
                                                                 <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1.0" To="0.3" Duration="0:0:0.75" />
                                                             </Storyboard>
                                                         </BeginStoryboard>
@@ -2205,7 +2205,7 @@
                                                         </MultiDataTrigger.Conditions>
                                                         <MultiDataTrigger.EnterActions>
                                                             <BeginStoryboard Name="NotchFullRecPulse">
-                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True" Timeline.DesiredFrameRate="30">
                                                                     <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1.0" To="0.3" Duration="0:0:0.75" />
                                                                 </Storyboard>
                                                             </BeginStoryboard>
