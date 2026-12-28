@@ -694,8 +694,9 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 return 0;
             int toRead = (int)Math.Min(_remaining, buffer.Length);
             int read = await _inner.ReadAsync(buffer[..toRead], cancellationToken).ConfigureAwait(false);
-            if (read > 0)
-                _remaining -= read;
+            if (read == 0)
+                throw new IOException("Unexpected end of request body.");
+            _remaining -= read;
             return read;
         }
 
@@ -735,16 +736,15 @@ public sealed class MiniHttpServer : IAsyncDisposable
             {
                 if (_needChunkTrailerCrlf)
                 {
-                    await ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    string? crlf = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    if (crlf is null)
+                        throw new IOException("Unexpected end of chunked request body.");
                     _needChunkTrailerCrlf = false;
                 }
 
                 string? sizeLine = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
                 if (sizeLine is null)
-                {
-                    _eof = true;
-                    return 0;
-                }
+                    throw new IOException("Unexpected end of chunked request body.");
 
                 int semi = sizeLine.IndexOf(';');
                 if (semi >= 0)
@@ -774,10 +774,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
             int toRead = (int)Math.Min(_chunkRemaining, buffer.Length);
             int read = await _inner.ReadAsync(buffer[..toRead], cancellationToken).ConfigureAwait(false);
             if (read == 0)
-            {
-                _eof = true;
-                return 0;
-            }
+                throw new IOException("Unexpected end of chunked request body.");
             _chunkRemaining -= read;
             return read;
         }
@@ -789,7 +786,11 @@ public sealed class MiniHttpServer : IAsyncDisposable
             {
                 int n = await _inner.ReadAsync(_singleByte.AsMemory(0, 1), ct).ConfigureAwait(false);
                 if (n == 0)
-                    return sb.Length > 0 ? sb.ToString() : null;
+                {
+                    if (sb.Length > 0)
+                        throw new IOException("Unexpected end of chunked request line.");
+                    return null;
+                }
 
                 char ch = (char)_singleByte[0];
                 if (ch == '\n')

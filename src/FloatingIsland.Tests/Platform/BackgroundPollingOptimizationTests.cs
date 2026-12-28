@@ -61,4 +61,35 @@ public sealed class BackgroundPollingOptimizationTests
 
         Assert.False(monitor.IsWatching);
     }
+
+    [Fact]
+    public void RegistryKeyChangeMonitor_DisposeWhileSignaling_DoesNotThrowOrDeadlock()
+    {
+        string subKey = $@"SOFTWARE\FloatingIsland_Test_{Guid.NewGuid():N}";
+        using var created = Registry.CurrentUser.CreateSubKey(subKey);
+        try
+        {
+            var fired = new ManualResetEventSlim(false);
+            using var monitor = new RegistryKeyChangeMonitor(RegistryHive.CurrentUser, subKey, () => fired.Set());
+            Assert.True(monitor.IsWatching);
+            created.SetValue("v", 1);
+            Assert.True(fired.Wait(TimeSpan.FromSeconds(3)));
+            monitor.Dispose();
+            Assert.False(monitor.IsWatching);
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public void MicPrivacyService_PollAfterDispose_DoesNotCreateEnumeratorOrThrow()
+    {
+        using var svc = new MicPrivacyService();
+        svc.Start();
+        svc.Dispose();
+        svc.PollOnce();
+        Assert.False(svc.HasActiveEnumeratorForTest);
+    }
 }

@@ -111,8 +111,6 @@ public sealed class WasapiSpectrumService : IDisposable
     private readonly float[] _frameInterleaved = new float[FftSize];
     private readonly double[] _fftReal = new double[FftSize];
     private readonly double[] _fftImag = new double[FftSize];
-    private readonly float[][] _emitBuffers = { new float[BandCount], new float[BandCount] };
-    private int _emitBufferIndex;
     private long _lastEmitTimestamp;
 
     private int _ringWriteIndex;
@@ -517,10 +515,9 @@ public sealed class WasapiSpectrumService : IDisposable
                 _fftReal,
                 _fftImag);
 
-            var outBuf = _emitBuffers[_emitBufferIndex];
-            _emitBufferIndex ^= 1;
-            Array.Copy(_bands, outBuf, Math.Min(_bands.Length, outBuf.Length));
-            snapshot = outBuf;
+            // Throttled to ~30 Hz (~30 tiny 4-float arrays/sec), so cloning eliminates UI/audio buffer races
+            // and ensures ObservableProperty always sees a distinct array reference when frames coalesce.
+            snapshot = (float[])_bands.Clone();
         }
 
         if (snapshot is not null)

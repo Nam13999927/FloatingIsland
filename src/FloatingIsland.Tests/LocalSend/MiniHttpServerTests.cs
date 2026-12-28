@@ -272,4 +272,78 @@ public sealed class MiniHttpServerTests
 
         try { await inFlight; } catch { }
     }
+
+    [Fact]
+    public async Task TruncatedContentLengthBody_ThrowsIoException()
+    {
+        Exception? bodyError = null;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new MiniHttpServer(async ctx =>
+        {
+            try
+            {
+                using var ms = new MemoryStream();
+                await ctx.RequestBody.CopyToAsync(ms, ctx.RequestAborted);
+            }
+            catch (Exception ex)
+            {
+                bodyError = ex;
+            }
+            finally
+            {
+                done.TrySetResult(true);
+            }
+        });
+        await server.StartAsync(0);
+
+        using (var tcp = new TcpClient())
+        {
+            await tcp.ConnectAsync(IPAddress.Loopback, server.BoundPort);
+            using var stream = tcp.GetStream();
+            byte[] partial = Encoding.ASCII.GetBytes("POST /u HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello");
+            await stream.WriteAsync(partial);
+            await stream.FlushAsync();
+        }
+
+        Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsType<IOException>(bodyError);
+    }
+
+    [Fact]
+    public async Task TruncatedChunkedBody_ThrowsIoException()
+    {
+        Exception? bodyError = null;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new MiniHttpServer(async ctx =>
+        {
+            try
+            {
+                using var ms = new MemoryStream();
+                await ctx.RequestBody.CopyToAsync(ms, ctx.RequestAborted);
+            }
+            catch (Exception ex)
+            {
+                bodyError = ex;
+            }
+            finally
+            {
+                done.TrySetResult(true);
+            }
+        });
+        await server.StartAsync(0);
+
+        using (var tcp = new TcpClient())
+        {
+            await tcp.ConnectAsync(IPAddress.Loopback, server.BoundPort);
+            using var stream = tcp.GetStream();
+            byte[] partial = Encoding.ASCII.GetBytes("POST /u HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n10\r\nabcd");
+            await stream.WriteAsync(partial);
+            await stream.FlushAsync();
+        }
+
+        Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsType<IOException>(bodyError);
+    }
 }

@@ -124,25 +124,35 @@ public sealed class MicPrivacyService : IDisposable
         }
     }
 
-    private MMDeviceEnumerator GetOrCreateEnumerator()
+    internal bool HasActiveEnumeratorForTest
+    {
+        get { lock (_audioGate) return _deviceEnumerator is not null; }
+    }
+
+    private MMDeviceEnumerator? GetOrCreateEnumeratorLocked()
+    {
+        bool disposed;
+        lock (_gate) disposed = _disposed;
+        if (disposed)
+            return null;
+
+        _deviceEnumerator ??= new MMDeviceEnumerator();
+        return _deviceEnumerator;
+    }
+
+    private void ResetEnumeratorLocked()
+    {
+        try { _deviceEnumerator?.Dispose(); } catch { }
+        _deviceEnumerator = null;
+    }
+
+    private void DisposeEnumerator()
     {
         lock (_audioGate)
         {
-            _deviceEnumerator ??= new MMDeviceEnumerator();
-            return _deviceEnumerator;
+            ResetEnumeratorLocked();
         }
     }
-
-    private void ResetEnumerator()
-    {
-        lock (_audioGate)
-        {
-            try { _deviceEnumerator?.Dispose(); } catch { }
-            _deviceEnumerator = null;
-        }
-    }
-
-    private void DisposeEnumerator() => ResetEnumerator();
 
     public void SetPollingActive(bool active)
     {
@@ -348,36 +358,42 @@ public sealed class MicPrivacyService : IDisposable
     {
         var activeApps = new List<string>();
         var deviceMuteStates = new List<bool>();
-        try
+        lock (_audioGate)
         {
-            var enumerator = GetOrCreateEnumerator();
-            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            try
             {
-                using (device)
-                {
-                    if (!HasActiveCaptureSession(device, out var sessionApps))
-                        continue;
+                var enumerator = GetOrCreateEnumeratorLocked();
+                if (enumerator is null)
+                    return new WasapiCaptureSnapshot(activeApps, deviceMuteStates);
 
-                    deviceMuteStates.Add(ReadDeviceMutedSafe(device));
-                    if (sessionApps.Count == 0)
+                foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+                {
+                    using (device)
                     {
-                        if (!activeApps.Contains("Microphone", StringComparer.OrdinalIgnoreCase))
-                            activeApps.Add("Microphone");
-                    }
-                    else
-                    {
-                        foreach (var name in sessionApps)
+                        if (!HasActiveCaptureSession(device, out var sessionApps))
+                            continue;
+
+                        deviceMuteStates.Add(ReadDeviceMutedSafe(device));
+                        if (sessionApps.Count == 0)
                         {
-                            if (!activeApps.Contains(name, StringComparer.OrdinalIgnoreCase))
-                                activeApps.Add(name);
+                            if (!activeApps.Contains("Microphone", StringComparer.OrdinalIgnoreCase))
+                                activeApps.Add("Microphone");
+                        }
+                        else
+                        {
+                            foreach (var name in sessionApps)
+                            {
+                                if (!activeApps.Contains(name, StringComparer.OrdinalIgnoreCase))
+                                    activeApps.Add(name);
+                            }
                         }
                     }
                 }
             }
-        }
-        catch
-        {
-            ResetEnumerator();
+            catch
+            {
+                ResetEnumeratorLocked();
+            }
         }
 
         return new WasapiCaptureSnapshot(activeApps, deviceMuteStates);
@@ -506,17 +522,22 @@ public sealed class MicPrivacyService : IDisposable
 
     private bool ReadDefaultMicMuted()
     {
-        try
+        lock (_audioGate)
         {
-            var enumerator = GetOrCreateEnumerator();
-            bool? consoleMuted = TryReadRoleMuted(enumerator, Role.Console);
-            bool? commMuted = TryReadRoleMuted(enumerator, Role.Communications);
-            return ComputeDefaultMutedFromRoles(consoleMuted, commMuted);
-        }
-        catch
-        {
-            ResetEnumerator();
-            return false;
+            try
+            {
+                var enumerator = GetOrCreateEnumeratorLocked();
+                if (enumerator is null)
+                    return false;
+                bool? consoleMuted = TryReadRoleMuted(enumerator, Role.Console);
+                bool? commMuted = TryReadRoleMuted(enumerator, Role.Communications);
+                return ComputeDefaultMutedFromRoles(consoleMuted, commMuted);
+            }
+            catch
+            {
+                ResetEnumeratorLocked();
+                return false;
+            }
         }
     }
 

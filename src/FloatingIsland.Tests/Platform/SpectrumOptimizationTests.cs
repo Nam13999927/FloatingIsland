@@ -39,6 +39,35 @@ public sealed class SpectrumOptimizationTests
     }
 
     [Fact]
+    public void WasapiSpectrumService_EmitsDistinctArrayInstances()
+    {
+        var session = new FakeCaptureSession();
+        using var service = new WasapiSpectrumService(() => session, reconnectDelayMs: 50, deviceSwitchDebounceMs: 10, minEmitIntervalMs: 0);
+
+        var emitted = new List<float[]>();
+        service.SpectrumUpdated += arr => emitted.Add(arr);
+        service.Start();
+
+        var samples = new float[512 * 2];
+        for (int i = 0; i < 512; i++)
+        {
+            float v = MathF.Sin(2f * MathF.PI * i / 32f) * 0.4f;
+            samples[i * 2] = v;
+            samples[i * 2 + 1] = v;
+        }
+        byte[] bytes = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
+
+        session.Push(bytes);
+        session.Push(bytes);
+        session.Push(bytes);
+
+        Assert.Equal(3, emitted.Count);
+        Assert.NotSame(emitted[0], emitted[1]);
+        Assert.NotSame(emitted[1], emitted[2]);
+        Assert.NotSame(emitted[0], emitted[2]);
+    }
+
+    [Fact]
     public void NowTabViewModel_VisibilityGate_StopsAndRestartsSpectrumService()
     {
         var session = new FakeCaptureSession();
@@ -97,30 +126,45 @@ public sealed class SpectrumOptimizationTests
     {
         // Hidden or GameMode -> never visible
         Assert.False(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: false, isGameMode: false,
+            windowVisible: false, isGameMode: false, isPillShape: true,
             state: NotchVisualState.FullPill, activeOuterMode: OuterPillMode.Media,
             activeSatellite: SatelliteActivityKind.None, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: true,
             hasMedia: true, isLyricsPaneSelected: true, hasSyncedLyrics: false, hasPlainLyrics: false));
 
         Assert.False(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: true, isGameMode: true,
+            windowVisible: true, isGameMode: true, isPillShape: true,
             state: NotchVisualState.FullPill, activeOuterMode: OuterPillMode.Media,
             activeSatellite: SatelliteActivityKind.None, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: true,
             hasMedia: true, isLyricsPaneSelected: true, hasSyncedLyrics: false, hasPlainLyrics: false));
 
-        // Host 1: Satellite media
+        // Host 1: Satellite media (visible ONLY in Pill shape + collapsed drag-strip state)
         Assert.True(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: true, isGameMode: false,
+            windowVisible: true, isGameMode: false, isPillShape: true,
             state: NotchVisualState.AutoHidden, activeOuterMode: OuterPillMode.Clock,
             activeSatellite: SatelliteActivityKind.Media, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: false,
             hasMedia: true, isLyricsPaneSelected: false, hasSyncedLyrics: true, hasPlainLyrics: false));
 
+        // Satellite media collapsed in Notch shape or Expanded state -> false
+        Assert.False(NotchWindow.ShouldSpectrumBeVisible(
+            windowVisible: true, isGameMode: false, isPillShape: false,
+            state: NotchVisualState.AutoHidden, activeOuterMode: OuterPillMode.Clock,
+            activeSatellite: SatelliteActivityKind.Media, activeTab: NotchTabKind.Now,
+            isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: false,
+            hasMedia: true, isLyricsPaneSelected: false, hasSyncedLyrics: true, hasPlainLyrics: false));
+
+        Assert.False(NotchWindow.ShouldSpectrumBeVisible(
+            windowVisible: true, isGameMode: false, isPillShape: true,
+            state: NotchVisualState.Expanded, activeOuterMode: OuterPillMode.Clock,
+            activeSatellite: SatelliteActivityKind.Media, activeTab: NotchTabKind.Clipboard,
+            isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: false,
+            hasMedia: true, isLyricsPaneSelected: false, hasSyncedLyrics: true, hasPlainLyrics: false));
+
         // Host 2: UltraThinStrip
         Assert.True(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: true, isGameMode: false,
+            windowVisible: true, isGameMode: false, isPillShape: true,
             state: NotchVisualState.UltraThinStrip, activeOuterMode: OuterPillMode.Clock,
             activeSatellite: SatelliteActivityKind.None, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: true,
@@ -128,7 +172,7 @@ public sealed class SpectrumOptimizationTests
 
         // Host 3: FullPill OuterSpectrumBars
         Assert.True(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: true, isGameMode: false,
+            windowVisible: true, isGameMode: false, isPillShape: true,
             state: NotchVisualState.FullPill, activeOuterMode: OuterPillMode.Media,
             activeSatellite: SatelliteActivityKind.None, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: false,
@@ -136,7 +180,7 @@ public sealed class SpectrumOptimizationTests
 
         // Host 4: Expanded Now tab empty-lyrics fallback
         Assert.True(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: true, isGameMode: false,
+            windowVisible: true, isGameMode: false, isPillShape: false,
             state: NotchVisualState.Expanded, activeOuterMode: OuterPillMode.Media,
             activeSatellite: SatelliteActivityKind.None, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: false,
@@ -144,7 +188,7 @@ public sealed class SpectrumOptimizationTests
 
         // Expanded Now tab WITH synced lyrics (no fallback spectrum) -> false
         Assert.False(NotchWindow.ShouldSpectrumBeVisible(
-            windowVisible: true, isGameMode: false,
+            windowVisible: true, isGameMode: false, isPillShape: false,
             state: NotchVisualState.Expanded, activeOuterMode: OuterPillMode.Media,
             activeSatellite: SatelliteActivityKind.None, activeTab: NotchTabKind.Now,
             isMusicSpectrumEnabled: true, showSpectrumOnUltraThin: false,

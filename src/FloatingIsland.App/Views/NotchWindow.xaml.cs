@@ -2101,8 +2101,12 @@ public partial class NotchWindow : Window
         FullPillView.Visibility = state == NotchVisualState.FullPill ? Visibility.Visible : Visibility.Collapsed;
         ExpandedView.Visibility = state == NotchVisualState.Expanded ? Visibility.Visible : Visibility.Collapsed;
         bool isExpandedNow = state == NotchVisualState.Expanded && Visibility == Visibility.Visible;
-        if (isExpandedNow && TabContentHost.Content is null)
-            TabContentHost.Content = GetOrCreateTabView(_viewModel.ActiveTab);
+        if (isExpandedNow)
+        {
+            var targetView = GetOrCreateTabView(_viewModel.ActiveTab);
+            if (!ReferenceEquals(TabContentHost.Content, targetView))
+                TabContentHost.Content = targetView;
+        }
         _viewModel.ClipboardTab?.SetTabActive(isExpandedNow && _viewModel.ActiveTab == NotchTabKind.Clipboard);
         _viewModel.NowTab.SetPanelVisibility(
             isExpanded: isExpandedNow,
@@ -3583,7 +3587,9 @@ public partial class NotchWindow : Window
         bool isExpanded = _viewModel.VisualState == NotchVisualState.Expanded && Visibility == Visibility.Visible;
         if (isExpanded)
         {
-            TabContentHost.Content = GetOrCreateTabView(_viewModel.ActiveTab);
+            var targetView = GetOrCreateTabView(_viewModel.ActiveTab);
+            if (!ReferenceEquals(TabContentHost.Content, targetView))
+                TabContentHost.Content = targetView;
         }
         _viewModel.ClipboardTab?.SetTabActive(isExpanded && _viewModel.ActiveTab == NotchTabKind.Clipboard);
         _viewModel.NowTab.SetPanelVisibility(
@@ -3595,6 +3601,7 @@ public partial class NotchWindow : Window
     internal static bool ShouldSpectrumBeVisible(
         bool windowVisible,
         bool isGameMode,
+        bool isPillShape,
         NotchVisualState state,
         OuterPillMode activeOuterMode,
         SatelliteActivityKind activeSatellite,
@@ -3609,9 +3616,14 @@ public partial class NotchWindow : Window
         if (!windowVisible || isGameMode || state == NotchVisualState.Hidden)
             return false;
 
-        // Host 1: Satellite media pill
-        if (activeSatellite == SatelliteActivityKind.Media && isMusicSpectrumEnabled)
+        // Host 1: Satellite media pill (only exists in Pill shape while collapsed)
+        if (isPillShape &&
+            IslandScaleCalculator.IsCollapsedDragStripState(state) &&
+            activeSatellite == SatelliteActivityKind.Media &&
+            isMusicSpectrumEnabled)
+        {
             return true;
+        }
 
         // Host 2: UltraThinStrip spectrum
         if (state == NotchVisualState.UltraThinStrip && showSpectrumOnUltraThin)
@@ -3647,6 +3659,7 @@ public partial class NotchWindow : Window
         bool visible = ShouldSpectrumBeVisible(
             windowVisible: Visibility == Visibility.Visible,
             isGameMode: _viewModel.IsGameModeActive,
+            isPillShape: _settings.IslandShape == IslandShape.Pill,
             state: _viewModel.VisualState,
             activeOuterMode: _viewModel.ActiveOuterMode,
             activeSatellite: _viewModel.ActiveSatelliteKind,

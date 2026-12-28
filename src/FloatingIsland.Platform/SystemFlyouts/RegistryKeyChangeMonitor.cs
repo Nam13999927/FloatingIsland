@@ -99,33 +99,67 @@ public sealed class RegistryKeyChangeMonitor : IDisposable
 
     public void Dispose()
     {
+        RegisteredWaitHandle? regWait;
+        IntPtr keyHandle;
+        AutoResetEvent? ev;
         lock (_gate)
         {
             if (_disposed)
                 return;
             _disposed = true;
             IsWatching = false;
-            DisposeHandlesLocked();
+            regWait = _registeredWait;
+            keyHandle = _keyHandle;
+            ev = _waitEvent;
+            _registeredWait = null;
+            _keyHandle = IntPtr.Zero;
+            _waitEvent = null;
         }
+
+        // Wait outside _gate so any in-flight OnWaitSignaled acquiring _gate cannot deadlock
+        DisposeHandlesOutsideLock(regWait, keyHandle, ev);
     }
 
     private void DisposeHandlesLocked()
     {
         var regWait = _registeredWait;
+        var keyHandle = _keyHandle;
+        var ev = _waitEvent;
         _registeredWait = null;
+        _keyHandle = IntPtr.Zero;
+        _waitEvent = null;
         if (regWait is not null)
         {
             try { regWait.Unregister(null); } catch { }
         }
-
-        if (_keyHandle != IntPtr.Zero)
+        if (keyHandle != IntPtr.Zero)
         {
-            try { RegCloseKey(_keyHandle); } catch { }
-            _keyHandle = IntPtr.Zero;
+            try { RegCloseKey(keyHandle); } catch { }
+        }
+        if (ev is not null)
+        {
+            try { ev.Dispose(); } catch { }
+        }
+    }
+
+    private static void DisposeHandlesOutsideLock(RegisteredWaitHandle? regWait, IntPtr keyHandle, AutoResetEvent? ev)
+    {
+        if (regWait is not null)
+        {
+            using var done = new ManualResetEvent(false);
+            try
+            {
+                if (regWait.Unregister(done))
+                    done.WaitOne(TimeSpan.FromSeconds(2));
+            }
+            catch { }
         }
 
-        var ev = _waitEvent;
-        _waitEvent = null;
+        if (keyHandle != IntPtr.Zero)
+        {
+            try { RegCloseKey(keyHandle); } catch { }
+        }
+
         if (ev is not null)
         {
             try { ev.Dispose(); } catch { }
