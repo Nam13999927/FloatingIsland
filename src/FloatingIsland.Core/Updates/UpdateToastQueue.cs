@@ -12,6 +12,7 @@ public sealed class UpdateToastQueue
     }
 
     public string? PendingVersion => _pendingVersion;
+    public bool HasPending => !string.IsNullOrWhiteSpace(_pendingVersion);
 
     public void Enqueue(string version, DateTimeOffset nowUtc)
     {

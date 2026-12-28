@@ -10,6 +10,13 @@ using Vortice.Mathematics;
 
 namespace FloatingIsland.Platform.LiquidGlass;
 
+public enum LiquidGlassFrameOutcome
+{
+    UnavailableOrFailed,
+    StaticUnchanged,
+    Rendered
+}
+
 public sealed class LiquidGlassRenderer : IDisposable
 {
     private const string VsResource = "FloatingIsland.Platform.Shaders.FullscreenQuad.vs.cso";
@@ -95,6 +102,7 @@ public sealed class LiquidGlassRenderer : IDisposable
     private bool _disposed;
 
     public bool IsActive { get; private set; }
+    public LiquidGlassFrameOutcome LastFrameOutcome { get; private set; } = LiquidGlassFrameOutcome.UnavailableOrFailed;
     public CaptureBackendKind ActiveBackend => _capture?.BackendKind ?? CaptureBackendKind.None;
     public string? FallbackReason { get; private set; }
     public bool IsLuminanceSettled =>
@@ -221,6 +229,7 @@ public sealed class LiquidGlassRenderer : IDisposable
 
     public bool RenderFrame(in LiquidGlassFrameInput input, double dtSeconds, bool forceRedraw)
     {
+        LastFrameOutcome = LiquidGlassFrameOutcome.UnavailableOrFailed;
         if (!IsActive || _device is null || _context is null || _backdropWindow?.BackBufferRtv is null)
             return false;
 
@@ -314,7 +323,10 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         // Zero GPU shader passes when desktop behind ROI is static and nothing is animating/settling
         if (_hasRenderedOnce && !forceRedraw && !blurParamsChanged && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
+        {
+            LastFrameOutcome = LiquidGlassFrameOutcome.StaticUnchanged;
             return false;
+        }
 
         try
         {
@@ -572,6 +584,7 @@ public sealed class LiquidGlassRenderer : IDisposable
                 return false;
             }
             _hasRenderedOnce = true;
+            LastFrameOutcome = LiquidGlassFrameOutcome.Rendered;
 
             if (acquire.HasNewFrame)
                 _recovery.RecordFrameSuccess();

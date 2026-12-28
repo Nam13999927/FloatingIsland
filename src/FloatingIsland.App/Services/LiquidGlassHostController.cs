@@ -25,6 +25,10 @@ public sealed class LiquidGlassHostController : IDisposable
     private readonly long _monotonicOriginTicks = Stopwatch.GetTimestamp();
     private readonly int? _maxHzOverride = ReadMaxHzOverride();
 
+    private static readonly TimeSpan ActiveIdleInterval = TimeSpan.FromMilliseconds(33);
+    private static readonly TimeSpan QuietIdleInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan QuietThreshold = TimeSpan.FromMilliseconds(500);
+
     private LiquidGlassRenderer? _renderer;
     private bool _renderingHooked;
     private bool _paused;
@@ -33,6 +37,7 @@ public sealed class LiquidGlassHostController : IDisposable
     private TimeSpan _lastCompositionRenderingTime = TimeSpan.MinValue;
     private long _lastRenderStopwatchTicks;
     private bool _forceNextFrame;
+    private TimeSpan? _staticSinceElapsed;
 
     public bool IsLiveActive => _renderer?.IsActive == true && !_paused;
     public int EffectiveRefreshRateHz => _scheduler.RefreshRateHz;
@@ -254,8 +259,37 @@ public sealed class LiquidGlassHostController : IDisposable
         });
     }
 
+    internal static TimeSpan ComputeIdleTimerInterval(bool isQuietOver500Ms) =>
+        isQuietOver500Ms ? QuietIdleInterval : ActiveIdleInterval;
+
+    internal static TimeSpan EvaluateAdaptiveIdleInterval(
+        LiquidGlassFrameOutcome outcome,
+        bool isLuminanceSettled,
+        TimeSpan now,
+        ref TimeSpan? staticSinceElapsed)
+    {
+        if (outcome == LiquidGlassFrameOutcome.StaticUnchanged && isLuminanceSettled)
+        {
+            staticSinceElapsed ??= now;
+            bool quietLongEnough = (now - staticSinceElapsed.Value) >= QuietThreshold;
+            return ComputeIdleTimerInterval(quietLongEnough);
+        }
+
+        // Reset on Rendered AND on UnavailableOrFailed so capture failures never look like a quiet static desktop
+        staticSinceElapsed = null;
+        return ActiveIdleInterval;
+    }
+
+    private void SetIdleTimerInterval(TimeSpan next)
+    {
+        if (_idleTimer.Interval != next)
+            _idleTimer.Interval = next;
+    }
+
     private void EnterActiveMode()
     {
+        _staticSinceElapsed = null;
+        SetIdleTimerInterval(ActiveIdleInterval);
         _idleTimer.Stop();
         HookRendering();
     }
@@ -323,6 +357,13 @@ public sealed class LiquidGlassHostController : IDisposable
             _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
             _scheduler.MarkRendered(now);
         }
+
+        var nextInterval = EvaluateAdaptiveIdleInterval(
+            _renderer.LastFrameOutcome,
+            _renderer.IsLuminanceSettled,
+            now,
+            ref _staticSinceElapsed);
+        SetIdleTimerInterval(nextInterval);
     }
 
     private void OnCompositionTargetRendering(object? sender, EventArgs e)

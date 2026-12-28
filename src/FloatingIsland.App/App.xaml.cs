@@ -586,8 +586,26 @@ public partial class App : Application
                 hasIncomingApproval: notchVm.IncomingApproval.IsVisible || notchVm.QrShare?.IsVisible == true,
                 isDragOverDropZone: notchVm.IsDragOverDropZone,
                 hasActiveToast: notchVm.HasActiveToast);
+            if (_updateCoordinator?.HasPendingToast != true)
+                _updateToastFlushTimer?.Stop();
         };
-        _updateToastFlushTimer.Start();
+        _updateCoordinator.PendingToastChanged += hasPending =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_updateToastFlushTimer is null)
+                    return;
+                if (hasPending)
+                {
+                    if (!_updateToastFlushTimer.IsEnabled)
+                        _updateToastFlushTimer.Start();
+                }
+                else
+                {
+                    _updateToastFlushTimer.Stop();
+                }
+            });
+        };
 
         notchVm.OpenSettingsRequested += OpenSettings;
         notchVm.OpenBatterySettingsRequested += () => OpenSettingsAt(SettingsSection.Battery);

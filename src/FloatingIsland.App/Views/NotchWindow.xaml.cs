@@ -1779,8 +1779,51 @@ public partial class NotchWindow : Window
         ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
     }
 
+    private static readonly TimeSpan FastPointerInterval = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan IdlePointerInterval = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan FastClockInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan IdleClockInterval = TimeSpan.FromMilliseconds(1000);
+    internal const double PointerApproachThresholdDip = 140.0;
+
+    internal static TimeSpan ComputePointerTimerInterval(bool isActiveOrInteractive, double cursorDipY) =>
+        isActiveOrInteractive || cursorDipY <= PointerApproachThresholdDip
+            ? FastPointerInterval
+            : IdlePointerInterval;
+
+    internal static TimeSpan ComputeClockTimerInterval(
+        bool showClockSeconds,
+        bool hasActiveFocus,
+        bool hasActiveAgent,
+        bool hasActiveToastOrFlyout) =>
+        showClockSeconds || hasActiveFocus || hasActiveAgent || hasActiveToastOrFlyout
+            ? FastClockInterval
+            : IdleClockInterval;
+
+    private void SetPointerTimerInterval(TimeSpan next)
+    {
+        if (_pointerTimer.Interval != next)
+            _pointerTimer.Interval = next;
+    }
+
+    private void WakePointerTimerFast()
+    {
+        SetPointerTimerInterval(FastPointerInterval);
+    }
+
+    private void SyncClockTimerInterval()
+    {
+        var next = ComputeClockTimerInterval(
+            _settings.ShowClockSeconds,
+            _viewModel.NowTab.IsFocusActive,
+            _viewModel.NowTab.HasAgentSessions,
+            _viewModel.HasActiveToast || _viewModel.ActiveOuterMode == OuterPillMode.SystemFlyout);
+        if (_clockTimer.Interval != next)
+            _clockTimer.Interval = next;
+    }
+
     private void OnNotchWindowPreviewMouseMove(object sender, MouseEventArgs e)
     {
+        WakePointerTimerFast();
         if (!IsLiquidGlassLiveActive || !_isPointerInsideForGlass || Visibility != Visibility.Visible)
             return;
 
@@ -1923,6 +1966,20 @@ public partial class NotchWindow : Window
         if (isInside != _viewModel.IsPointerInsideNotch)
             _viewModel.IsPointerInsideNotch = isInside;
 
+        bool isActiveOrInteractive =
+            isInside ||
+            keepOpen ||
+            batteryGraceKeepOpen ||
+            _animator.IsRunning ||
+            _viewModel.VisualState is NotchVisualState.Expanded
+                or NotchVisualState.DropToSend
+                or NotchVisualState.IncomingApproval
+                or NotchVisualState.QrShare
+                or NotchVisualState.CaptureResult ||
+            _viewModel.ActiveOuterMode == OuterPillMode.SystemFlyout ||
+            isInteractiveToast;
+        SetPointerTimerInterval(ComputePointerTimerInterval(isActiveOrInteractive, dipY));
+
         var next = _viewModel.EvaluateState();
         if (next != _lastAppliedState)
             ApplyVisualState(next, snap: false);
@@ -1931,6 +1988,7 @@ public partial class NotchWindow : Window
     private void OnClockTick(object? sender, EventArgs e)
     {
         _viewModel.NowTab.UpdateClock();
+        SyncClockTimerInterval();
         if (_viewModel.ClipboardTab is not null &&
             DateTimeOffset.UtcNow - _lastClipboardTimeRefresh >= TimeSpan.FromSeconds(15))
         {
@@ -1994,6 +2052,7 @@ public partial class NotchWindow : Window
         _lastInlineActivityKind = _viewModel.InlineActivityKind;
         _lastTab = _viewModel.ActiveTab;
         SyncSpectrumVisibility();
+        SyncClockTimerInterval();
 
         if (state != NotchVisualState.Expanded && _viewModel.Battery.IsOpen)
             _viewModel.Battery.ClosePopover();
@@ -2723,6 +2782,7 @@ public partial class NotchWindow : Window
 
     private void Window_DragEnter(object sender, DragEventArgs e)
     {
+        WakePointerTimerFast();
         if (_viewModel.IsGameModeActive || _viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
             return;
 
@@ -3045,6 +3105,7 @@ public partial class NotchWindow : Window
 
     private void OnBatteryPopoverOpenRequested()
     {
+        WakePointerTimerFast();
         _batteryHoverGrace.Reset();
         BatteryPopoverHost.Visibility = Visibility.Visible;
         BatteryPopoverHost.IsHitTestVisible = true;

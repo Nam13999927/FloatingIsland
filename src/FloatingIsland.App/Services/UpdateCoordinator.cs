@@ -44,8 +44,11 @@ public sealed class UpdateCoordinator : IDisposable
         AvailableRelease is not null &&
         !string.Equals(_settings.SkippedUpdateVersion, AvailableRelease.Version, StringComparison.OrdinalIgnoreCase);
 
+    public bool HasPendingToast => _toastQueue.HasPending;
+
     public event Action? StateChanged;
     public event Action<UpdateReleaseInfo>? UpdateToastReady;
+    public event Action<bool>? PendingToastChanged;
     public event Action? RequestAppShutdownForUpdate;
 
     public UpdateCoordinator(
@@ -174,7 +177,10 @@ public sealed class UpdateCoordinator : IDisposable
             if (result.Outcome == UpdateCheckOutcome.UpToDate || result.Release is null)
             {
                 AvailableRelease = null;
+                bool hadPending = _toastQueue.HasPending;
                 _toastQueue.Clear();
+                if (hadPending)
+                    PendingToastChanged?.Invoke(false);
                 Status = UpdateStatusState.UpToDate;
                 StatusMessage = "Bạn đang dùng phiên bản mới nhất.";
                 ErrorMessage = string.Empty;
@@ -192,7 +198,10 @@ public sealed class UpdateCoordinator : IDisposable
 
             if (!isSkipped && !alreadyNotified)
             {
+                bool hadPending = _toastQueue.HasPending;
                 _toastQueue.Enqueue(result.Release.Version, DateTimeOffset.UtcNow);
+                if (!hadPending)
+                    PendingToastChanged?.Invoke(true);
             }
 
             RaiseStateChanged();
@@ -219,10 +228,14 @@ public sealed class UpdateCoordinator : IDisposable
         if (string.Equals(_settings.SkippedUpdateVersion, AvailableRelease.Version, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(_settings.LastNotifiedUpdateVersion, AvailableRelease.Version, StringComparison.OrdinalIgnoreCase))
         {
+            bool hadPending = _toastQueue.HasPending;
             _toastQueue.Clear();
+            if (hadPending)
+                PendingToastChanged?.Invoke(false);
             return;
         }
 
+        bool wasPending = _toastQueue.HasPending;
         if (_toastQueue.TryDequeueIfReady(
             isGameMode,
             isExclusiveFullscreen,
@@ -234,10 +247,16 @@ public sealed class UpdateCoordinator : IDisposable
             DateTimeOffset.UtcNow,
             out _))
         {
+            if (wasPending && !_toastQueue.HasPending)
+                PendingToastChanged?.Invoke(false);
             // Persist LastNotifiedUpdateVersion IMMEDIATELY when toast shows so it never repeats across restarts.
             _settings.LastNotifiedUpdateVersion = AvailableRelease.Version;
             try { _settingsStore.Save(_settings); } catch { }
             UpdateToastReady?.Invoke(AvailableRelease);
+        }
+        else if (wasPending && !_toastQueue.HasPending)
+        {
+            PendingToastChanged?.Invoke(false);
         }
     }
 
@@ -247,7 +266,10 @@ public sealed class UpdateCoordinator : IDisposable
             return;
 
         _settings.SkippedUpdateVersion = AvailableRelease.Version;
+        bool hadPending = _toastQueue.HasPending;
         _toastQueue.Clear();
+        if (hadPending)
+            PendingToastChanged?.Invoke(false);
         try { _settingsStore.Save(_settings); } catch { }
         RaiseStateChanged();
     }
