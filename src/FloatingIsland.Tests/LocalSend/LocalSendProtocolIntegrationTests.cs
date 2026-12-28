@@ -4,14 +4,6 @@ using System.Text;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Security;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Server.Kestrel.Https;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace FloatingIsland.Tests.LocalSend;
 
@@ -375,35 +367,22 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
             Path.Combine(_tempDir, "client-cert.dpapi"),
             new DpapiSecretStore()).GetOrCreateCertificate();
 
-        var builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(kestrel =>
-        {
-            kestrel.Listen(IPAddress.Loopback, 0, listen =>
-            {
-                listen.UseHttps(_certInfo.Certificate, https =>
-                {
-                    https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
-                    https.AllowAnyClientCertificate();
-                });
-            });
-        });
-
-        await using var app = builder.Build();
         string? observedClientThumbprint = null;
-        app.MapPost("/api/localsend/v2/prepare-upload", (HttpContext ctx) =>
+        await using var stubServer = new MiniHttpServer(async ctx =>
         {
-            observedClientThumbprint = ctx.Connection.ClientCertificate?.Thumbprint;
-            return ctx.Connection.ClientCertificate is not null
-                ? Results.NoContent()
-                : Results.StatusCode(StatusCodes.Status403Forbidden);
-        });
+            if (ctx.Method == "POST" && ctx.Path == "/api/localsend/v2/prepare-upload")
+            {
+                observedClientThumbprint = ctx.ClientCertificate?.Thumbprint;
+                await ctx.WriteStatusAsync(ctx.ClientCertificate is not null ? 204 : 403);
+                return;
+            }
+            await ctx.WriteStatusAsync(404);
+        }, tlsCertificate: _certInfo.Certificate);
 
-        await app.StartAsync();
+        await stubServer.StartAsync(0);
         try
         {
-            var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-            var port = new Uri(addresses!.Addresses.First()).Port;
+            var port = stubServer.BoundPort;
 
             using var client = new LocalSendClient(
                 new LocalSendDeviceInfo("PC", "2.1", "Windows", "desktop", clientCertInfo.Sha256Fingerprint, 53317, "https", false, false),
@@ -417,7 +396,7 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         }
         finally
         {
-            await app.StopAsync();
+            await stubServer.StopAsync();
         }
     }
 
@@ -691,6 +670,93 @@ public sealed class LocalSendProtocolIntegrationTests : IDisposable
         Assert.True(File.Exists(saved));
         var ads = File.ReadAllText(saved + ":Zone.Identifier");
         Assert.Contains("ZoneId=3", ads);
+    }
+
+    [Fact]
+    public async Task Upload_ChunkedAndCancelled_DeletesPartFile()
+    {
+        var settings = CreateSettings();
+        var peerRegistry = new PeerRegistry(_certInfo.Sha256Fingerprint);
+        var uploadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelledTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new LocalSendServer(settings, _certInfo, peerRegistry);
+        server.IncomingTransferRequested += _ => Task.FromResult(true);
+        server.TransferProgressChanged += p =>
+        {
+            if (p.Status == TransferStatus.Transferring)
+                uploadStarted.TrySetResult(true);
+            else if (p.Status == TransferStatus.Cancelled)
+                cancelledTcs.TrySetResult(true);
+        };
+        await server.StartAsync(0, CancellationToken.None);
+
+        using var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+        };
+        using var http = new HttpClient(handler);
+
+        var prepJson = """
+        {
+          "info": { "alias": "Sender", "version": "2.1", "deviceModel": "PC", "deviceType": "desktop", "fingerprint": "fp-chunked", "port": 53317, "protocol": "https", "download": false },
+          "files": { "f1": { "id": "f1", "fileName": "big.bin", "size": 1048576, "fileType": "application/octet-stream" } }
+        }
+        """;
+        var prepResp = await http.PostAsync(
+            $"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/prepare-upload",
+            new StringContent(prepJson, Encoding.UTF8, "application/json"));
+        prepResp.EnsureSuccessStatusCode();
+
+        using var prepDoc = System.Text.Json.JsonDocument.Parse(await prepResp.Content.ReadAsStringAsync());
+        string sessionId = prepDoc.RootElement.GetProperty("sessionId").GetString()!;
+        string token = prepDoc.RootElement.GetProperty("files").GetProperty("f1").GetString()!;
+
+        using var uploadCts = new CancellationTokenSource();
+        using var req = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/upload?sessionId={Uri.EscapeDataString(sessionId)}&fileId=f1&token={Uri.EscapeDataString(token)}")
+        {
+            Content = new ChunkedStalledContent(uploadCts.Token)
+        };
+        req.Headers.TransferEncodingChunked = true;
+        var uploadTask = http.SendAsync(req);
+
+        await uploadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var cancelResp = await http.PostAsync(
+            $"https://127.0.0.1:{server.ActualPort}/api/localsend/v2/cancel?sessionId={Uri.EscapeDataString(sessionId)}",
+            content: null);
+        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+        Assert.True(await cancelledTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        uploadCts.Cancel();
+        try { await uploadTask; } catch { }
+        await Task.Delay(150);
+
+        Assert.Empty(Directory.GetFiles(_downloadDir, "*.part"));
+    }
+
+    private sealed class ChunkedStalledContent : HttpContent
+    {
+        private readonly CancellationToken _ct;
+
+        public ChunkedStalledContent(CancellationToken ct) => _ct = ct;
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            byte[] firstChunk = new byte[4096];
+            firstChunk.AsSpan().Fill(0x41);
+            await stream.WriteAsync(firstChunk, _ct);
+            await stream.FlushAsync(_ct);
+            await Task.Delay(TimeSpan.FromSeconds(10), _ct);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     private sealed class SlowlyAbortedStream : Stream

@@ -3,13 +3,6 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Net.Codecrete.QrCodeGenerator;
 
 namespace FloatingIsland.Core.LocalSend;
@@ -26,7 +19,7 @@ public sealed class QrShareService : IAsyncDisposable
     private readonly object _gate = new();
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
-    private WebApplication? _app;
+    private MiniHttpServer? _server;
     private CancellationTokenSource? _expiryCts;
     private Action? _sessionCleanup;
     private int _activeSessionEpoch;
@@ -331,195 +324,193 @@ public sealed class QrShareService : IAsyncDisposable
                 }
             }
 
-            WebApplication? app = null;
+            MiniHttpServer? server = null;
             try
             {
-                var builder = WebApplication.CreateBuilder();
-                builder.Logging.ClearProviders();
-                builder.WebHost.ConfigureKestrel(kestrel =>
+                server = new MiniHttpServer(async ctx =>
                 {
-                    kestrel.Limits.MaxRequestBodySize = null;
-                    kestrel.Listen(IPAddress.Any, 0);
-                });
-
-                app = builder.Build();
-
-                app.MapMethods("/q/{tok}", new[] { "GET", "HEAD" }, (HttpContext ctx, string tok) =>
-                {
-                    SetSecurityHeaders(ctx.Response);
-                    if (!IsLanOrLoopbackAddress(ctx.Connection.RemoteIpAddress))
-                        return Results.StatusCode(StatusCodes.Status403Forbidden);
-                    if (!IsValidToken(tok))
-                        return Results.NotFound();
-
-                    var html = mode == QrShareMode.LocalLongText
-                        ? BuildLongTextHtml(tok, longText ?? string.Empty, totalBytes)
-                        : BuildFilesHtml(tok, files, totalBytes);
-                    return Results.Content(html, "text/html; charset=utf-8");
-                });
-
-                app.MapMethods("/q/{tok}/dl/{index:int}", new[] { "GET", "HEAD" }, async (HttpContext ctx, string tok, int index) =>
-                {
-                    SetSecurityHeaders(ctx.Response);
-                    if (!IsLanOrLoopbackAddress(ctx.Connection.RemoteIpAddress))
+                    if (!string.Equals(ctx.Method, "GET", StringComparison.OrdinalIgnoreCase) && !ctx.IsHead)
                     {
-                        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-                        return;
-                    }
-                    if (!IsValidToken(tok))
-                    {
-                        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
-                        return;
-                    }
-                    if (downloadedIndices.ContainsKey(index))
-                    {
-                        ctx.Response.StatusCode = StatusCodes.Status410Gone;
+                        await ctx.WriteStatusAsync(405).ConfigureAwait(false);
                         return;
                     }
 
-                    bool isHead = HttpMethods.IsHead(ctx.Request.Method);
-                    ctx.Response.Headers["Accept-Ranges"] = "none";
-
-                    if (mode == QrShareMode.LocalLongText)
+                    // Expected routes:
+                    //   /q/{tok}
+                    //   /q/{tok}/dl/{index}
+                    //   /q/{tok}/zip
+                    var path = ctx.Path;
+                    if (!path.StartsWith("/q/", StringComparison.Ordinal))
                     {
-                        if (index != 0)
+                        await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var rest = path[3..];
+                    var parts = rest.Split('/', StringSplitOptions.None);
+                    if (parts.Length == 0 || string.IsNullOrEmpty(parts[0]))
+                    {
+                        await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                        return;
+                    }
+
+                    string tok = Uri.UnescapeDataString(parts[0]);
+
+                    SetSecurityHeaders(ctx);
+                    if (!IsLanOrLoopbackAddress(ctx.RemoteIpAddress))
+                    {
+                        await ctx.WriteStatusAsync(403).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (parts.Length == 1)
+                    {
+                        if (!IsValidToken(tok))
                         {
-                            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                            await ctx.WriteStatusAsync(404).ConfigureAwait(false);
                             return;
                         }
-                        ctx.Response.ContentType = "text/plain; charset=utf-8";
-                        ctx.Response.ContentLength = textBytes.Length;
-                        SetAttachmentHeader(ctx.Response, "shared-text.txt");
-                        if (isHead)
-                            return;
 
-                        await ctx.Response.Body.WriteAsync(textBytes, ctx.RequestAborted);
-                        await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                        var html = mode == QrShareMode.LocalLongText
+                            ? BuildLongTextHtml(tok, longText ?? string.Empty, totalBytes)
+                            : BuildFilesHtml(tok, files, totalBytes);
+                        await ctx.WriteTextAsync(html, "text/html; charset=utf-8").ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (parts.Length == 3 && string.Equals(parts[1], "dl", StringComparison.Ordinal) &&
+                        int.TryParse(parts[2], out int index))
+                    {
+                        if (!IsValidToken(tok))
+                        {
+                            await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                            return;
+                        }
+                        if (downloadedIndices.ContainsKey(index))
+                        {
+                            await ctx.WriteStatusAsync(410).ConfigureAwait(false);
+                            return;
+                        }
+
+                        ctx.ResponseHeaders["Accept-Ranges"] = "none";
+
+                        if (mode == QrShareMode.LocalLongText)
+                        {
+                            if (index != 0)
+                            {
+                                await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                                return;
+                            }
+                            SetAttachmentHeader(ctx, "shared-text.txt");
+                            await ctx.WriteBytesAsync(textBytes, "text/plain; charset=utf-8").ConfigureAwait(false);
+                            if (!ctx.IsHead && !ctx.RequestAborted.IsCancellationRequested)
+                                RecordCompletedDownload(0, isZipAll: false);
+                            return;
+                        }
+
+                        if (index < 0 || index >= files.Count)
+                        {
+                            await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                            return;
+                        }
+
+                        var entry = files[index];
+                        if (!File.Exists(entry.FullPath))
+                        {
+                            await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                            return;
+                        }
+
+                        var fi = new FileInfo(entry.FullPath);
+                        SetAttachmentHeader(ctx, entry.FileName);
+                        if (ctx.IsHead)
+                        {
+                            ctx.ContentType = "application/octet-stream";
+                            ctx.ContentLength = fi.Length;
+                            await ctx.WriteStatusAsync(200).ConfigureAwait(false);
+                            return;
+                        }
+
+                        await using var fs = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                        await ctx.StreamFromAsync(fs, "application/octet-stream", fi.Length, 200, ctx.RequestAborted).ConfigureAwait(false);
                         if (!ctx.RequestAborted.IsCancellationRequested)
-                            RecordCompletedDownload(0, isZipAll: false);
+                            RecordCompletedDownload(index, isZipAll: false);
                         return;
                     }
 
-                    if (index < 0 || index >= files.Count)
+                    if (parts.Length == 2 && string.Equals(parts[1], "zip", StringComparison.Ordinal))
                     {
-                        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
-                        return;
-                    }
-
-                    var entry = files[index];
-                    if (!File.Exists(entry.FullPath))
-                    {
-                        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
-                        return;
-                    }
-
-                    var fi = new FileInfo(entry.FullPath);
-                    ctx.Response.ContentType = "application/octet-stream";
-                    ctx.Response.ContentLength = fi.Length;
-                    SetAttachmentHeader(ctx.Response, entry.FileName);
-                    if (isHead)
-                        return;
-
-                    long written = 0;
-                    await using var fs = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-                    var buf = new byte[64 * 1024];
-                    int read;
-                    while ((read = await fs.ReadAsync(buf, ctx.RequestAborted)) > 0)
-                    {
-                        await ctx.Response.Body.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
-                        written += read;
-                    }
-                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
-
-                    if (written == fi.Length && !ctx.RequestAborted.IsCancellationRequested)
-                        RecordCompletedDownload(index, isZipAll: false);
-                });
-
-                app.MapMethods("/q/{tok}/zip", new[] { "GET", "HEAD" }, async (HttpContext ctx, string tok) =>
-                {
-                    SetSecurityHeaders(ctx.Response);
-                    if (!IsLanOrLoopbackAddress(ctx.Connection.RemoteIpAddress))
-                    {
-                        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-                        return;
-                    }
-                    if (!IsValidToken(tok) || mode != QrShareMode.LocalFiles || files.Count <= 1)
-                    {
-                        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
-                        return;
-                    }
-
-                    bool isHead = HttpMethods.IsHead(ctx.Request.Method);
-                    ctx.Response.Headers["Accept-Ranges"] = "none";
-                    ctx.Response.ContentType = "application/zip";
-                    SetAttachmentHeader(ctx.Response, "FloatingIsland-Files.zip");
-                    if (isHead)
-                        return;
-
-                    string zipToServe;
-                    await zipGate.WaitAsync(ctx.RequestAborted);
-                    try
-                    {
-                        if (cachedZipPath is null || !File.Exists(cachedZipPath))
+                        if (!IsValidToken(tok) || mode != QrShareMode.LocalFiles || files.Count <= 1)
                         {
-                            string tempBuild = Path.Combine(Path.GetTempPath(), $"fi-qr-{Guid.NewGuid():N}.tmp");
-                            try
-                            {
-                                using (var zipStream = new FileStream(tempBuild, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
-                                using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
-                                {
-                                    var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                    foreach (var f in files)
-                                    {
-                                        if (!File.Exists(f.FullPath)) continue;
-                                        ctx.RequestAborted.ThrowIfCancellationRequested();
-                                        string entryName = DeduplicateName(f.FileName, usedNames);
-                                        var zipEntry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
-                                        await using var entryStream = zipEntry.Open();
-                                        await using var src = new FileStream(f.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-                                        await src.CopyToAsync(entryStream, 64 * 1024, ctx.RequestAborted);
-                                    }
-                                }
-
-                                string finalZip = tempBuild + ".zip";
-                                File.Move(tempBuild, finalZip, overwrite: true);
-                                cachedZipPath = finalZip;
-                            }
-                            catch
-                            {
-                                try { if (File.Exists(tempBuild)) File.Delete(tempBuild); } catch { }
-                                throw;
-                            }
+                            await ctx.WriteStatusAsync(404).ConfigureAwait(false);
+                            return;
                         }
 
-                        zipToServe = cachedZipPath;
-                    }
-                    finally
-                    {
-                        zipGate.Release();
+                        ctx.ResponseHeaders["Accept-Ranges"] = "none";
+                        SetAttachmentHeader(ctx, "FloatingIsland-Files.zip");
+                        if (ctx.IsHead)
+                        {
+                            ctx.ContentType = "application/zip";
+                            await ctx.WriteStatusAsync(200).ConfigureAwait(false);
+                            return;
+                        }
+
+                        string zipToServe;
+                        await zipGate.WaitAsync(ctx.RequestAborted).ConfigureAwait(false);
+                        try
+                        {
+                            if (cachedZipPath is null || !File.Exists(cachedZipPath))
+                            {
+                                string tempBuild = Path.Combine(Path.GetTempPath(), $"fi-qr-{Guid.NewGuid():N}.tmp");
+                                try
+                                {
+                                    using (var zipStream = new FileStream(tempBuild, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+                                    using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
+                                    {
+                                        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                        foreach (var f in files)
+                                        {
+                                            if (!File.Exists(f.FullPath)) continue;
+                                            ctx.RequestAborted.ThrowIfCancellationRequested();
+                                            string entryName = DeduplicateName(f.FileName, usedNames);
+                                            var zipEntry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
+                                            await using var entryStream = zipEntry.Open();
+                                            await using var src = new FileStream(f.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                                            await src.CopyToAsync(entryStream, 64 * 1024, ctx.RequestAborted).ConfigureAwait(false);
+                                        }
+                                    }
+
+                                    string finalZip = tempBuild + ".zip";
+                                    File.Move(tempBuild, finalZip, overwrite: true);
+                                    cachedZipPath = finalZip;
+                                }
+                                catch
+                                {
+                                    try { if (File.Exists(tempBuild)) File.Delete(tempBuild); } catch { }
+                                    throw;
+                                }
+                            }
+
+                            zipToServe = cachedZipPath;
+                        }
+                        finally
+                        {
+                            zipGate.Release();
+                        }
+
+                        var zipInfo = new FileInfo(zipToServe);
+                        await using var fs = new FileStream(zipToServe, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                        await ctx.StreamFromAsync(fs, "application/zip", zipInfo.Length, 200, ctx.RequestAborted).ConfigureAwait(false);
+                        if (!ctx.RequestAborted.IsCancellationRequested)
+                            RecordCompletedDownload(index: null, isZipAll: true);
+                        return;
                     }
 
-                    var zipInfo = new FileInfo(zipToServe);
-                    ctx.Response.ContentLength = zipInfo.Length;
-                    long written = 0;
-                    await using var fs = new FileStream(zipToServe, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-                    var buf = new byte[64 * 1024];
-                    int read;
-                    while ((read = await fs.ReadAsync(buf, ctx.RequestAborted)) > 0)
-                    {
-                        await ctx.Response.Body.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
-                        written += read;
-                    }
-                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
-
-                    if (written == zipInfo.Length && !ctx.RequestAborted.IsCancellationRequested)
-                        RecordCompletedDownload(index: null, isZipAll: true);
+                    await ctx.WriteStatusAsync(404).ConfigureAwait(false);
                 });
 
-                await app.StartAsync().ConfigureAwait(false);
-                var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-                var first = addresses?.Addresses.FirstOrDefault();
-                int port = first is not null && Uri.TryCreate(first, UriKind.Absolute, out var boundUri) ? boundUri.Port : 0;
+                await server.StartAsync(0).ConfigureAwait(false);
+                int port = server.BoundPort;
 
                 var url = $"http://{lanIp}:{port}/q/{token}";
                 createdMatrix = EncodeQr(url);
@@ -540,7 +531,7 @@ public sealed class QrShareService : IAsyncDisposable
                 var expiryCts = new CancellationTokenSource();
                 lock (_gate)
                 {
-                    _app = app;
+                    _server = server;
                     _expiryCts = expiryCts;
                     _sessionCleanup = CleanupZip;
                     _currentSession = createdSession;
@@ -562,10 +553,10 @@ public sealed class QrShareService : IAsyncDisposable
             }
             catch (Exception ex)
             {
-                if (app is not null)
+                if (server is not null)
                 {
-                    try { await app.StopAsync().ConfigureAwait(false); } catch { }
-                    try { await app.DisposeAsync().ConfigureAwait(false); } catch { }
+                    try { await server.StopAsync().ConfigureAwait(false); } catch { }
+                    try { await server.DisposeAsync().ConfigureAwait(false); } catch { }
                 }
                 CleanupZip();
                 await StopUnlockedAsync(emitNullEvent: false).ConfigureAwait(false);
@@ -592,18 +583,18 @@ public sealed class QrShareService : IAsyncDisposable
         await _lifecycleLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            WebApplication? app;
+            MiniHttpServer? server;
             CancellationTokenSource? cts;
             Action? cleanup;
             lock (_gate)
             {
-                if (_activeSessionEpoch != epoch || (_app is null && _currentSession is null))
+                if (_activeSessionEpoch != epoch || (_server is null && _currentSession is null))
                     return false;
                 _activeSessionEpoch++;
-                app = _app;
+                server = _server;
                 cts = _expiryCts;
                 cleanup = _sessionCleanup;
-                _app = null;
+                _server = null;
                 _expiryCts = null;
                 _sessionCleanup = null;
                 _currentSession = null;
@@ -611,10 +602,10 @@ public sealed class QrShareService : IAsyncDisposable
 
             cts?.Cancel();
             cts?.Dispose();
-            if (app is not null)
+            if (server is not null)
             {
-                try { await app.StopAsync().ConfigureAwait(false); } catch { }
-                try { await app.DisposeAsync().ConfigureAwait(false); } catch { }
+                try { await server.StopAsync().ConfigureAwait(false); } catch { }
+                try { await server.DisposeAsync().ConfigureAwait(false); } catch { }
             }
             cleanup?.Invoke();
             stopped = true;
@@ -648,18 +639,18 @@ public sealed class QrShareService : IAsyncDisposable
 
     private async Task<bool> StopUnlockedAsync(bool emitNullEvent)
     {
-        WebApplication? app;
+        MiniHttpServer? server;
         CancellationTokenSource? cts;
         Action? cleanup;
         bool hadSession;
         lock (_gate)
         {
             _activeSessionEpoch++;
-            hadSession = _currentSession is not null || _app is not null;
-            app = _app;
+            hadSession = _currentSession is not null || _server is not null;
+            server = _server;
             cts = _expiryCts;
             cleanup = _sessionCleanup;
-            _app = null;
+            _server = null;
             _expiryCts = null;
             _sessionCleanup = null;
             _currentSession = null;
@@ -667,10 +658,10 @@ public sealed class QrShareService : IAsyncDisposable
 
         cts?.Cancel();
         cts?.Dispose();
-        if (app is not null)
+        if (server is not null)
         {
-            try { await app.StopAsync().ConfigureAwait(false); } catch { }
-            try { await app.DisposeAsync().ConfigureAwait(false); } catch { }
+            try { await server.StopAsync().ConfigureAwait(false); } catch { }
+            try { await server.DisposeAsync().ConfigureAwait(false); } catch { }
         }
         cleanup?.Invoke();
 
@@ -685,11 +676,11 @@ public sealed class QrShareService : IAsyncDisposable
         _lifecycleLock.Dispose();
     }
 
-    private static void SetSecurityHeaders(HttpResponse response)
+    private static void SetSecurityHeaders(MiniHttpContext ctx)
     {
-        response.Headers["Cache-Control"] = "no-store";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Referrer-Policy"] = "no-referrer";
+        ctx.ResponseHeaders["Cache-Control"] = "no-store";
+        ctx.ResponseHeaders["X-Content-Type-Options"] = "nosniff";
+        ctx.ResponseHeaders["Referrer-Policy"] = "no-referrer";
     }
 
     private static string GenerateUrlSafeToken()
@@ -698,11 +689,11 @@ public sealed class QrShareService : IAsyncDisposable
         return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
-    private static void SetAttachmentHeader(HttpResponse response, string fileName)
+    private static void SetAttachmentHeader(MiniHttpContext ctx, string fileName)
     {
         var asciiFallback = new string(fileName.Select(c => c is >= ' ' and <= '~' && c is not '"' and not '\\' and not ';' ? c : '_').ToArray());
         var encoded = Uri.EscapeDataString(fileName);
-        response.Headers["Content-Disposition"] = $"attachment; filename=\"{asciiFallback}\"; filename*=UTF-8''{encoded}";
+        ctx.ResponseHeaders["Content-Disposition"] = $"attachment; filename=\"{asciiFallback}\"; filename*=UTF-8''{encoded}";
     }
 
     private static string DeduplicateName(string fileName, HashSet<string> used)

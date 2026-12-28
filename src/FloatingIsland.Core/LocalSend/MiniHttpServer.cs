@@ -238,11 +238,13 @@ public sealed class MiniHttpServer : IAsyncDisposable
         {
             listener = new TcpListener(IPAddress.IPv6Any, port);
             listener.Server.DualMode = true;
+            listener.Server.ExclusiveAddressUse = true;
             listener.Start();
         }
-        catch (SocketException)
+        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.AddressFamilyNotSupported or SocketError.ProtocolNotSupported or SocketError.OperationNotSupported)
         {
             listener = new TcpListener(IPAddress.Any, port);
+            listener.Server.ExclusiveAddressUse = true;
             listener.Start();
         }
 
@@ -319,8 +321,8 @@ public sealed class MiniHttpServer : IAsyncDisposable
             _ = connTask.ContinueWith(
                 static (_, state) =>
                 {
-                    var (dict, id) = ((ConcurrentDictionary<int, Task>, int))state!;
-                    dict.TryRemove(id, out _);
+                    if (state is ValueTuple<ConcurrentDictionary<int, Task>, int> s)
+                        s.Item1.TryRemove(s.Item2, out _);
                 },
                 (_activeConnections, connId),
                 CancellationToken.None,

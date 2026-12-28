@@ -6,14 +6,6 @@ using System.Text.Json;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Core.Storage;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Server.Kestrel.Https;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace FloatingIsland.Core.LocalSend;
 
@@ -56,7 +48,7 @@ public sealed class LocalSendServer : IAsyncDisposable
     private readonly Func<bool>? _isTemporaryAllowNewActive;
     private readonly ConcurrentDictionary<string, IncomingSession> _sessions = new();
     private readonly object _fileMoveGate = new();
-    private WebApplication? _app;
+    private MiniHttpServer? _server;
     private Timer? _sessionPruneTimer;
 
     public LocalSendServerStatus Status { get; private set; } = LocalSendServerStatus.Stopped;
@@ -103,32 +95,11 @@ public sealed class LocalSendServer : IAsyncDisposable
 
         try
         {
-            var builder = WebApplication.CreateBuilder();
-            builder.Logging.ClearProviders();
-            builder.WebHost.ConfigureKestrel(kestrel =>
-            {
-                kestrel.Limits.MaxRequestBodySize = null;
-                kestrel.Listen(IPAddress.Any, port, listen =>
-                {
-                    listen.UseHttps(_certInfo.Certificate, https =>
-                    {
-                        https.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
-                        https.AllowAnyClientCertificate();
-                    });
-                });
-            });
+            var server = new MiniHttpServer(DispatchRequestAsync, tlsCertificate: _certInfo.Certificate);
+            await server.StartAsync(port, cancellationToken);
+            _server = server;
 
-            var app = builder.Build();
-            MapEndpoints(app);
-
-            await app.StartAsync(cancellationToken);
-            _app = app;
-
-            var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-            var firstAddress = addresses?.Addresses.FirstOrDefault();
-            ActualPort = firstAddress is not null && Uri.TryCreate(firstAddress, UriKind.Absolute, out var uri)
-                ? uri.Port
-                : port;
+            ActualPort = server.BoundPort > 0 ? server.BoundPort : port;
 
             Status = LocalSendServerStatus.Running;
             ConfiguredPort = port;
@@ -167,18 +138,18 @@ public sealed class LocalSendServer : IAsyncDisposable
         }
         _sessions.Clear();
 
-        if (_app is not null)
+        if (_server is not null)
         {
             try
             {
-                await _app.StopAsync();
-                await _app.DisposeAsync();
+                await _server.StopAsync();
+                await _server.DisposeAsync();
             }
             catch
             {
                 // Ignore shutdown errors
             }
-            _app = null;
+            _server = null;
         }
 
         ActualPort = 0;
@@ -188,360 +159,395 @@ public sealed class LocalSendServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await StopAsync();
 
-    private void MapEndpoints(WebApplication app)
+    private Task DispatchRequestAsync(MiniHttpContext ctx)
     {
-        app.MapGet("/api/localsend/v2/info", () => Results.Json(BuildSelfInfo(), JsonOptions));
-
-        app.MapPost("/api/localsend/v2/register", async (HttpContext ctx) =>
+        if (string.Equals(ctx.Method, "GET", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(ctx.Path, "/api/localsend/v2/info", StringComparison.Ordinal))
         {
-            var info = await JsonSerializer.DeserializeAsync<LocalSendDeviceInfo>(ctx.Request.Body, JsonOptions, ctx.RequestAborted);
-            if (info is null)
-                return Results.BadRequest();
+            return ctx.WriteJsonAsync(BuildSelfInfo(), JsonOptions);
+        }
 
-            var remoteIp = FormatRemoteIp(ctx.Connection.RemoteIpAddress);
-            var peer = new LocalSendPeer(
-                remoteIp,
-                info.Port,
-                string.IsNullOrWhiteSpace(info.Protocol) ? "https" : info.Protocol,
-                info.Alias,
-                info.Version,
-                info.DeviceModel,
-                info.DeviceType,
-                info.Fingerprint,
-                DateTimeOffset.UtcNow);
-
-            _peerRegistry.Upsert(peer);
-            PeerRegistered?.Invoke(peer);
-            return Results.Json(BuildSelfInfo(), JsonOptions);
-        });
-
-        app.MapPost("/api/localsend/v2/prepare-upload", async (HttpContext ctx) =>
+        if (string.Equals(ctx.Method, "POST", StringComparison.OrdinalIgnoreCase))
         {
-            var req = await JsonSerializer.DeserializeAsync<PrepareUploadRequest>(ctx.Request.Body, JsonOptions, ctx.RequestAborted);
-            if (req is null || req.Info is null || req.Files is null || req.Files.Count == 0)
-                return Results.BadRequest();
-
-            PruneExpiredSessions();
-
-            var sessionId = Guid.NewGuid().ToString("N");
-            var fileList = req.Files.Values.ToList();
-            long totalSize = fileList.Sum(f => Math.Max(0, f.Size));
-            bool isTextOnly = fileList.Count == 1 &&
-                              string.Equals(fileList[0].FileType, "text/plain", StringComparison.OrdinalIgnoreCase) &&
-                              fileList[0].Preview is not null;
-            string? textPreview = isTextOnly ? fileList[0].Preview : null;
-
-            var clientCert = await ctx.Connection.GetClientCertificateAsync(ctx.RequestAborted);
-            bool hasClientCert = clientCert is not null;
-            bool isTlsVerified = hasClientCert &&
-                                 !string.IsNullOrWhiteSpace(req.Info.Fingerprint) &&
-                                 LocalSendClient.MatchesCertificateFingerprint(clientCert!, req.Info.Fingerprint);
-            bool isTlsMismatch = hasClientCert && !isTlsVerified;
-
-            var storedTier = _trustedDeviceStore is not null
-                ? _trustedDeviceStore.GetTier(req.Info.Fingerprint)
-                : (_settings.TrustedFingerprints.Contains(req.Info.Fingerprint, StringComparer.OrdinalIgnoreCase)
-                    ? DeviceTrustTier.Trusted
-                    : DeviceTrustTier.Unknown);
-
-            var networkTrust = _networkProfileService?.Current.TrustLevel ?? NetworkTrustLevel.Private;
-            bool tempAllow = _isTemporaryAllowNewActive?.Invoke() ?? false;
-            var policy = LocalSendTrustPolicy.Evaluate(
-                networkTrust,
-                _settings.OnlyAcceptTrustedDevices,
-                _settings.AutoAcceptMyDevices,
-                storedTier,
-                isTlsVerified,
-                tempAllow);
-
-            if (policy.Decision == IncomingTrustDecision.BlockUnknown)
+            return ctx.Path switch
             {
-                IncomingTransferBlocked?.Invoke(req.Info, networkTrust, isTlsMismatch);
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
+                "/api/localsend/v2/register" => HandleRegisterAsync(ctx),
+                "/api/localsend/v2/prepare-upload" => HandlePrepareUploadAsync(ctx),
+                "/api/localsend/v2/upload" => HandleUploadAsync(ctx),
+                "/api/localsend/v2/cancel" => HandleCancelAsync(ctx),
+                _ => ctx.WriteStatusAsync(404)
+            };
+        }
+
+        return ctx.WriteStatusAsync(404);
+    }
+
+    private async Task HandleRegisterAsync(MiniHttpContext ctx)
+    {
+        var info = await JsonSerializer.DeserializeAsync<LocalSendDeviceInfo>(ctx.RequestBody, JsonOptions, ctx.RequestAborted);
+        if (info is null)
+        {
+            await ctx.WriteStatusAsync(400);
+            return;
+        }
+
+        var remoteIp = FormatRemoteIp(ctx.RemoteIpAddress);
+        var peer = new LocalSendPeer(
+            remoteIp,
+            info.Port,
+            string.IsNullOrWhiteSpace(info.Protocol) ? "https" : info.Protocol,
+            info.Alias,
+            info.Version,
+            info.DeviceModel,
+            info.DeviceType,
+            info.Fingerprint,
+            DateTimeOffset.UtcNow);
+
+        _peerRegistry.Upsert(peer);
+        PeerRegistered?.Invoke(peer);
+        await ctx.WriteJsonAsync(BuildSelfInfo(), JsonOptions);
+    }
+
+    private async Task HandlePrepareUploadAsync(MiniHttpContext ctx)
+    {
+        var req = await JsonSerializer.DeserializeAsync<PrepareUploadRequest>(ctx.RequestBody, JsonOptions, ctx.RequestAborted);
+        if (req is null || req.Info is null || req.Files is null || req.Files.Count == 0)
+        {
+            await ctx.WriteStatusAsync(400);
+            return;
+        }
+
+        PruneExpiredSessions();
+
+        var sessionId = Guid.NewGuid().ToString("N");
+        var fileList = req.Files.Values.ToList();
+        long totalSize = fileList.Sum(f => Math.Max(0, f.Size));
+        bool isTextOnly = fileList.Count == 1 &&
+                          string.Equals(fileList[0].FileType, "text/plain", StringComparison.OrdinalIgnoreCase) &&
+                          fileList[0].Preview is not null;
+        string? textPreview = isTextOnly ? fileList[0].Preview : null;
+
+        var clientCert = ctx.ClientCertificate;
+        bool hasClientCert = clientCert is not null;
+        bool isTlsVerified = hasClientCert &&
+                             !string.IsNullOrWhiteSpace(req.Info.Fingerprint) &&
+                             LocalSendClient.MatchesCertificateFingerprint(clientCert!, req.Info.Fingerprint);
+        bool isTlsMismatch = hasClientCert && !isTlsVerified;
+
+        var storedTier = _trustedDeviceStore is not null
+            ? _trustedDeviceStore.GetTier(req.Info.Fingerprint)
+            : (_settings.TrustedFingerprints.Contains(req.Info.Fingerprint, StringComparer.OrdinalIgnoreCase)
+                ? DeviceTrustTier.Trusted
+                : DeviceTrustTier.Unknown);
+
+        var networkTrust = _networkProfileService?.Current.TrustLevel ?? NetworkTrustLevel.Private;
+        bool tempAllow = _isTemporaryAllowNewActive?.Invoke() ?? false;
+        var policy = LocalSendTrustPolicy.Evaluate(
+            networkTrust,
+            _settings.OnlyAcceptTrustedDevices,
+            _settings.AutoAcceptMyDevices,
+            storedTier,
+            isTlsVerified,
+            tempAllow);
+
+        if (policy.Decision == IncomingTrustDecision.BlockUnknown)
+        {
+            IncomingTransferBlocked?.Invoke(req.Info, networkTrust, isTlsMismatch);
+            await ctx.WriteStatusAsync(403);
+            return;
+        }
+
+        bool isAutoAccepted = policy.Decision == IncomingTrustDecision.AutoAcceptMyDevice;
+        bool accepted = isAutoAccepted;
+        if (!accepted)
+        {
+            if (IncomingTransferRequested is null)
+            {
+                accepted = false;
             }
-
-            bool isAutoAccepted = policy.Decision == IncomingTrustDecision.AutoAcceptMyDevice;
-            bool accepted = isAutoAccepted;
-            if (!accepted)
+            else
             {
-                if (IncomingTransferRequested is null)
+                using var promptCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+                promptCts.CancelAfter(TimeSpan.FromSeconds(60));
+                bool isAliasConflict = _trustedDeviceStore?.FindAliasConflict(req.Info.Alias, req.Info.Fingerprint) is not null;
+                var incomingReq = new IncomingTransferRequest(
+                    sessionId,
+                    req.Info,
+                    fileList,
+                    totalSize,
+                    isTextOnly,
+                    textPreview,
+                    promptCts.Token,
+                    policy.EffectiveTier,
+                    isTlsVerified,
+                    isTlsMismatch,
+                    networkTrust,
+                    isAliasConflict);
+
+                try
+                {
+                    accepted = await IncomingTransferRequested.Invoke(incomingReq);
+                }
+                catch
                 {
                     accepted = false;
                 }
-                else
-                {
-                    using var promptCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-                    promptCts.CancelAfter(TimeSpan.FromSeconds(60));
-                    bool isAliasConflict = _trustedDeviceStore?.FindAliasConflict(req.Info.Alias, req.Info.Fingerprint) is not null;
-                    var incomingReq = new IncomingTransferRequest(
-                        sessionId,
-                        req.Info,
-                        fileList,
-                        totalSize,
-                        isTextOnly,
-                        textPreview,
-                        promptCts.Token,
-                        policy.EffectiveTier,
-                        isTlsVerified,
-                        isTlsMismatch,
-                        networkTrust,
-                        isAliasConflict);
-
-                    try
-                    {
-                        accepted = await IncomingTransferRequested.Invoke(incomingReq);
-                    }
-                    catch
-                    {
-                        accepted = false;
-                    }
-                }
             }
+        }
 
-            if (!accepted)
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
+        if (!accepted)
+        {
+            await ctx.WriteStatusAsync(403);
+            return;
+        }
 
-            if (isTextOnly &&
-                !string.IsNullOrEmpty(textPreview) &&
-                Encoding.UTF8.GetByteCount(textPreview) >= fileList[0].Size)
-            {
-                TransferProgressChanged?.Invoke(new TransferProgress(
-                    sessionId,
-                    TransferDirection.Incoming,
-                    req.Info.Alias,
-                    fileList[0].FileName,
-                    1,
-                    fileList[0].Size,
-                    fileList[0].Size,
-                    100.0,
-                    TransferStatus.Completed,
-                    ReceivedText: textPreview,
-                    SenderTier: policy.EffectiveTier,
-                    IsAutoAccepted: isAutoAccepted,
-                    SenderFingerprint: req.Info.Fingerprint));
-                return Results.NoContent();
-            }
-
-            var tokens = new Dictionary<string, string>(req.Files.Count);
-            foreach (var key in req.Files.Keys)
-            {
-                tokens[key] = Guid.NewGuid().ToString("N");
-            }
-
-            var session = new IncomingSession
-            {
-                SessionId = sessionId,
-                Sender = req.Info,
-                Files = req.Files,
-                Tokens = tokens,
-                TotalBytes = totalSize,
-                IsTextOnly = isTextOnly,
-                EffectiveTier = policy.EffectiveTier,
-                IsAutoAccepted = isAutoAccepted
-            };
-            _sessions[sessionId] = session;
-
-            var firstName = fileList[0].FileName;
+        if (isTextOnly &&
+            !string.IsNullOrEmpty(textPreview) &&
+            Encoding.UTF8.GetByteCount(textPreview) >= fileList[0].Size)
+        {
             TransferProgressChanged?.Invoke(new TransferProgress(
                 sessionId,
                 TransferDirection.Incoming,
                 req.Info.Alias,
-                firstName,
-                fileList.Count,
-                0,
-                totalSize,
-                0,
-                TransferStatus.Pending,
+                fileList[0].FileName,
+                1,
+                fileList[0].Size,
+                fileList[0].Size,
+                100.0,
+                TransferStatus.Completed,
+                ReceivedText: textPreview,
                 SenderTier: policy.EffectiveTier,
                 IsAutoAccepted: isAutoAccepted,
                 SenderFingerprint: req.Info.Fingerprint));
+            await ctx.WriteStatusAsync(204);
+            return;
+        }
 
-            return Results.Json(new PrepareUploadResponse(sessionId, tokens), JsonOptions);
-        });
-
-        app.MapPost("/api/localsend/v2/upload", async (HttpContext ctx) =>
+        var tokens = new Dictionary<string, string>(req.Files.Count);
+        foreach (var key in req.Files.Keys)
         {
-            var sessionId = ctx.Request.Query["sessionId"].ToString();
-            var fileId = ctx.Request.Query["fileId"].ToString();
-            var token = ctx.Request.Query["token"].ToString();
+            tokens[key] = Guid.NewGuid().ToString("N");
+        }
 
-            if (!_sessions.TryGetValue(sessionId, out var session) ||
-                !session.Tokens.TryGetValue(fileId, out var expectedToken) ||
-                !string.Equals(expectedToken, token, StringComparison.Ordinal) ||
-                !session.Files.TryGetValue(fileId, out var meta))
+        var session = new IncomingSession
+        {
+            SessionId = sessionId,
+            Sender = req.Info,
+            Files = req.Files,
+            Tokens = tokens,
+            TotalBytes = totalSize,
+            IsTextOnly = isTextOnly,
+            EffectiveTier = policy.EffectiveTier,
+            IsAutoAccepted = isAutoAccepted
+        };
+        _sessions[sessionId] = session;
+
+        var firstName = fileList[0].FileName;
+        TransferProgressChanged?.Invoke(new TransferProgress(
+            sessionId,
+            TransferDirection.Incoming,
+            req.Info.Alias,
+            firstName,
+            fileList.Count,
+            0,
+            totalSize,
+            0,
+            TransferStatus.Pending,
+            SenderTier: policy.EffectiveTier,
+            IsAutoAccepted: isAutoAccepted,
+            SenderFingerprint: req.Info.Fingerprint));
+
+        await ctx.WriteJsonAsync(new PrepareUploadResponse(sessionId, tokens), JsonOptions);
+    }
+
+    private async Task HandleUploadAsync(MiniHttpContext ctx)
+    {
+        var sessionId = ctx.Query.TryGetValue("sessionId", out var sid) ? sid : string.Empty;
+        var fileId = ctx.Query.TryGetValue("fileId", out var fid) ? fid : string.Empty;
+        var token = ctx.Query.TryGetValue("token", out var tok) ? tok : string.Empty;
+
+        if (!_sessions.TryGetValue(sessionId, out var session) ||
+            !session.Tokens.TryGetValue(fileId, out var expectedToken) ||
+            !string.Equals(expectedToken, token, StringComparison.Ordinal) ||
+            !session.Files.TryGetValue(fileId, out var meta))
+        {
+            await ctx.WriteStatusAsync(403);
+            return;
+        }
+
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, session.Cts.Token);
+
+        if (session.IsTextOnly)
+        {
+            using var ms = new MemoryStream();
+            var buffer = new byte[8192];
+            int read;
+            while ((read = await ctx.RequestBody.ReadAsync(buffer, linkedCts.Token)) > 0)
             {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, session.Cts.Token);
-
-            if (session.IsTextOnly)
-            {
-                using var ms = new MemoryStream();
-                var buffer = new byte[8192];
-                int read;
-                while ((read = await ctx.Request.Body.ReadAsync(buffer, linkedCts.Token)) > 0)
+                if (ms.Length + read > MaxTextBytes)
                 {
-                    if (ms.Length + read > MaxTextBytes)
-                        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-                    ms.Write(buffer, 0, read);
+                    await ctx.WriteStatusAsync(413);
+                    return;
                 }
-
-                var text = Encoding.UTF8.GetString(ms.ToArray());
-                session.CompletedFiles[fileId] = true;
-                TransferProgressChanged?.Invoke(new TransferProgress(
-                    sessionId,
-                    TransferDirection.Incoming,
-                    session.Sender.Alias,
-                    meta.FileName,
-                    session.Files.Count,
-                    ms.Length,
-                    Math.Max(ms.Length, session.TotalBytes),
-                    100.0,
-                    TransferStatus.Completed,
-                    ReceivedText: text,
-                    SenderTier: session.EffectiveTier,
-                    IsAutoAccepted: session.IsAutoAccepted,
-                    SenderFingerprint: session.Sender.Fingerprint));
-
-                if (_sessions.TryRemove(sessionId, out var completedTextSession))
-                    completedTextSession.Cts.Dispose();
-                return Results.Ok();
+                ms.Write(buffer, 0, read);
             }
 
-            string finalPath;
-            try
-            {
-                finalPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.LocalSendDownloadDir, meta.FileName);
-            }
-            catch (InvalidOperationException)
-            {
-                return Results.BadRequest("Unsafe file path.");
-            }
+            var text = Encoding.UTF8.GetString(ms.ToArray());
+            session.CompletedFiles[fileId] = true;
+            TransferProgressChanged?.Invoke(new TransferProgress(
+                sessionId,
+                TransferDirection.Incoming,
+                session.Sender.Alias,
+                meta.FileName,
+                session.Files.Count,
+                ms.Length,
+                Math.Max(ms.Length, session.TotalBytes),
+                100.0,
+                TransferStatus.Completed,
+                ReceivedText: text,
+                SenderTier: session.EffectiveTier,
+                IsAutoAccepted: session.IsAutoAccepted,
+                SenderFingerprint: session.Sender.Fingerprint));
 
-            var parentDir = Path.GetDirectoryName(finalPath)!;
-            Directory.CreateDirectory(parentDir);
+            if (_sessions.TryRemove(sessionId, out var completedTextSession))
+                completedTextSession.Cts.Dispose();
+            await ctx.WriteStatusAsync(200);
+            return;
+        }
 
-            var partPath = finalPath + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
-            session.ActivePartFiles.Add(partPath);
+        string finalPath;
+        try
+        {
+            finalPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.LocalSendDownloadDir, meta.FileName);
+        }
+        catch (InvalidOperationException)
+        {
+            await ctx.WriteStatusAsync(400, "Unsafe file path.");
+            return;
+        }
 
-            try
+        var parentDir = Path.GetDirectoryName(finalPath)!;
+        Directory.CreateDirectory(parentDir);
+
+        var partPath = finalPath + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
+        session.ActivePartFiles.Add(partPath);
+
+        try
+        {
+            await using (var fs = new FileStream(partPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true))
             {
-                await using (var fs = new FileStream(partPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true))
+                var buffer = new byte[BufferSize];
+                int read;
+                while ((read = await ctx.RequestBody.ReadAsync(buffer, linkedCts.Token)) > 0)
                 {
-                    var buffer = new byte[BufferSize];
-                    int read;
-                    while ((read = await ctx.Request.Body.ReadAsync(buffer, linkedCts.Token)) > 0)
-                    {
-                        await fs.WriteAsync(buffer.AsMemory(0, read), linkedCts.Token);
-                        var nowTick = Environment.TickCount64;
-                        Interlocked.Exchange(ref session.LastActivityTickMs, nowTick);
-                        var received = Interlocked.Add(ref session.BytesReceived, read);
+                    await fs.WriteAsync(buffer.AsMemory(0, read), linkedCts.Token);
+                    var nowTick = Environment.TickCount64;
+                    Interlocked.Exchange(ref session.LastActivityTickMs, nowTick);
+                    var received = Interlocked.Add(ref session.BytesReceived, read);
 
-                        var lastProgressTick = Interlocked.Read(ref session.LastProgressTickMs);
-                        if (nowTick - lastProgressTick >= ProgressThrottleMs &&
-                            Interlocked.CompareExchange(ref session.LastProgressTickMs, nowTick, lastProgressTick) == lastProgressTick)
-                        {
-                            double pct = session.TotalBytes > 0 ? Math.Min(100.0, received * 100.0 / session.TotalBytes) : 100.0;
-                            TransferProgressChanged?.Invoke(new TransferProgress(
-                                sessionId,
-                                TransferDirection.Incoming,
-                                session.Sender.Alias,
-                                meta.FileName,
-                                session.Files.Count,
-                                received,
-                                session.TotalBytes,
-                                pct,
-                                TransferStatus.Transferring));
-                        }
+                    var lastProgressTick = Interlocked.Read(ref session.LastProgressTickMs);
+                    if (nowTick - lastProgressTick >= ProgressThrottleMs &&
+                        Interlocked.CompareExchange(ref session.LastProgressTickMs, nowTick, lastProgressTick) == lastProgressTick)
+                    {
+                        double pct = session.TotalBytes > 0 ? Math.Min(100.0, received * 100.0 / session.TotalBytes) : 100.0;
+                        TransferProgressChanged?.Invoke(new TransferProgress(
+                            sessionId,
+                            TransferDirection.Incoming,
+                            session.Sender.Alias,
+                            meta.FileName,
+                            session.Files.Count,
+                            received,
+                            session.TotalBytes,
+                            pct,
+                            TransferStatus.Transferring));
                     }
                 }
-
-                // Always write Mark-of-the-Web for LAN-received files (including MyDevice).
-                SafeFilePolicy.TryWriteMarkOfTheWeb(partPath);
-
-                // Quarantine auto-accepted MyDevice files into a dedicated subfolder.
-                lock (_fileMoveGate)
-                {
-                    var targetDir = session.IsAutoAccepted
-                        ? Path.Combine(_settings.LocalSendDownloadDir, "MyDevices")
-                        : _settings.LocalSendDownloadDir;
-                    Directory.CreateDirectory(targetDir);
-                    finalPath = UniqueFilePathResolver.ResolveSafeFilePath(targetDir, meta.FileName);
-                    File.Move(partPath, finalPath, overwrite: false);
-                }
-                session.SavedPaths.Add(finalPath);
-                session.CompletedFiles[fileId] = true;
-
-                if (session.CompletedFiles.Count >= session.Files.Count)
-                {
-                    var savedPaths = session.SavedPaths.ToArray();
-                    bool hasDangerous = SafeFilePolicy.ContainsDangerousFile(savedPaths);
-                    TransferProgressChanged?.Invoke(new TransferProgress(
-                        sessionId,
-                        TransferDirection.Incoming,
-                        session.Sender.Alias,
-                        meta.FileName,
-                        session.Files.Count,
-                        session.TotalBytes,
-                        session.TotalBytes,
-                        100.0,
-                        TransferStatus.Completed,
-                        SavedFilePaths: savedPaths,
-                        SenderTier: session.EffectiveTier,
-                        IsAutoAccepted: session.IsAutoAccepted,
-                        SenderFingerprint: session.Sender.Fingerprint,
-                        HasDangerousFile: hasDangerous));
-                    if (_sessions.TryRemove(sessionId, out var completedSession))
-                        completedSession.Cts.Dispose();
-                }
-
-                return Results.Ok();
             }
-            catch (OperationCanceledException)
+
+            // Always write Mark-of-the-Web for LAN-received files (including MyDevice).
+            SafeFilePolicy.TryWriteMarkOfTheWeb(partPath);
+
+            // Quarantine auto-accepted MyDevice files into a dedicated subfolder.
+            lock (_fileMoveGate)
             {
-                TryDeleteFile(partPath);
-                return Results.StatusCode(499);
+                var targetDir = session.IsAutoAccepted
+                    ? Path.Combine(_settings.LocalSendDownloadDir, "MyDevices")
+                    : _settings.LocalSendDownloadDir;
+                Directory.CreateDirectory(targetDir);
+                finalPath = UniqueFilePathResolver.ResolveSafeFilePath(targetDir, meta.FileName);
+                File.Move(partPath, finalPath, overwrite: false);
             }
-            catch (Exception ex)
+            session.SavedPaths.Add(finalPath);
+            session.CompletedFiles[fileId] = true;
+
+            if (session.CompletedFiles.Count >= session.Files.Count)
             {
-                TryDeleteFile(partPath);
+                var savedPaths = session.SavedPaths.ToArray();
+                bool hasDangerous = SafeFilePolicy.ContainsDangerousFile(savedPaths);
                 TransferProgressChanged?.Invoke(new TransferProgress(
                     sessionId,
                     TransferDirection.Incoming,
                     session.Sender.Alias,
                     meta.FileName,
                     session.Files.Count,
-                    Interlocked.Read(ref session.BytesReceived),
                     session.TotalBytes,
-                    0,
-                    TransferStatus.Failed,
-                    ErrorMessage: ex.Message));
-                return Results.StatusCode(StatusCodes.Status500InternalServerError);
+                    session.TotalBytes,
+                    100.0,
+                    TransferStatus.Completed,
+                    SavedFilePaths: savedPaths,
+                    SenderTier: session.EffectiveTier,
+                    IsAutoAccepted: session.IsAutoAccepted,
+                    SenderFingerprint: session.Sender.Fingerprint,
+                    HasDangerousFile: hasDangerous));
+                if (_sessions.TryRemove(sessionId, out var completedSession))
+                    completedSession.Cts.Dispose();
             }
-        });
 
-        app.MapPost("/api/localsend/v2/cancel", (HttpContext ctx) =>
+            await ctx.WriteStatusAsync(200);
+        }
+        catch (OperationCanceledException)
         {
-            var sessionId = ctx.Request.Query["sessionId"].ToString();
-            if (_sessions.TryRemove(sessionId, out var session))
-            {
-                session.Cts.Cancel();
-                CleanupPartFiles(session);
-                TransferProgressChanged?.Invoke(new TransferProgress(
-                    sessionId,
-                    TransferDirection.Incoming,
-                    session.Sender.Alias,
-                    session.Files.Values.FirstOrDefault()?.FileName ?? string.Empty,
-                    session.Files.Count,
-                    Interlocked.Read(ref session.BytesReceived),
-                    session.TotalBytes,
-                    0,
-                    TransferStatus.Cancelled));
-                session.Cts.Dispose();
-            }
-            return Results.Ok();
-        });
+            TryDeleteFile(partPath);
+            await ctx.WriteStatusAsync(499);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteFile(partPath);
+            TransferProgressChanged?.Invoke(new TransferProgress(
+                sessionId,
+                TransferDirection.Incoming,
+                session.Sender.Alias,
+                meta.FileName,
+                session.Files.Count,
+                Interlocked.Read(ref session.BytesReceived),
+                session.TotalBytes,
+                0,
+                TransferStatus.Failed,
+                ErrorMessage: ex.Message));
+            await ctx.WriteStatusAsync(500);
+        }
+    }
+
+    private Task HandleCancelAsync(MiniHttpContext ctx)
+    {
+        var sessionId = ctx.Query.TryGetValue("sessionId", out var sid) ? sid : string.Empty;
+        if (_sessions.TryRemove(sessionId, out var session))
+        {
+            session.Cts.Cancel();
+            CleanupPartFiles(session);
+            TransferProgressChanged?.Invoke(new TransferProgress(
+                sessionId,
+                TransferDirection.Incoming,
+                session.Sender.Alias,
+                session.Files.Values.FirstOrDefault()?.FileName ?? string.Empty,
+                session.Files.Count,
+                Interlocked.Read(ref session.BytesReceived),
+                session.TotalBytes,
+                0,
+                TransferStatus.Cancelled));
+            session.Cts.Dispose();
+        }
+        return ctx.WriteStatusAsync(200);
     }
 
     private void PruneExpiredSessions()
