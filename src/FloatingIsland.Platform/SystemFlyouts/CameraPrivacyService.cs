@@ -8,8 +8,12 @@ public sealed class CameraPrivacyService : IDisposable
 
     private readonly object _gate = new();
     private readonly Func<List<string>> _readActiveApps;
+    private readonly bool _useDefaultReader;
     private CancellationTokenSource? _cts;
     private Task? _pollTask;
+    private RegistryKeyChangeMonitor? _hkcuMonitor;
+    private RegistryKeyChangeMonitor? _hklmMonitor;
+    private Timer? _debounceTimer;
     private bool _pollingActive = true;
     private bool _isCameraInUse;
     private string[] _activeApps = Array.Empty<string>();
@@ -18,6 +22,7 @@ public sealed class CameraPrivacyService : IDisposable
 
     public CameraPrivacyService(Func<List<string>>? readActiveApps = null)
     {
+        _useDefaultReader = readActiveApps is null;
         _readActiveApps = readActiveApps ?? ReadActiveCameraApps;
     }
 
@@ -47,6 +52,14 @@ public sealed class CameraPrivacyService : IDisposable
             var cts = new CancellationTokenSource();
             _cts = cts;
             var ct = cts.Token;
+
+            if (_useDefaultReader)
+            {
+                _debounceTimer = new Timer(_ => PollOnce(), null, Timeout.Infinite, Timeout.Infinite);
+                _hkcuMonitor = new RegistryKeyChangeMonitor(RegistryHive.CurrentUser, ConsentStorePath, ScheduleDebouncedPoll);
+                _hklmMonitor = new RegistryKeyChangeMonitor(RegistryHive.LocalMachine, ConsentStorePath, ScheduleDebouncedPoll);
+            }
+
             _pollTask = Task.Run(() => PollLoopAsync(cts, ct));
         }
     }
@@ -54,18 +67,44 @@ public sealed class CameraPrivacyService : IDisposable
     public void Stop()
     {
         CancellationTokenSource? cts;
+        RegistryKeyChangeMonitor? hkcu;
+        RegistryKeyChangeMonitor? hklm;
+        Timer? debounce;
         lock (_gate)
         {
             cts = _cts;
             _cts = null;
             _pollTask = null;
+            hkcu = _hkcuMonitor;
+            hklm = _hklmMonitor;
+            debounce = _debounceTimer;
+            _hkcuMonitor = null;
+            _hklmMonitor = null;
+            _debounceTimer = null;
         }
+
+        hkcu?.Dispose();
+        hklm?.Dispose();
+        debounce?.Dispose();
 
         if (cts is not null)
         {
             try { cts.Cancel(); } catch { }
         }
     }
+
+    private void ScheduleDebouncedPoll()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_pollingActive)
+                return;
+            try { _debounceTimer?.Change(100, Timeout.Infinite); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    internal void NotifyRegistryChangedForTest() => PollOnce();
 
     public void SetPollingActive(bool active)
     {
@@ -89,7 +128,9 @@ public sealed class CameraPrivacyService : IDisposable
 
     private async Task PollLoopAsync(CancellationTokenSource cts, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1500));
+        bool watchingBoth = _hkcuMonitor?.IsWatching == true || _hklmMonitor?.IsWatching == true;
+        var interval = watchingBoth ? TimeSpan.FromSeconds(15) : TimeSpan.FromMilliseconds(1500);
+        using var timer = new PeriodicTimer(interval);
         try
         {
             PollOnce();

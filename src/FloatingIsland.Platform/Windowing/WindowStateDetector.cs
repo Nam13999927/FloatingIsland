@@ -10,7 +10,10 @@ public sealed record WindowStateReading(
 
 public sealed class WindowStateDetector : IDisposable
 {
-    private static readonly HashSet<string> IgnoredShellClasses = new(StringComparer.OrdinalIgnoreCase)
+    internal const int SafetyPollIntervalMs = 2000;
+    internal const int LocationDebounceMs = 90;
+
+    private static readonly string[] IgnoredShellClasses =
     {
         "Progman",
         "WorkerW",
@@ -25,8 +28,11 @@ public sealed class WindowStateDetector : IDisposable
     private string? _targetMonitorDeviceName;
     private IntPtr _moveSizeHook;
     private IntPtr _foregroundHook;
+    private IntPtr _minimizeHook;
+    private IntPtr _locationHook;
     private NativeMethods.WinEventDelegate? _winEventDelegate;
     private Timer? _pollTimer;
+    private Timer? _locationDebounceTimer;
     private volatile bool _isMovingOrResizing;
     private WindowStateReading _lastReading = new(false, false, false);
 
@@ -56,7 +62,26 @@ public sealed class WindowStateDetector : IDisposable
             0,
             NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
-        _pollTimer = new Timer(_ => EvaluateAndNotify(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
+        _minimizeHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_SYSTEM_MINIMIZESTART,
+            NativeMethods.EVENT_SYSTEM_MINIMIZEEND,
+            IntPtr.Zero,
+            _winEventDelegate,
+            0,
+            0,
+            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
+        _locationHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_OBJECT_LOCATIONCHANGE,
+            NativeMethods.EVENT_OBJECT_LOCATIONCHANGE,
+            IntPtr.Zero,
+            _winEventDelegate,
+            0,
+            0,
+            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
+        _locationDebounceTimer = new Timer(_ => EvaluateAndNotify(), null, Timeout.Infinite, Timeout.Infinite);
+        _pollTimer = new Timer(_ => EvaluateAndNotify(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(SafetyPollIntervalMs));
     }
 
     public void UpdateTargetMonitor(string? deviceName)
@@ -85,9 +110,21 @@ public sealed class WindowStateDetector : IDisposable
             _isMovingOrResizing = false;
             EvaluateAndNotify();
         }
-        else if (eventType == NativeMethods.EVENT_SYSTEM_FOREGROUND)
+        else if (eventType is NativeMethods.EVENT_SYSTEM_FOREGROUND
+                 or NativeMethods.EVENT_SYSTEM_MINIMIZESTART
+                 or NativeMethods.EVENT_SYSTEM_MINIMIZEEND)
         {
             EvaluateAndNotify();
+        }
+        else if (eventType == NativeMethods.EVENT_OBJECT_LOCATIONCHANGE)
+        {
+            if (idObject != NativeMethods.OBJID_WINDOW || idChild != NativeMethods.CHILDID_SELF || hwnd == _excludedHwnd)
+                return;
+            try
+            {
+                _locationDebounceTimer?.Change(LocationDebounceMs, Timeout.Infinite);
+            }
+            catch (ObjectDisposedException) { }
         }
     }
 
@@ -233,12 +270,29 @@ public sealed class WindowStateDetector : IDisposable
         return found;
     }
 
-    private static bool IsIgnoredShellWindow(IntPtr hwnd)
+    internal static bool IsIgnoredShellClassName(ReadOnlySpan<char> className)
     {
-        var sb = new StringBuilder(128);
-        if (NativeMethods.GetClassNameW(hwnd, sb, sb.Capacity) <= 0)
+        if (className.IsEmpty)
             return false;
-        return IgnoredShellClasses.Contains(sb.ToString());
+        foreach (var ignored in IgnoredShellClasses)
+        {
+            if (className.Equals(ignored.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static unsafe bool IsIgnoredShellWindow(IntPtr hwnd)
+    {
+        Span<char> buffer = stackalloc char[128];
+        int len;
+        fixed (char* ptr = buffer)
+        {
+            len = NativeMethods.GetClassNameW(hwnd, ptr, buffer.Length);
+        }
+        if (len <= 0)
+            return false;
+        return IsIgnoredShellClassName(buffer[..Math.Min(len, buffer.Length)]);
     }
 
     private static bool IsOverlayOrToolWindow(IntPtr hwnd)
@@ -256,6 +310,8 @@ public sealed class WindowStateDetector : IDisposable
         _disposed = true;
         _pollTimer?.Dispose();
         _pollTimer = null;
+        _locationDebounceTimer?.Dispose();
+        _locationDebounceTimer = null;
 
         if (_moveSizeHook != IntPtr.Zero)
         {
@@ -266,6 +322,16 @@ public sealed class WindowStateDetector : IDisposable
         {
             NativeMethods.UnhookWinEvent(_foregroundHook);
             _foregroundHook = IntPtr.Zero;
+        }
+        if (_minimizeHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_minimizeHook);
+            _minimizeHook = IntPtr.Zero;
+        }
+        if (_locationHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_locationHook);
+            _locationHook = IntPtr.Zero;
         }
         _winEventDelegate = null;
     }

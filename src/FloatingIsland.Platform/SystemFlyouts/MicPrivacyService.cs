@@ -10,17 +10,25 @@ public sealed class MicPrivacyService : IDisposable
     private const string ConsentStorePath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
 
     private readonly object _gate = new();
+    private readonly object _audioGate = new();
     private readonly Func<List<string>> _readActiveApps;
     private readonly Func<bool> _readDefaultMuted;
     private readonly bool _useDefaultSnapshotReader;
     private CancellationTokenSource? _cts;
     private Task? _pollTask;
+    private RegistryKeyChangeMonitor? _hkcuMonitor;
+    private RegistryKeyChangeMonitor? _hklmMonitor;
+    private Timer? _debounceTimer;
+    private MMDeviceEnumerator? _deviceEnumerator;
     private bool _pollingActive = true;
     private bool _isMicInUse;
     private bool _isMuted;
     private string[] _activeApps = Array.Empty<string>();
     private string _activeAppsSummary = string.Empty;
     private bool _disposed;
+
+    internal static TimeSpan ComputePollInterval(bool isMicInUse) =>
+        isMicInUse ? TimeSpan.FromMilliseconds(1500) : TimeSpan.FromSeconds(5);
 
     public MicPrivacyService(
         Func<List<string>>? readActiveApps = null,
@@ -61,6 +69,14 @@ public sealed class MicPrivacyService : IDisposable
                 return;
             _cts = new CancellationTokenSource();
             var ct = _cts.Token;
+
+            if (_useDefaultSnapshotReader)
+            {
+                _debounceTimer = new Timer(_ => PollOnce(), null, Timeout.Infinite, Timeout.Infinite);
+                _hkcuMonitor = new RegistryKeyChangeMonitor(RegistryHive.CurrentUser, ConsentStorePath, ScheduleDebouncedPoll);
+                _hklmMonitor = new RegistryKeyChangeMonitor(RegistryHive.LocalMachine, ConsentStorePath, ScheduleDebouncedPoll);
+            }
+
             _pollTask = Task.Run(() => PollLoopAsync(ct), ct);
         }
     }
@@ -68,19 +84,65 @@ public sealed class MicPrivacyService : IDisposable
     public void Stop()
     {
         CancellationTokenSource? cts;
+        RegistryKeyChangeMonitor? hkcu;
+        RegistryKeyChangeMonitor? hklm;
+        Timer? debounce;
         lock (_gate)
         {
             cts = _cts;
             _cts = null;
             _pollTask = null;
+            hkcu = _hkcuMonitor;
+            hklm = _hklmMonitor;
+            debounce = _debounceTimer;
+            _hkcuMonitor = null;
+            _hklmMonitor = null;
+            _debounceTimer = null;
         }
+
+        hkcu?.Dispose();
+        hklm?.Dispose();
+        debounce?.Dispose();
 
         if (cts is not null)
         {
             try { cts.Cancel(); } catch { }
             cts.Dispose();
         }
+
+        DisposeEnumerator();
     }
+
+    private void ScheduleDebouncedPoll()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_pollingActive)
+                return;
+            try { _debounceTimer?.Change(100, Timeout.Infinite); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    private MMDeviceEnumerator GetOrCreateEnumerator()
+    {
+        lock (_audioGate)
+        {
+            _deviceEnumerator ??= new MMDeviceEnumerator();
+            return _deviceEnumerator;
+        }
+    }
+
+    private void ResetEnumerator()
+    {
+        lock (_audioGate)
+        {
+            try { _deviceEnumerator?.Dispose(); } catch { }
+            _deviceEnumerator = null;
+        }
+    }
+
+    private void DisposeEnumerator() => ResetEnumerator();
 
     public void SetPollingActive(bool active)
     {
@@ -168,12 +230,15 @@ public sealed class MicPrivacyService : IDisposable
 
     private async Task PollLoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1500));
         try
         {
             PollOnce();
-            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            while (!ct.IsCancellationRequested)
             {
+                bool active;
+                lock (_gate) active = _isMicInUse;
+                var delay = ComputePollInterval(active);
+                await Task.Delay(delay, ct).ConfigureAwait(false);
                 PollOnce();
             }
         }
@@ -279,13 +344,13 @@ public sealed class MicPrivacyService : IDisposable
 
     private sealed record WasapiCaptureSnapshot(List<string> ActiveApps, List<bool> ActiveDeviceMuteStates);
 
-    private static WasapiCaptureSnapshot ReadWasapiCaptureSnapshot()
+    private WasapiCaptureSnapshot ReadWasapiCaptureSnapshot()
     {
         var activeApps = new List<string>();
         var deviceMuteStates = new List<bool>();
         try
         {
-            using var enumerator = new MMDeviceEnumerator();
+            var enumerator = GetOrCreateEnumerator();
             foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
             {
                 using (device)
@@ -312,7 +377,7 @@ public sealed class MicPrivacyService : IDisposable
         }
         catch
         {
-            // Ignore WASAPI enumeration issues on systems without capture endpoints
+            ResetEnumerator();
         }
 
         return new WasapiCaptureSnapshot(activeApps, deviceMuteStates);
@@ -439,17 +504,18 @@ public sealed class MicPrivacyService : IDisposable
         return IsConsentEntryActive(key.GetValue("LastUsedTimeStart"), key.GetValue("LastUsedTimeStop"));
     }
 
-    private static bool ReadDefaultMicMuted()
+    private bool ReadDefaultMicMuted()
     {
         try
         {
-            using var enumerator = new MMDeviceEnumerator();
+            var enumerator = GetOrCreateEnumerator();
             bool? consoleMuted = TryReadRoleMuted(enumerator, Role.Console);
             bool? commMuted = TryReadRoleMuted(enumerator, Role.Communications);
             return ComputeDefaultMutedFromRoles(consoleMuted, commMuted);
         }
         catch
         {
+            ResetEnumerator();
             return false;
         }
     }
