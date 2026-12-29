@@ -174,6 +174,92 @@ public sealed class ClockRailsGlyphBuilderWpfTests
         });
     }
 
+    [Fact]
+    public void OpticalClearances_MaintainMinimumGapsAcrossDigitBreakJunctions()
+    {
+        RunOnStaThread(() =>
+        {
+            // '4' diagonal-to-stem top apex gap at y = 2.0 (sampled slightly inside the top flat cap).
+            var pillFour = ClockRailsGlyphBuilder.BuildTimeGeometry("4", 18.5, ClockFaceSurfaceKind.Pill36, 1.0);
+            var ultraFour = ClockRailsGlyphBuilder.BuildTimeGeometry("4", 13.5, ClockFaceSurfaceKind.UltraThin24, 1.0);
+
+            var pillFourTopSpans = MeasureHorizontalFilledSpans(pillFour.NumericGeometry, y: pillFour.Height * (3.0 / 140.0));
+            var ultraFourTopSpans = MeasureHorizontalFilledSpans(ultraFour.NumericGeometry, y: ultraFour.Height * (3.0 / 140.0));
+
+            Assert.Equal(6, pillFourTopSpans.Count); // 3 diagonal rails + 3 stem rails
+            Assert.Equal(4, ultraFourTopSpans.Count); // 2 diagonal rails + 2 stem rails
+
+            double pillFourApexGap = pillFourTopSpans[3].Start - pillFourTopSpans[2].End;
+            double ultraFourApexGap = ultraFourTopSpans[2].Start - ultraFourTopSpans[1].End;
+            double pillFourApexGapUnits = pillFourApexGap / (18.5 / 140.0);
+            double ultraFourApexGapUnits = ultraFourApexGap / (13.5 / 140.0);
+
+            // '4' crossbar-to-stem horizontal gap along the upper crossbar rail (y = 82.8).
+            var ultraFourCrossSpans = MeasureHorizontalFilledSpans(ultraFour.NumericGeometry, y: ultraFour.Height * (82.8 / 140.0));
+            Assert.Equal(3, ultraFourCrossSpans.Count); // crossbar upper rail + 2 stem rails
+            double ultraFourCrossGap = ultraFourCrossSpans[1].Start - ultraFourCrossSpans[0].End;
+
+            // '2' TwoRail vertical break above the bottom horizontal base bar along the outer left hook rail (x = 6.8).
+            var ultraTwo = ClockRailsGlyphBuilder.BuildTimeGeometry("2", 13.5, ClockFaceSurfaceKind.UltraThin24, 1.0);
+            double twoBreakX = ultraTwo.NumericGeometry.Bounds.Left + (2.8 / 92.0) * ultraTwo.NumericGeometry.Bounds.Width;
+            var ultraTwoVertSpans = MeasureVerticalFilledSpans(ultraTwo.NumericGeometry, x: twoBreakX, yStart: ultraTwo.Height * (85.0 / 140.0), yEnd: ultraTwo.Height * (120.0 / 140.0));
+            Assert.True(ultraTwoVertSpans.Count >= 2, $"Expected at least 2 vertical spans across '2' break, got {ultraTwoVertSpans.Count}.");
+            double ultraTwoBreakGap = ultraTwoVertSpans[1].Start - ultraTwoVertSpans[0].End;
+
+            // '7' TwoRail vertical break between top horizontal bar (y = 30.0) and diagonal outer-right rail top cap (y = 46.8, x ~ 88.3).
+            var ultraSeven = ClockRailsGlyphBuilder.BuildTimeGeometry("7", 13.5, ClockFaceSurfaceKind.UltraThin24, 1.0);
+            double sevenBreakX = ultraSeven.NumericGeometry.Bounds.Left + (84.3 / 92.0) * ultraSeven.NumericGeometry.Bounds.Width;
+            var ultraSevenVertSpans = MeasureVerticalFilledSpans(ultraSeven.NumericGeometry, x: sevenBreakX, yStart: 0.0, yEnd: ultraSeven.Height * (75.0 / 140.0));
+            Assert.True(ultraSevenVertSpans.Count >= 3, $"Expected 2 top bar rails + diagonal across '7' break, got {ultraSevenVertSpans.Count}.");
+            double ultraSevenBreakGap = ultraSevenVertSpans[2].Start - ultraSevenVertSpans[1].End;
+
+            // '8' TwoRail central waist vertical gap between upper and lower inner loops.
+            var ultraEight = ClockRailsGlyphBuilder.BuildTimeGeometry("8", 13.5, ClockFaceSurfaceKind.UltraThin24, 1.0);
+            double eightCenterX = ultraEight.NumericGeometry.Bounds.Left + ultraEight.NumericGeometry.Bounds.Width * 0.5;
+            var ultraEightWaistSpans = MeasureVerticalFilledSpans(ultraEight.NumericGeometry, x: eightCenterX, yStart: ultraEight.Height * (50.0 / 140.0), yEnd: ultraEight.Height * (90.0 / 140.0));
+            Assert.Equal(2, ultraEightWaistSpans.Count);
+            double ultraEightWaistGap = ultraEightWaistSpans[1].Start - ultraEightWaistSpans[0].End;
+
+            _output.WriteLine($"'4' apex gap: Pill36={pillFourApexGap:F3} DIP ({pillFourApexGapUnits:F2} units), UltraThin24={ultraFourApexGap:F3} DIP ({ultraFourApexGapUnits:F2} units)");
+            _output.WriteLine($"UltraThin24 clearances: '4' cross={ultraFourCrossGap:F3} DIP, '2' break={ultraTwoBreakGap:F3} DIP, '7' break={ultraSevenBreakGap:F3} DIP, '8' waist={ultraEightWaistGap:F3} DIP");
+
+            Assert.True(pillFourApexGapUnits >= 8.0, $"Expected Pill36 '4' apex gap >= 8.0 units, got {pillFourApexGapUnits:F2} units ({pillFourApexGap:F3} DIP).");
+            Assert.True(ultraFourApexGap >= 1.2, $"Expected UltraThin24 '4' apex gap >= 1.2 DIP, got {ultraFourApexGap:F3} DIP ({ultraFourApexGapUnits:F2} units).");
+            Assert.True(ultraFourCrossGap >= 1.2, $"Expected UltraThin24 '4' crossbar gap >= 1.2 DIP, got {ultraFourCrossGap:F3} DIP.");
+            Assert.True(ultraTwoBreakGap >= 1.2, $"Expected UltraThin24 '2' base break gap >= 1.2 DIP, got {ultraTwoBreakGap:F3} DIP.");
+            Assert.True(ultraSevenBreakGap >= 1.2, $"Expected UltraThin24 '7' top-bar break gap >= 1.2 DIP, got {ultraSevenBreakGap:F3} DIP.");
+            Assert.True(ultraEightWaistGap >= 1.2, $"Expected UltraThin24 '8' waist gap >= 1.2 DIP, got {ultraEightWaistGap:F3} DIP.");
+        });
+    }
+
+    private static List<(double Start, double End)> MeasureVerticalFilledSpans(Geometry geometry, double x, double yStart, double yEnd)
+    {
+        var spans = new List<(double Start, double End)>();
+        const double step = 0.005;
+        bool inside = false;
+        double start = 0.0;
+
+        for (double y = yStart; y <= yEnd; y += step)
+        {
+            bool hit = geometry.FillContains(new Point(x, y), 0.001, ToleranceType.Absolute);
+            if (hit && !inside)
+            {
+                inside = true;
+                start = y;
+            }
+            else if (!hit && inside)
+            {
+                inside = false;
+                spans.Add((start, y));
+            }
+        }
+
+        if (inside)
+            spans.Add((start, yEnd));
+
+        return spans;
+    }
+
     private static List<(double Start, double End)> MeasureHorizontalFilledSpans(Geometry geometry, double y)
     {
         var bounds = geometry.Bounds;

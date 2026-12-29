@@ -240,7 +240,7 @@ public static class ClockRailsGlyphBuilder
                     EmitDigit3(ctx, mode, halfThick);
                     break;
                 case '4':
-                    EmitDigit4(ctx, offsets, halfThick, gap);
+                    EmitDigit4(ctx, mode, offsets, halfThick, gap);
                     break;
                 case '5':
                     EmitDigit5(ctx, offsets, halfThick);
@@ -426,6 +426,7 @@ public static class ClockRailsGlyphBuilder
 
     private static void EmitDigit4(
         StreamGeometryContext ctx,
+        RailOpticalMode mode,
         double[] offsets,
         double halfThick,
         double gap)
@@ -436,15 +437,26 @@ public static class ClockRailsGlyphBuilder
         // Horizontal crossbar [4..68-gap] x [80..108].
         EmitMultiRailTrack(ctx, [TrackSegment.Line(4.0, 94.0, 68.0 - gap, 94.0)], offsets, halfThick);
 
-        // Horizontally sheared diagonal from y = 2 to y = 80 - gap, flush on the left with x = 4.
-        const double xTop = 48.0;
+        // Horizontally sheared diagonal from y = 2 to y = 80 - gap, flush left near x = 4
+        // and separated from the stem left edge (x = 68) by >= 8.0 units (MultiRail)
+        // and >= 12.5 units / >= 1.2 DIP at 13.5px (TwoRail).
         const double yTop = 2.0;
-        const double xBottomAt72 = 19.0;
-        const double yRefBottom = 72.0;
-
         double yBottom = 80.0 - gap;
-        double slopeXPerY = (xBottomAt72 - xTop) / (yRefBottom - yTop);
-        double xBottom = xTop + slopeXPerY * (yBottom - yTop);
+
+        double xTop;
+        double xBottom;
+        if (mode == RailOpticalMode.TwoRail)
+        {
+            // At yBottom = 63.2 -> outer top-right = 52.16 (gap = 15.84 units = 1.527 DIP at 13.5px).
+            xTop = 37.5;
+            xBottom = 18.5;
+        }
+        else
+        {
+            // At yBottom = 72.0 -> outer top-right = 59.40 (gap = 8.60 units = 1.136 DIP at 18.5px).
+            xTop = 44.5;
+            xBottom = 19.0;
+        }
 
         EmitHorizontalShearedDiagonal(ctx, xTop, yTop, xBottom, yBottom, offsets, halfThick);
     }
