@@ -1276,6 +1276,40 @@
                                 <TextBlock Text="• Lõi đọc pin thiết bị 2.4 GHz/Bluetooth dựa trên Wireless-Device-Battery-Monitor (krisgfx9, GPL-3.0)." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0" />
                             </StackPanel>
                         </Border>
+
+                        <TextBlock Text="Giấy phép mã nguồn mở &amp; Phông chữ" Style="{StaticResource SettingsGroupHeaderStyle}" Margin="12,16,0,6" />
+                        <Border Style="{StaticResource SettingsInsetCardStyle}" Padding="16">
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding OpenSourceLicenseItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Name}"
+                                                           FontFamily="{StaticResource AppFontFamily}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding License}"
+                                                           FontFamily="{StaticResource AppFontFamily}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           Margin="12,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button HorizontalAlignment="Left"
+                                        Margin="0,12,0,0"
+                                        Content="Mở thư mục giấy phép"
+                                        Style="{StaticResource SubtleActionPillStyle}"
+                                        AutomationProperties.Name="Mở thư mục giấy phép phông chữ"
+                                        Command="{Binding OpenFontLicensesFolderCommand}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- ==================== 2. APPEARANCE ==================== -->
@@ -1746,8 +1780,389 @@
                         </Border>
 
                         <TextBlock Text="Đồng hồ" Style="{StaticResource SettingsGroupHeaderStyle}" />
-                        <Border Style="{StaticResource SettingsInsetCardStyle}">
+                        <Border Style="{StaticResource SettingsInsetCardStyle}" Padding="16,14,16,6">
                             <StackPanel>
+                                <!-- 1. Live Clock Preview + Bình thường (36) | Siêu mỏng (24) -->
+                                <Border Background="{DynamicResource InputBgBrush}"
+                                        BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="16,20,16,14"
+                                        Margin="0,0,0,14"
+                                        ClipToBounds="False">
+                                    <StackPanel HorizontalAlignment="Center" ClipToBounds="False">
+                                        <Border MinWidth="112"
+                                                Background="{DynamicResource NotchBgBrush}"
+                                                BorderBrush="{DynamicResource ShellRimBrush}"
+                                                BorderThickness="1"
+                                                HorizontalAlignment="Center"
+                                                ClipToBounds="False">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Height" Value="36" />
+                                                    <Setter Property="CornerRadius" Value="18" />
+                                                    <Setter Property="Padding" Value="16,0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsClockPreviewUltraThin}" Value="True">
+                                                            <Setter Property="Height" Value="24" />
+                                                            <Setter Property="CornerRadius" Value="12" />
+                                                            <Setter Property="Padding" Value="12,0" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        ClipToBounds="False">
+                                                <TextBlock Text="{Binding ClockPreviewDate}"
+                                                           FontFamily="{Binding ClockPreviewDateFontFamily}"
+                                                           FontStretch="{Binding ClockPreviewDateFontStretch}"
+                                                           Foreground="{Binding ClockPreviewDateBrush}"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Setter Property="FontSize" Value="11" />
+                                                            <Setter Property="Margin" Value="0,0,8,0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ShowClockDateOnPill}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsClockPreviewUltraThin}" Value="True">
+                                                                    <Setter Property="FontSize" Value="9.5" />
+                                                                    <Setter Property="Margin" Value="0,0,6,0" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <controls:ClockFaceText Text="{Binding ClockPreviewTime}"
+                                                                        ClockStyle="{Binding SelectedClockStyle}"
+                                                                        WeightStep="{Binding ClockWeightStep}"
+                                                                        SurfaceKind="{Binding ActiveClockPreviewSurface}"
+                                                                        ColorHex="{Binding ClockColorHex}"
+                                                                        ColorShade="{Binding ClockColorShade}"
+                                                                        Material="{Binding ActiveClockMaterial}"
+                                                                        IslandTheme="{Binding ActiveIslandThemeForPreview}"
+                                                                        IsHighContrast="{Binding IsHighContrastActive}"
+                                                                        ReduceTransparency="{Binding IsReduceTransparencyActive}"
+                                                                        ClipToBounds="False"
+                                                                        VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <controls:SegmentedControl Options="{Binding ClockPreviewSurfaceOptions}"
+                                                                   SelectedValue="{Binding SelectedClockPreviewSurface, Mode=TwoWay}"
+                                                                   HorizontalAlignment="Center"
+                                                                   MinWidth="268"
+                                                                   Margin="0,16,0,0"
+                                                                   AutomationProperties.Name="Chế độ xem trước chiều cao đồng hồ" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 2. Phông chữ & Màu header + 4x2 grid of "12" tiles -->
+                                <TextBlock Text="Phông chữ &amp; Màu"
+                                           FontFamily="{StaticResource AppFontFamily}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,8" />
+
+                                <ItemsControl x:Name="ClockStyleGrid"
+                                              ItemsSource="{Binding ClockStyleOptions}"
+                                              KeyboardNavigation.TabNavigation="Once"
+                                              KeyboardNavigation.DirectionalNavigation="Contained"
+                                              PreviewKeyDown="ClockStyleGrid_PreviewKeyDown"
+                                              Margin="-4,0,-4,12">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Margin="4"
+                                                    Height="62"
+                                                    Cursor="Hand"
+                                                    FocusVisualStyle="{StaticResource RoundedFocusVisualStyle}"
+                                                    AutomationProperties.Name="{Binding NarratorNameVi}"
+                                                    ToolTip="{Binding DisplayName}"
+                                                    Command="{Binding DataContext.SelectClockStyleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding Style}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="TileBorder"
+                                                                CornerRadius="12"
+                                                                Background="Transparent"
+                                                                BorderBrush="Transparent"
+                                                                BorderThickness="1"
+                                                                Padding="6,6,6,4"
+                                                                ClipToBounds="False"
+                                                                SnapsToDevicePixels="True">
+                                                            <Grid ClipToBounds="False">
+                                                                <Grid.RowDefinitions>
+                                                                    <RowDefinition Height="*" />
+                                                                    <RowDefinition Height="Auto" />
+                                                                </Grid.RowDefinitions>
+                                                                <controls:ClockFaceText Grid.Row="0"
+                                                                                        Text="12"
+                                                                                        ClockStyle="{Binding Style}"
+                                                                                        WeightStep="0"
+                                                                                        SurfaceKind="Swatch12"
+                                                                                        ColorHex="{Binding DataContext.ClockColorHex, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        ColorShade="{Binding DataContext.ClockColorShade, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        Material="{Binding DataContext.ActiveClockMaterial, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        IslandTheme="{Binding DataContext.ActiveIslandThemeForPreview, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        IsHighContrast="{Binding DataContext.IsHighContrastActive, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        ReduceTransparency="{Binding DataContext.IsReduceTransparencyActive, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        ClipToBounds="False"
+                                                                                        HorizontalAlignment="Center"
+                                                                                        VerticalAlignment="Center" />
+                                                                <TextBlock x:Name="TileLabel"
+                                                                           Grid.Row="1"
+                                                                           Text="{Binding DisplayName}"
+                                                                           FontFamily="{StaticResource AppFontFamily}"
+                                                                           FontSize="10"
+                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                           HorizontalAlignment="Center"
+                                                                           Margin="0,2,0,0" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="TileBorder" Property="Background" Value="{DynamicResource CardHoverBgBrush}" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter TargetName="TileBorder" Property="Background" Value="{DynamicResource NavActiveBgBrush}" />
+                                                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
+                                                                <Setter TargetName="TileLabel" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                                <Setter TargetName="TileLabel" Property="FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- 3. Tapered Weight Slider -->
+                                <StackPanel Margin="0,0,0,12">
+                                    <controls:TaperedWeightSlider Value="{Binding ClockWeightSliderValue, Mode=TwoWay}"
+                                                                  IsEnabled="{Binding IsClockWeightSliderEnabled}"
+                                                                  AutomationProperties.Name="Độ đậm chữ đồng hồ" />
+                                    <TextBlock Text="Rails dùng độ dày cố định"
+                                               Margin="0,2,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsRowCaptionStyle}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsRailsClockStyleSelected}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+
+                                <!-- 4. 8 Preset Swatches + Custom Rainbow Picker Button -->
+                                <StackPanel Margin="0,0,0,10">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <ItemsControl ItemsSource="{Binding ClockPresetColorOptions}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Width="28"
+                                                            Height="28"
+                                                            Margin="0,0,8,0"
+                                                            Cursor="Hand"
+                                                            FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                                            AutomationProperties.Name="{Binding NameVi}"
+                                                            ToolTip="{Binding NameVi}"
+                                                            Command="{Binding DataContext.SelectClockPresetColorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding Hex}">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Grid Width="28" Height="28" Background="Transparent">
+                                                                    <Ellipse x:Name="OuterRing"
+                                                                             Width="28"
+                                                                             Height="28"
+                                                                             Stroke="Transparent"
+                                                                             StrokeThickness="2" />
+                                                                    <Ellipse Width="20"
+                                                                             Height="20"
+                                                                             Fill="{Binding SwatchBrush}"
+                                                                             Stroke="#26FFFFFF"
+                                                                             StrokeThickness="0.75"
+                                                                             HorizontalAlignment="Center"
+                                                                             VerticalAlignment="Center" />
+                                                                </Grid>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="OuterRing" Property="Stroke" Value="#55FFFFFF" />
+                                                                    </Trigger>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter TargetName="OuterRing" Property="Stroke" Value="#FFFFFFFF" />
+                                                                    </DataTrigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <Button x:Name="CustomClockColorButton"
+                                                Width="28"
+                                                Height="28"
+                                                Cursor="Hand"
+                                                FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                                AutomationProperties.Name="Chọn màu đồng hồ tùy chỉnh"
+                                                ToolTip="Màu tùy chỉnh"
+                                                Click="CustomClockColorButton_Click">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Grid Width="28" Height="28" Background="Transparent">
+                                                        <Ellipse x:Name="CustomOuterRing"
+                                                                 Width="28"
+                                                                 Height="28"
+                                                                 Stroke="Transparent"
+                                                                 StrokeThickness="2" />
+                                                        <Ellipse Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Ellipse.Fill>
+                                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                                    <GradientStop Color="#FFFF5E62" Offset="0.00" />
+                                                                    <GradientStop Color="#FFFCD34D" Offset="0.25" />
+                                                                    <GradientStop Color="#FF6EE7B7" Offset="0.50" />
+                                                                    <GradientStop Color="#FF7DD3FC" Offset="0.75" />
+                                                                    <GradientStop Color="#FFD8B4FE" Offset="1.00" />
+                                                                </LinearGradientBrush>
+                                                            </Ellipse.Fill>
+                                                        </Ellipse>
+                                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource CardBgBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="CustomOuterRing" Property="Stroke" Value="#55FFFFFF" />
+                                                        </Trigger>
+                                                        <DataTrigger Binding="{Binding IsCustomClockColorSelected}" Value="True">
+                                                            <Setter TargetName="CustomOuterRing" Property="Stroke" Value="#FFFFFFFF" />
+                                                        </DataTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+
+                                        <controls:ClockColorPickerPopover x:Name="ClockColorPickerPopover"
+                                                                          PlacementTarget="{Binding ElementName=CustomClockColorButton}"
+                                                                          ColorHex="{Binding ClockColorHex, Mode=TwoWay}"
+                                                                          IsColorContrastClamped="{Binding IsClockColorContrastClamped}"
+                                                                          ResetCommand="{Binding ResetClockColorCommand}" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="Đã tự tăng độ sáng để dễ đọc"
+                                               FontFamily="{StaticResource AppFontFamily}"
+                                               FontSize="11"
+                                               Foreground="#FCD34D"
+                                               Margin="0,6,0,0"
+                                               Visibility="{Binding IsClockColorContrastClamped, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+
+                                <!-- 5. Shade Slider (0.0..1.0) -->
+                                <Grid Margin="0,2,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="Độ sắc"
+                                               FontFamily="{StaticResource AppFontFamily}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center" />
+                                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                                        <Border Height="4"
+                                                CornerRadius="2"
+                                                IsHitTestVisible="False"
+                                                VerticalAlignment="Center"
+                                                Margin="8,0">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                    <GradientStop Color="#45F5F7FB" Offset="0.0" />
+                                                    <GradientStop Color="#75FFFFFF" Offset="0.75" />
+                                                    <GradientStop Color="#A84F7CFF" Offset="1.0" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                        <Slider Minimum="0"
+                                                Maximum="1"
+                                                SmallChange="0.05"
+                                                LargeChange="0.1"
+                                                TickFrequency="0.01"
+                                                IsMoveToPointEnabled="True"
+                                                Height="24"
+                                                Cursor="Hand"
+                                                FocusVisualStyle="{StaticResource PillFocusVisualStyle}"
+                                                AutomationProperties.Name="Độ sắc màu đồng hồ"
+                                                Value="{Binding ClockColorShade, Mode=TwoWay}">
+                                            <Slider.Template>
+                                                <ControlTemplate TargetType="Slider">
+                                                    <Grid VerticalAlignment="Center" Background="Transparent">
+                                                        <Track x:Name="PART_Track">
+                                                            <Track.DecreaseRepeatButton>
+                                                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
+                                                                    <RepeatButton.Template>
+                                                                        <ControlTemplate TargetType="RepeatButton">
+                                                                            <Border Height="16" Background="Transparent" />
+                                                                        </ControlTemplate>
+                                                                    </RepeatButton.Template>
+                                                                </RepeatButton>
+                                                            </Track.DecreaseRepeatButton>
+                                                            <Track.IncreaseRepeatButton>
+                                                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" IsTabStop="False">
+                                                                    <RepeatButton.Template>
+                                                                        <ControlTemplate TargetType="RepeatButton">
+                                                                            <Border Height="16" Background="Transparent" />
+                                                                        </ControlTemplate>
+                                                                    </RepeatButton.Template>
+                                                                </RepeatButton>
+                                                            </Track.IncreaseRepeatButton>
+                                                            <Track.Thumb>
+                                                                <Thumb Width="16" Height="16">
+                                                                    <Thumb.Template>
+                                                                        <ControlTemplate TargetType="Thumb">
+                                                                            <Ellipse Fill="{DynamicResource ToggleThumbBrush}" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="1.75" />
+                                                                        </ControlTemplate>
+                                                                    </Thumb.Template>
+                                                                </Thumb>
+                                                            </Track.Thumb>
+                                                        </Track>
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Slider.Template>
+                                        </Slider>
+                                    </Grid>
+                                </Grid>
+
+                                <!-- 6. Material SegmentedControl: Thủy tinh | Khối -->
+                                <Grid Margin="0,2,0,12">
+                                    <TextBlock Text="Chất liệu" Style="{StaticResource SettingsRowLabelStyle}" VerticalAlignment="Center" />
+                                    <controls:SegmentedControl HorizontalAlignment="Right"
+                                                               Width="210"
+                                                               Options="{Binding ClockMaterialOptions}"
+                                                               SelectedValue="{Binding SelectedClockMaterial, Mode=TwoWay}"
+                                                               AutomationProperties.Name="Chất liệu chữ đồng hồ" />
+                                </Grid>
+
+                                <Separator Background="{DynamicResource HairlineBrush}" />
+
+                                <!-- 7. Existing 3 toggles -->
                                 <Grid Margin="0,12">
                                     <TextBlock Text="Đồng hồ 24 giờ" Style="{StaticResource SettingsRowLabelStyle}" VerticalAlignment="Center" />
                                     <controls:ModernToggleSwitch HorizontalAlignment="Right" VerticalAlignment="Center"

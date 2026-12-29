@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,6 +16,7 @@ using FloatingIsland.Core.Notch;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Core.SystemFlyouts;
 using FloatingIsland.Core.Telegram;
+using FloatingIsland.Core.Theme;
 using FloatingIsland.Core.UI;
 using FloatingIsland.Core.Updates;
 using FloatingIsland.Platform.Media;
@@ -21,6 +25,43 @@ using FloatingIsland.Platform.Windowing;
 using Microsoft.Win32;
 
 namespace FloatingIsland.App.ViewModels;
+
+public sealed partial class ClockStyleOptionItemViewModel : ObservableObject
+{
+    public ClockFaceStyle Style { get; }
+    public string DisplayName { get; }
+    public string NarratorNameVi { get; }
+
+    [ObservableProperty] private bool _isSelected;
+
+    public ClockStyleOptionItemViewModel(ClockFaceStyleSpec spec)
+    {
+        Style = spec.Style;
+        DisplayName = spec.DisplayName;
+        NarratorNameVi = spec.NarratorNameVi;
+    }
+}
+
+public sealed partial class ClockPresetColorOptionItemViewModel : ObservableObject
+{
+    public string NameVi { get; }
+    public string Hex { get; }
+    public Brush SwatchBrush { get; }
+
+    [ObservableProperty] private bool _isSelected;
+
+    public ClockPresetColorOptionItemViewModel(ClockFacePresetColor preset)
+    {
+        NameVi = preset.NameVi;
+        Hex = preset.Hex;
+        ClockFaceMath.TryParseHexColor(preset.Hex, out var color);
+        var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
+        brush.Freeze();
+        SwatchBrush = brush;
+    }
+}
+
+public sealed record OpenSourceLicenseItem(string Name, string License);
 
 public enum SettingsSection
 {
@@ -310,6 +351,42 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private bool _antigravityHookModified;
     private bool _initialClaudeCodeHookEnabled;
     private bool _claudeCodeHookModified;
+    private bool _isSyncingClockWeight;
+
+    public ObservableCollection<ClockStyleOptionItemViewModel> ClockStyleOptions { get; } =
+        new(ClockFaceCatalog.Styles.Select(spec => new ClockStyleOptionItemViewModel(spec)));
+
+    public ObservableCollection<ClockPresetColorOptionItemViewModel> ClockPresetColorOptions { get; } =
+        new(ClockFaceCatalog.PresetColors.Select(preset => new ClockPresetColorOptionItemViewModel(preset)));
+
+    public IReadOnlyList<SegmentOption> ClockMaterialOptions { get; } = new[]
+    {
+        new SegmentOption("Thủy tinh", ClockFaceMaterial.Glass),
+        new SegmentOption("Khối", ClockFaceMaterial.Solid)
+    };
+
+    public IReadOnlyList<SegmentOption> ClockPreviewSurfaceOptions { get; } = new[]
+    {
+        new SegmentOption("Bình thường (36)", ClockFaceSurfaceKind.Preview36),
+        new SegmentOption("Siêu mỏng (24)", ClockFaceSurfaceKind.Preview24)
+    };
+
+    public IReadOnlyList<OpenSourceLicenseItem> OpenSourceLicenseItems { get; } = new[]
+    {
+        new OpenSourceLicenseItem("Wireless-Device-Battery-Monitor (krisgfx9)", "GPL-3.0"),
+        new OpenSourceLicenseItem("Inter", "SIL OFL 1.1"),
+        new OpenSourceLicenseItem("Nunito", "SIL OFL 1.1"),
+        new OpenSourceLicenseItem("Big Shoulders Stencil", "SIL OFL 1.1"),
+        new OpenSourceLicenseItem("Source Serif 4 18pt", "SIL OFL 1.1"),
+        new OpenSourceLicenseItem("Roboto Slab", "Apache 2.0"),
+        new OpenSourceLicenseItem("JetBrains Mono", "SIL OFL 1.1"),
+        new OpenSourceLicenseItem("Barlow Condensed", "SIL OFL 1.1")
+    };
+
+    public string FontLicensesSummary { get; } =
+        "Wireless-Device-Battery-Monitor (GPL-3.0) · Inter (SIL OFL 1.1) · Nunito (SIL OFL 1.1) · " +
+        "Big Shoulders Stencil (SIL OFL 1.1) · Source Serif 4 18pt (SIL OFL 1.1) · " +
+        "Roboto Slab (Apache 2.0) · JetBrains Mono (SIL OFL 1.1) · Barlow Condensed (SIL OFL 1.1)";
 
     public IReadOnlyList<SegmentOption> ShapeOptions { get; } = new[]
     {
@@ -418,10 +495,78 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _use24HourClock;
     [ObservableProperty] private bool _showClockSeconds;
     [ObservableProperty] private bool _showClockDateOnPill;
+    [ObservableProperty] private ClockFaceStyle _selectedClockStyle = ClockFaceStyle.Default;
+    [ObservableProperty] private int _clockWeightStep;
+    [ObservableProperty] private double _clockWeightSliderValue = 4.0;
+    [ObservableProperty] private string _clockColorHex = ClockFaceMath.DefaultColorHex;
+    [ObservableProperty] private double _clockColorShade = ClockFaceMath.DefaultShade;
+    [ObservableProperty] private object _selectedClockMaterial = ClockFaceMaterial.Solid;
+    [ObservableProperty] private object _selectedClockPreviewSurface = ClockFaceSurfaceKind.Preview36;
+    [ObservableProperty] private string _clockPreviewTime = "12:00";
+    [ObservableProperty] private string _clockPreviewDate = string.Empty;
+    [ObservableProperty] private bool _isHighContrastActive;
+    [ObservableProperty] private bool _isReduceTransparencyActive;
     [ObservableProperty] private double _animationSpeed;
     [ObservableProperty] private object _selectedScaleMode = true;
     [ObservableProperty] private double _islandScale = 1.0;
     [ObservableProperty] private string? _selectedMonitorDeviceName;
+
+    public bool IsClockWeightSliderEnabled => SelectedClockStyle != ClockFaceStyle.Rails;
+    public bool IsRailsClockStyleSelected => SelectedClockStyle == ClockFaceStyle.Rails;
+    public ClockFaceMaterial ActiveClockMaterial => SelectedClockMaterial is ClockFaceMaterial mat ? mat : ClockFaceMaterial.Solid;
+    public ClockFaceSurfaceKind ActiveClockPreviewSurface => SelectedClockPreviewSurface is ClockFaceSurfaceKind surf ? surf : ClockFaceSurfaceKind.Preview36;
+    public bool IsClockPreviewUltraThin => ActiveClockPreviewSurface == ClockFaceSurfaceKind.Preview24;
+    public IslandTheme ActiveIslandThemeForPreview => SelectedTheme is IslandTheme theme ? theme : IslandTheme.Obsidian;
+
+    public bool IsCustomClockColorSelected =>
+        !ClockPresetColorOptions.Any(p => string.Equals(p.Hex, ClockColorHex, StringComparison.OrdinalIgnoreCase));
+
+    public bool IsClockColorContrastClamped
+    {
+        get
+        {
+            ClockFaceMath.ResolveEffectiveColor(
+                ClockColorHex,
+                ClockColorShade,
+                ActiveClockMaterial,
+                ActiveIslandThemeForPreview,
+                out bool wasClamped);
+            return wasClamped;
+        }
+    }
+
+    public FontFamily ClockPreviewDateFontFamily => ClockFontRegistry.GetDateFontFamily(SelectedClockStyle);
+
+    public FontStretch ClockPreviewDateFontStretch
+    {
+        get
+        {
+            ClockFaceStyleSpec spec = ClockFaceCatalog.Get(SelectedClockStyle);
+            return spec.UsesInterDateFallback
+                ? FontStretches.Normal
+                : ClockFontRegistry.GetFontStretch(SelectedClockStyle);
+        }
+    }
+
+    public Brush ClockPreviewDateBrush
+    {
+        get
+        {
+            if (IsHighContrastActive)
+                return SystemColors.WindowTextBrush;
+
+            ArgbColor effective = ClockFaceMath.ResolveEffectiveColor(
+                ClockColorHex,
+                ClockColorShade,
+                ActiveClockMaterial,
+                ActiveIslandThemeForPreview,
+                out _);
+            byte alpha = ActiveIslandThemeForPreview == IslandTheme.LiquidGlass ? (byte)0xE0 : (byte)0xB8;
+            var brush = new SolidColorBrush(Color.FromArgb(alpha, effective.R, effective.G, effective.B));
+            brush.Freeze();
+            return brush;
+        }
+    }
 
     public bool IsManualScaleSelected => !Equals(SelectedScaleMode, true);
     public bool IsLiquidGlassSelected => Equals(SelectedTheme, IslandTheme.LiquidGlass);
@@ -708,6 +853,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Use24HourClock = _settings.Use24HourClock;
         ShowClockSeconds = _settings.ShowClockSeconds;
         ShowClockDateOnPill = _settings.ShowClockDateOnPill;
+        ClockFaceSettingsClamp.Normalize(_settings);
+        SelectedClockStyle = _settings.ClockStyle;
+        ClockWeightStep = _settings.ClockWeightStep;
+        SyncClockWeightSliderFromStep();
+        ClockColorHex = _settings.ClockColorHex;
+        ClockColorShade = _settings.ClockColorShade;
+        SelectedClockMaterial = _settings.ClockMaterial;
+        SyncClockStyleSelectionStates();
+        SyncClockPresetSelectionStates();
+        SyncAccessibilityState();
+        RefreshClockPreviewTime();
         AnimationSpeed = _settings.AnimationSpeed;
         SelectedScaleMode = _settings.AutoIslandScale;
         IslandScale = Math.Clamp(_settings.IslandScale, IslandScaleCalculator.MinScale, IslandScaleCalculator.MaxScale);
@@ -873,6 +1029,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsLiquidGlassSelected));
         OnPropertyChanged(nameof(LiquidGlassStatusNotice));
         OnPropertyChanged(nameof(HasLiquidGlassStatusNotice));
+        OnPropertyChanged(nameof(ActiveIslandThemeForPreview));
+        OnPropertyChanged(nameof(IsClockColorContrastClamped));
+        OnPropertyChanged(nameof(ClockPreviewDateBrush));
         ApplyVisualLive();
     }
     partial void OnSelectedLiquidGlassStyleChanged(object value) => ApplyVisualLive();
@@ -893,9 +1052,103 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnShowLyricsOnPillChanged(bool value) => ApplyVisualLive();
     partial void OnEnableEstimatedWordSweepChanged(bool value) => ApplyVisualLive();
     partial void OnEnableMusicSpectrumChanged(bool value) => ApplyVisualLive();
-    partial void OnUse24HourClockChanged(bool value) => ApplyVisualLive();
-    partial void OnShowClockSecondsChanged(bool value) => ApplyVisualLive();
+    partial void OnUse24HourClockChanged(bool value)
+    {
+        RefreshClockPreviewTime();
+        ApplyVisualLive();
+    }
+    partial void OnShowClockSecondsChanged(bool value)
+    {
+        RefreshClockPreviewTime();
+        ApplyVisualLive();
+    }
     partial void OnShowClockDateOnPillChanged(bool value) => ApplyVisualLive();
+
+    partial void OnSelectedClockStyleChanged(ClockFaceStyle value)
+    {
+        SyncClockStyleSelectionStates();
+        if (!_isLoading)
+        {
+            _isSyncingClockWeight = true;
+            try
+            {
+                ClockWeightStep = 0;
+            }
+            finally
+            {
+                _isSyncingClockWeight = false;
+            }
+        }
+        SyncClockWeightSliderFromStep();
+        OnPropertyChanged(nameof(IsClockWeightSliderEnabled));
+        OnPropertyChanged(nameof(IsRailsClockStyleSelected));
+        OnPropertyChanged(nameof(ClockPreviewDateFontFamily));
+        OnPropertyChanged(nameof(ClockPreviewDateFontStretch));
+        ApplyVisualLive();
+    }
+
+    partial void OnClockWeightStepChanged(int value)
+    {
+        if (_isSyncingClockWeight)
+            return;
+
+        SyncClockWeightSliderFromStep();
+        if (!_isLoading)
+            ApplyVisualLive();
+    }
+
+    partial void OnClockWeightSliderValueChanged(double value)
+    {
+        if (_isLoading || _isSyncingClockWeight || SelectedClockStyle == ClockFaceStyle.Rails)
+            return;
+
+        var spec = ClockFaceCatalog.Get(SelectedClockStyle);
+        int step = Math.Clamp((int)Math.Round(value), 1, spec.StaticWeights.Length);
+        _isSyncingClockWeight = true;
+        try
+        {
+            ClockWeightSliderValue = step;
+            ClockWeightStep = step;
+        }
+        finally
+        {
+            _isSyncingClockWeight = false;
+        }
+
+        ApplyVisualLive();
+    }
+
+    partial void OnClockColorHexChanged(string value)
+    {
+        SyncClockPresetSelectionStates();
+        OnPropertyChanged(nameof(IsCustomClockColorSelected));
+        OnPropertyChanged(nameof(IsClockColorContrastClamped));
+        OnPropertyChanged(nameof(ClockPreviewDateBrush));
+        ApplyVisualLive();
+    }
+
+    partial void OnClockColorShadeChanged(double value)
+    {
+        OnPropertyChanged(nameof(IsClockColorContrastClamped));
+        OnPropertyChanged(nameof(ClockPreviewDateBrush));
+        ApplyVisualLive();
+    }
+
+    partial void OnSelectedClockMaterialChanged(object value)
+    {
+        OnPropertyChanged(nameof(ActiveClockMaterial));
+        OnPropertyChanged(nameof(IsClockColorContrastClamped));
+        OnPropertyChanged(nameof(ClockPreviewDateBrush));
+        ApplyVisualLive(saveImmediately: !_isLoading);
+    }
+
+    partial void OnSelectedClockPreviewSurfaceChanged(object value)
+    {
+        OnPropertyChanged(nameof(ActiveClockPreviewSurface));
+        OnPropertyChanged(nameof(IsClockPreviewUltraThin));
+    }
+
+    partial void OnIsHighContrastActiveChanged(bool value) => OnPropertyChanged(nameof(ClockPreviewDateBrush));
     partial void OnAnimationSpeedChanged(double value) => ApplyVisualLive();
     partial void OnSelectedScaleModeChanged(object value)
     {
@@ -1415,7 +1668,134 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ApplyVisualLive();
     }
 
-    private void ApplyVisualLive()
+    [RelayCommand]
+    private void SelectClockStyle(ClockFaceStyle style)
+    {
+        if (!Enum.IsDefined(style))
+            return;
+
+        if (SelectedClockStyle == style)
+        {
+            _isSyncingClockWeight = true;
+            try
+            {
+                ClockWeightStep = 0;
+            }
+            finally
+            {
+                _isSyncingClockWeight = false;
+            }
+            SyncClockWeightSliderFromStep();
+        }
+        else
+        {
+            SelectedClockStyle = style;
+        }
+
+        ApplyVisualLive(saveImmediately: true);
+    }
+
+    [RelayCommand]
+    private void SelectClockPresetColor(string? hex)
+    {
+        if (!ClockFaceMath.TryParseHexColor(hex, out var parsed))
+            return;
+
+        ClockColorHex = $"#{parsed.R:X2}{parsed.G:X2}{parsed.B:X2}";
+        ApplyVisualLive(saveImmediately: true);
+    }
+
+    [RelayCommand]
+    private void ResetClockColor()
+    {
+        ClockColorHex = ClockFaceMath.DefaultColorHex;
+        ClockColorShade = ClockFaceMath.DefaultShade;
+        ApplyVisualLive(saveImmediately: true);
+    }
+
+    [RelayCommand]
+    private void OpenFontLicensesFolder()
+    {
+        try
+        {
+            string fontsDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts");
+            if (Directory.Exists(fontsDir))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = fontsDir,
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch
+        {
+            // Non-fatal if shell explorer cannot open the directory.
+        }
+    }
+
+    public void RefreshClockPreviewTime()
+    {
+        DateTime now = DateTime.Now;
+        string fmt = Use24HourClock
+            ? (ShowClockSeconds ? "HH:mm:ss" : "HH:mm")
+            : (ShowClockSeconds ? "hh:mm:ss tt" : "hh:mm tt");
+        ClockPreviewTime = now.ToString(fmt);
+        ClockPreviewDate = now.ToString("ddd, dd/MM");
+    }
+
+    public void SyncAccessibilityState()
+    {
+        IsHighContrastActive = SystemParameters.HighContrast;
+        IsReduceTransparencyActive = IsWindowsTransparencyReduced();
+    }
+
+    private static bool IsWindowsTransparencyReduced()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("EnableTransparency") is int val && val == 0)
+                return true;
+        }
+        catch
+        {
+            // Default to transparency enabled if registry cannot be read.
+        }
+        return false;
+    }
+
+    private void SyncClockStyleSelectionStates()
+    {
+        foreach (var item in ClockStyleOptions)
+            item.IsSelected = item.Style == SelectedClockStyle;
+    }
+
+    private void SyncClockPresetSelectionStates()
+    {
+        foreach (var item in ClockPresetColorOptions)
+            item.IsSelected = string.Equals(item.Hex, ClockColorHex, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SyncClockWeightSliderFromStep()
+    {
+        var spec = ClockFaceCatalog.Get(SelectedClockStyle);
+        double target = spec.UsesVectorRails || ClockWeightStep <= 0
+            ? spec.DefaultWeightStep
+            : Math.Clamp(ClockWeightStep, 1, spec.StaticWeights.Length);
+
+        _isSyncingClockWeight = true;
+        try
+        {
+            ClockWeightSliderValue = target;
+        }
+        finally
+        {
+            _isSyncingClockWeight = false;
+        }
+    }
+
+    private void ApplyVisualLive(bool saveImmediately = false)
     {
         if (_isLoading)
             return;
@@ -1444,6 +1824,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _settings.Use24HourClock = Use24HourClock;
         _settings.ShowClockSeconds = ShowClockSeconds;
         _settings.ShowClockDateOnPill = ShowClockDateOnPill;
+        _settings.ClockStyle = Enum.IsDefined(SelectedClockStyle) ? SelectedClockStyle : ClockFaceStyle.Default;
+        _settings.ClockWeightStep = Math.Clamp(ClockWeightStep, 0, 5);
+        _settings.ClockColorHex = ClockFaceMath.TryParseHexColor(ClockColorHex, out var validClockColor)
+            ? $"#{validClockColor.R:X2}{validClockColor.G:X2}{validClockColor.B:X2}"
+            : ClockFaceMath.DefaultColorHex;
+        _settings.ClockColorShade = LiquidGlassSettingsClamp.ClampUnit(ClockColorShade, ClockFaceMath.DefaultShade);
+        _settings.ClockMaterial = ActiveClockMaterial;
         _settings.AnimationSpeed = Math.Clamp(AnimationSpeed, 0.5, 2.0);
         _settings.AutoIslandScale = SelectedScaleMode is bool auto ? auto : true;
         _settings.IslandScale = Math.Clamp(Math.Round(IslandScale * 20.0) / 20.0, IslandScaleCalculator.MinScale, IslandScaleCalculator.MaxScale);
@@ -1459,7 +1846,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         VisualSettingsChanged?.Invoke();
 
         _visualSaveTimer.Stop();
-        _visualSaveTimer.Start();
+        if (saveImmediately)
+        {
+            try { _settingsStore.Save(_settings); } catch { }
+        }
+        else
+        {
+            _visualSaveTimer.Start();
+        }
     }
 
     public void SyncGameModeFromExternal(bool enabled)
