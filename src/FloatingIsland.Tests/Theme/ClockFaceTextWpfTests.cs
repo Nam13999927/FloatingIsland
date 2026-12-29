@@ -208,6 +208,34 @@ public sealed class ClockFaceTextWpfTests
     }
 
     [Fact]
+    public void RailsGlass_UsesHairlineRimAndSkipsInnerHighlightToPreserveRailGaps()
+    {
+        RunOnStaThread(() =>
+        {
+            EnsureWpfApplicationPackUriSupport();
+
+            foreach (var surface in new[] { ClockFaceSurfaceKind.Pill36, ClockFaceSurfaceKind.UltraThin24, ClockFaceSurfaceKind.Swatch12 })
+            {
+                var control = new ClockFaceText
+                {
+                    Text = "08:41",
+                    ClockStyle = ClockFaceStyle.Rails,
+                    SurfaceKind = surface,
+                    Material = ClockFaceMaterial.Glass,
+                    IslandTheme = IslandTheme.LiquidGlass
+                };
+
+                _ = RenderControl(control);
+
+                Assert.NotNull(control.LastRimPen);
+                Assert.True(control.LastRimPen!.Thickness <= 0.30,
+                    $"Rails {surface} rim thickness {control.LastRimPen.Thickness:F2} is too thick and blurs rail gaps.");
+                Assert.Null(control.LastInnerHighlightPen);
+            }
+        });
+    }
+
+    [Fact]
     public void ClockFaceMeasurer_LockedWidthIsAtLeastAsWideAsLiveTime()
     {
         RunOnStaThread(() =>

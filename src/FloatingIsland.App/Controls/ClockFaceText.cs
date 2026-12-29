@@ -184,6 +184,8 @@ public sealed class ClockFaceText : FrameworkElement
     internal double LastRenderedWidth => _cache?.TotalWidth ?? 0.0;
     internal IReadOnlyList<double> LastDigitXOffsets => _cache?.DigitXOffsets ?? Array.Empty<double>();
     internal Brush? LastSolidBrush => _cache?.SolidBrush;
+    internal Pen? LastRimPen => _cache?.RimPen;
+    internal Pen? LastInnerHighlightPen => _cache?.InnerHighlightPen;
 
     internal void RenderForTests(DrawingContext dc) => OnRender(dc);
 
@@ -290,7 +292,11 @@ public sealed class ClockFaceText : FrameworkElement
             : CreateFrozenSolidBrush(appearance.SolidColor);
 
         GlassResources? glassResources = appearance.GlassSpec is not null
-            ? CreateGlassResources(appearance.GlassSpec, appearance.GlassTintColor)
+            ? CreateGlassResources(
+                appearance.Spec.UsesVectorRails
+                    ? AdaptGlassSpecForRails(appearance.GlassSpec, appearance.Surface)
+                    : appearance.GlassSpec,
+                appearance.GlassTintColor)
             : null;
 
         _cache = new CachedRenderData
@@ -541,6 +547,35 @@ public sealed class ClockFaceText : FrameworkElement
         }
 
         return (resultGeometry, cursorX, metrics.LineHeight, cellOffsets);
+    }
+
+    private static ClockFaceGlassLayerSpec AdaptGlassSpecForRails(
+        ClockFaceGlassLayerSpec spec,
+        ClockFaceSurfaceKind surface)
+    {
+        bool isCompact24 = surface is ClockFaceSurfaceKind.UltraThin24 or ClockFaceSurfaceKind.Preview24;
+        bool isPill36 = surface == ClockFaceSurfaceKind.Pill36;
+
+        // MultiRail ribbons are ~0.53 DIP thick at 18.5px (TwoRail ~0.54 DIP at 13.5px).
+        // Full-font rim/inner-highlight pens balloon across adjacent rail gaps, so use
+        // a delicate hairline bevel and drop the inner highlight pass to keep gaps razor sharp.
+        double rimThickness = isCompact24 ? 0.14 : (isPill36 ? 0.20 : 0.28);
+        double groundingOffsetY = Math.Min(spec.GroundingOffsetY, isCompact24 ? 0.30 : 0.40);
+        double bodyTop = Math.Clamp(spec.BodyOpacityTop + 0.14, 0.0, 0.99);
+        double bodyBottom = Math.Clamp(Math.Max(bodyTop, spec.BodyOpacityBottom + 0.14), 0.0, 0.99);
+
+        return spec with
+        {
+            GroundingOffsetY = groundingOffsetY,
+            BodyOpacityTop = bodyTop,
+            BodyOpacityBottom = bodyBottom,
+            DrawInnerHighlight = false,
+            InnerHighlightAlpha = 0.0,
+            RimThickness = rimThickness,
+            RimTopLeftAlpha = Math.Min(spec.RimTopLeftAlpha, 0.62),
+            RimMidAlpha = Math.Min(spec.RimMidAlpha, 0.16),
+            RimBottomRightAlpha = Math.Min(spec.RimBottomRightAlpha, 0.38)
+        };
     }
 
     private static GlassResources CreateGlassResources(ClockFaceGlassLayerSpec spec, ArgbColor tint)
