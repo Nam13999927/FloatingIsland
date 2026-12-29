@@ -56,7 +56,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\Fonts\*.ttf" />
+    <Resource Include="Assets\Fonts\**\*.ttf" />
+    <Content Include="Assets\Fonts\**\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\Agents\*.png" />
     <Resource Include="Assets\Logo\floatingisland.ico" />
     <Resource Include="Assets\Logo\floatingisland-logo-512.png" />

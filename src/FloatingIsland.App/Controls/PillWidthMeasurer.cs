@@ -6,8 +6,9 @@ namespace FloatingIsland.App.Controls;
 
 public static class PillWidthMeasurer
 {
-    private static readonly FontFamily InterFamily =
-        new("pack://application:,,,/Assets/Fonts/#Inter, Segoe UI Variable Display, Segoe UI");
+    private static readonly FontFamily InterFamily = new(
+        new Uri("pack://application:,,,/FloatingIsland;component/"),
+        "./Assets/Fonts/Inter/#Inter, Segoe UI Variable Display, Segoe UI");
 
     public static double MeasureTextWidth(string? text, double fontSize, FontWeight fontWeight, double pixelsPerDip)
     {
