@@ -11,6 +11,7 @@ publish/
 
 # Superpowers scratch
 .superpowers/
+.worktrees/
 
 # Local secrets / dev artifacts
 *.pfx
