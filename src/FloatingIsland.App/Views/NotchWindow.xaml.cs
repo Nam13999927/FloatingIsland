@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -65,6 +66,7 @@ public partial class NotchWindow : Window
         totalMemoryBytes > thresholdBytes;
     private readonly ExpandingNavTabButton[] _navTabButtons;
     private GlobalHotkeyService? _globalHotkeyService;
+    private IslandThemeService? _themeService;
     private WpfClipboardMonitor? _clipboardMonitor;
     private DateTimeOffset _lastClipboardTimeRefresh = DateTimeOffset.MinValue;
 
@@ -862,6 +864,34 @@ public partial class NotchWindow : Window
             service.Attach(_hwnd);
     }
 
+    public void AttachThemeService(IslandThemeService? themeService)
+    {
+        if (_themeService is not null)
+            _themeService.EnvironmentStateChanged -= OnThemeEnvironmentStateChanged;
+
+        _themeService = themeService;
+        if (_themeService is not null)
+        {
+            _themeService.EnvironmentStateChanged += OnThemeEnvironmentStateChanged;
+            SetLiquidGlassEnvironment(_themeService.IsHighContrastActive, _themeService.IsReduceTransparencyActive);
+        }
+    }
+
+    private void OnThemeEnvironmentStateChanged()
+    {
+        if (_themeService is null)
+            return;
+
+        if (Dispatcher.CheckAccess())
+            SetLiquidGlassEnvironment(_themeService.IsHighContrastActive, _themeService.IsReduceTransparencyActive);
+        else
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_themeService is not null)
+                    SetLiquidGlassEnvironment(_themeService.IsHighContrastActive, _themeService.IsReduceTransparencyActive);
+            });
+    }
+
     public async Task CollapseForCaptureAsync()
     {
         await Dispatcher.InvokeAsync(() =>
@@ -897,6 +927,7 @@ public partial class NotchWindow : Window
         bool changed = _isHighContrastActive != isHighContrast || _isReduceTransparencyActive != reduceTransparency;
         _isHighContrastActive = isHighContrast;
         _isReduceTransparencyActive = reduceTransparency;
+        _viewModel.SyncAccessibilityState(isHighContrast, reduceTransparency);
         SyncLiquidGlassButtonScope();
         if (changed)
             _liquidGlassFallbackLatched = false;
@@ -1414,6 +1445,8 @@ public partial class NotchWindow : Window
         else if (e.PropertyName is nameof(NotchViewModel.ToastTitle)
                  or nameof(NotchViewModel.ToastSubtitle)
                  or nameof(NotchViewModel.ShowClockDateOnPill)
+                 or nameof(NotchViewModel.ClockStyle)
+                 or nameof(NotchViewModel.ClockWeightStep)
                  or nameof(NotchViewModel.ActiveSatelliteKind)
                  or nameof(NotchViewModel.InlineActivityKind)
                  or nameof(NotchViewModel.IsNotchShape)
@@ -2146,12 +2179,20 @@ public partial class NotchWindow : Window
                 }
                 else
                 {
-                    double clockW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.ClockTime, 11.0, FontWeights.Medium, dpi);
-                    w = PillLayoutMath.ComputePillWidth(0, clockW, 0, 0, 96.0, 132.0);
+                    w = ComputeLockedClockPillWidth(
+                        isUltraThin: true,
+                        showDate: false,
+                        dateText: null,
+                        use24Hour: _settings.Use24HourClock,
+                        showSeconds: _settings.ShowClockSeconds,
+                        culture: CultureInfo.CurrentCulture,
+                        style: _viewModel.ClockStyle,
+                        weightStep: _viewModel.ClockWeightStep,
+                        pixelsPerDip: dpi);
                 }
                 w = isPill
-                    ? PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.ShowStandaloneMicDot, 160.0, _viewModel.HasDualPrivacyDots)
-                    : PillLayoutMath.AddNotchInlineIndicatorsWidth(w, _viewModel.HasInlineActivity, _viewModel.ShowStandaloneMicDot, 132.0);
+                    ? PillLayoutMath.AddMicIndicatorWidth(w, _viewModel.ShowStandaloneMicDot, 160.0 + PillLayoutMath.MicIndicatorExtraWidth, _viewModel.HasDualPrivacyDots)
+                    : PillLayoutMath.AddNotchInlineIndicatorsWidth(w, _viewModel.HasInlineActivity, _viewModel.ShowStandaloneMicDot, 160.0);
                 h = 24.0;
                 topOffset = isPill ? 6.0 : 0.0;
                 corner = 12.0;
@@ -2621,19 +2662,73 @@ public partial class NotchWindow : Window
 
             default: // Clock
                 {
-                    double clockW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.ClockTime, 15.0, FontWeights.Medium, dpi);
-                    if (_viewModel.ShowClockDateOnPill)
-                    {
-                        double dateW = PillWidthMeasurer.MeasureTextWidth(_viewModel.NowTab.ClockDate, 11.0, FontWeights.Regular, dpi);
-                        double w = PillLayoutMath.ComputePillWidth(0.0, dateW + clockW, 0.0, 8.0, 196.0, 240.0);
-                        w = AddTrailingWidth(w, 240.0);
-                        return (w, 36.0, notchEar);
-                    }
-                    double simpleW = PillLayoutMath.ComputePillWidth(0.0, clockW, 0.0, 0.0, 132.0, 168.0);
-                    simpleW = AddTrailingWidth(simpleW, 168.0);
-                    return (simpleW, 36.0, notchEar);
+                    bool showDate = _viewModel.ShowClockDateOnPill;
+                    double baseMax = showDate ? 284.0 : 196.0;
+                    double clockPillW = ComputeLockedClockPillWidth(
+                        isUltraThin: false,
+                        showDate: showDate,
+                        dateText: showDate ? _viewModel.NowTab.ClockDate : null,
+                        use24Hour: _settings.Use24HourClock,
+                        showSeconds: _settings.ShowClockSeconds,
+                        culture: CultureInfo.CurrentCulture,
+                        style: _viewModel.ClockStyle,
+                        weightStep: _viewModel.ClockWeightStep,
+                        pixelsPerDip: dpi);
+                    clockPillW = AddTrailingWidth(clockPillW, baseMax);
+                    return (clockPillW, 36.0, notchEar);
                 }
         }
+    }
+
+    internal static double ComputeLockedClockPillWidth(
+        bool isUltraThin,
+        bool showDate,
+        string? dateText,
+        bool use24Hour,
+        bool showSeconds,
+        CultureInfo culture,
+        ClockFaceStyle style,
+        int weightStep,
+        double pixelsPerDip)
+    {
+        ClockFaceSurfaceKind surface = isUltraThin ? ClockFaceSurfaceKind.UltraThin24 : ClockFaceSurfaceKind.Pill36;
+        double clockW = ClockFaceMeasurer.MeasureLockedClockWidth(
+            use24Hour,
+            showSeconds,
+            culture,
+            style,
+            weightStep,
+            surface,
+            pixelsPerDip);
+
+        if (isUltraThin)
+            return PillLayoutMath.ComputePillWidth(0.0, clockW, 0.0, 0.0, 96.0, 160.0);
+
+        if (showDate)
+        {
+            double dateW = MeasureClockDateWidth(dateText, style, culture, pixelsPerDip);
+            return PillLayoutMath.ComputePillWidth(0.0, dateW + clockW, 0.0, 8.0, 196.0, 284.0);
+        }
+
+        return PillLayoutMath.ComputePillWidth(0.0, clockW, 0.0, 0.0, 132.0, 196.0);
+    }
+
+    private static double MeasureClockDateWidth(
+        string? dateText,
+        ClockFaceStyle style,
+        CultureInfo culture,
+        double pixelsPerDip)
+    {
+        if (string.IsNullOrEmpty(dateText))
+            return 0.0;
+
+        ClockFaceStyleSpec spec = ClockFaceCatalog.Get(style);
+        FontFamily family = ClockFontRegistry.GetDateFontFamily(style);
+        FontStretch stretch = spec.UsesInterDateFallback
+            ? FontStretches.Normal
+            : ClockFontRegistry.GetFontStretch(style);
+        var typeface = new Typeface(family, FontStyles.Normal, FontWeights.Regular, stretch);
+        return Math.Ceiling(ClockFaceMeasurer.MeasureRunAdvance(dateText, typeface, 11.0, culture, pixelsPerDip));
     }
 
     private (double Width, double Height) GetExpandedSizeForTab(NotchTabKind tab)
@@ -3680,6 +3775,11 @@ public partial class NotchWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        if (_themeService is not null)
+        {
+            _themeService.EnvironmentStateChanged -= OnThemeEnvironmentStateChanged;
+            _themeService = null;
+        }
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemParameters.StaticPropertyChanged -= OnSystemParametersPropertyChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;

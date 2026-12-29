@@ -275,11 +275,7 @@ public partial class App : Application
         };
 
         _notchWindow = new NotchWindow(_settings, notchVm, _clipboardStore);
-        _notchWindow.SetLiquidGlassEnvironment(_themeService.IsHighContrastActive, _themeService.IsReduceTransparencyActive);
-        _themeService.EnvironmentStateChanged += () =>
-        {
-            _notchWindow?.SetLiquidGlassEnvironment(_themeService.IsHighContrastActive, _themeService.IsReduceTransparencyActive);
-        };
+        _notchWindow.AttachThemeService(_themeService);
         _notchWindow.AttachGlobalHotkeyService(_globalHotkeyService);
         _notchWindow.MonitorConfigurationChanged += () =>
         {
