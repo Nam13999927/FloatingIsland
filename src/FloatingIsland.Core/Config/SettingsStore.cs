@@ -69,6 +69,7 @@ public sealed class SettingsStore
             settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(settings.BatteryDefaultCriticalThresholdPercent, 5, 30);
             settings.BatteryDevicePreferences ??= new();
             LiquidGlassSettingsClamp.Normalize(settings);
+            ClockFaceSettingsClamp.Normalize(settings);
             return settings;
         }
         catch
@@ -81,6 +82,7 @@ public sealed class SettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
         LiquidGlassSettingsClamp.Normalize(settings);
+        ClockFaceSettingsClamp.Normalize(settings);
 
         var dir = Path.GetDirectoryName(SettingsPath);
         if (!string.IsNullOrEmpty(dir))

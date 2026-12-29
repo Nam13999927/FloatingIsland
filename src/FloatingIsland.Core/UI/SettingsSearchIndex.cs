@@ -37,6 +37,8 @@ public static class SettingsSearchIndex
             "Giới thiệu & Cập nhật", "Cài đặt chung › Giới thiệu & Cập nhật", "about update phien ban github release notes tu kiem tra gpl"),
         new("general.autoupdate", SettingsSectionId.General, SettingsSubPageId.AboutUpdate,
             "Tự kiểm tra cập nhật", "Cài đặt chung › Giới thiệu & Cập nhật", "auto update check release"),
+        new("about.licenses", SettingsSectionId.General, SettingsSubPageId.AboutUpdate,
+            "Giấy phép mã nguồn mở & Phông chữ", "Cài đặt chung › Giới thiệu & Cập nhật", "giay phep phong chu license ofl apache font google fonts third party notices"),
 
         // 2. Appearance
         new("appearance.root", SettingsSectionId.Appearance, SettingsSubPageId.None,
@@ -83,6 +85,10 @@ public static class SettingsSearchIndex
             "Hiển thị giây trên đồng hồ", "Nhạc & Đồng hồ", "clock seconds giay"),
         new("media.clock.date", SettingsSectionId.MediaClock, SettingsSubPageId.None,
             "Hiển thị ngày cạnh giờ", "Nhạc & Đồng hồ", "clock date ngay thang"),
+        new("media.clock.face", SettingsSectionId.MediaClock, SettingsSubPageId.None,
+            "Phông chữ & Màu đồng hồ", "Nhạc & Đồng hồ", "phong chu mat dong ho mau dong ho clock face font rails stencil serif slab mono condensed rounded default"),
+        new("media.clock.material", SettingsSectionId.MediaClock, SettingsSubPageId.None,
+            "Chất liệu chữ đồng hồ (Thủy tinh / Khối)", "Nhạc & Đồng hồ", "thuy tinh khoi glass solid sac do do day shade weight material"),
 
         // 4. Indicators & Privacy
         new("indicators.root", SettingsSectionId.IndicatorsPrivacy, SettingsSubPageId.None,
