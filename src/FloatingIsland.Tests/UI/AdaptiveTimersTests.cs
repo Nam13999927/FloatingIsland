@@ -110,4 +110,118 @@ public sealed class AdaptiveTimersTests
         queue.Clear();
         Assert.False(queue.HasPending);
     }
+
+    [Fact]
+    public void LiquidGlassTrim_RequiresLuminanceSettledAnd5sStaticAnd30sCooldown_AndOncePerRenderCycle()
+    {
+        var staticSince = TimeSpan.FromSeconds(10);
+
+        // Missing static timestamp -> false
+        Assert.False(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: TimeSpan.FromSeconds(20),
+            staticSinceElapsed: null,
+            isLuminanceSettled: true,
+            trimmedSinceLastRender: false,
+            lastTrimElapsed: null));
+
+        // Luminance not settled -> false
+        Assert.False(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: staticSince + TimeSpan.FromSeconds(10),
+            staticSinceElapsed: staticSince,
+            isLuminanceSettled: false,
+            trimmedSinceLastRender: false,
+            lastTrimElapsed: null));
+
+        // Already trimmed since last render -> false
+        Assert.False(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: staticSince + TimeSpan.FromSeconds(10),
+            staticSinceElapsed: staticSince,
+            isLuminanceSettled: true,
+            trimmedSinceLastRender: true,
+            lastTrimElapsed: null));
+
+        // Quiet duration 4999ms -> false; 5000ms -> true
+        Assert.False(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: staticSince + TimeSpan.FromMilliseconds(4999),
+            staticSinceElapsed: staticSince,
+            isLuminanceSettled: true,
+            trimmedSinceLastRender: false,
+            lastTrimElapsed: null));
+        Assert.True(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: staticSince + TimeSpan.FromMilliseconds(5000),
+            staticSinceElapsed: staticSince,
+            isLuminanceSettled: true,
+            trimmedSinceLastRender: false,
+            lastTrimElapsed: null));
+
+        // Cooldown 29999ms -> false; 30000ms -> true
+        var lastTrim = TimeSpan.FromSeconds(20);
+        Assert.False(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: lastTrim + TimeSpan.FromMilliseconds(29999),
+            staticSinceElapsed: staticSince,
+            isLuminanceSettled: true,
+            trimmedSinceLastRender: false,
+            lastTrimElapsed: lastTrim));
+        Assert.True(LiquidGlassHostController.ShouldTrimGraphicsMemory(
+            now: lastTrim + TimeSpan.FromMilliseconds(30000),
+            staticSinceElapsed: staticSince,
+            isLuminanceSettled: true,
+            trimmedSinceLastRender: false,
+            lastTrimElapsed: lastTrim));
+    }
+
+    [Fact]
+    public void LiquidGlassTrimCycle_StartVisibleAllowsFirst5sIdleTrim_AndResumeWithoutFrameDoesNotRetrim()
+    {
+        int trimCount = 0;
+        bool Trim()
+        {
+            trimCount++;
+            return true;
+        }
+
+        var state = new LiquidGlassHostController.TrimCycleState();
+
+        // Start(visible: true) must NOT trim or stamp cooldown before frame 1 renders
+        state.OnStart(visible: true, now: TimeSpan.Zero, Trim);
+        Assert.Equal(0, trimCount);
+        Assert.Null(state.LastTrimElapsed);
+        Assert.False(state.TrimmedSinceLastRender);
+
+        // First rendered frame + 5s static idle tick trims once
+        state.OnFrameRendered();
+        Assert.True(state.OnIdleTick(
+            now: TimeSpan.FromSeconds(5),
+            staticSinceElapsed: TimeSpan.Zero,
+            isLuminanceSettled: true,
+            Trim));
+        Assert.Equal(1, trimCount);
+        Assert.True(state.TrimmedSinceLastRender);
+
+        // Pause immediately after idle trim must NOT trim again
+        Assert.False(state.OnPause(isActive: true, now: TimeSpan.FromSeconds(6), Trim));
+        Assert.Equal(1, trimCount);
+
+        // Resume without rendering a frame + Pause past cooldown must NOT trim again
+        state.OnResume();
+        Assert.False(state.OnPause(isActive: true, now: TimeSpan.FromSeconds(40), Trim));
+        Assert.Equal(1, trimCount);
+
+        // Rendering a frame unlocks the next Pause trim
+        state.OnFrameRendered();
+        Assert.True(state.OnPause(isActive: true, now: TimeSpan.FromSeconds(41), Trim));
+        Assert.Equal(2, trimCount);
+
+        // Start(visible: false) trims once and marks trimmed
+        int hiddenTrimCount = 0;
+        var hiddenState = new LiquidGlassHostController.TrimCycleState();
+        hiddenState.OnStart(visible: false, now: TimeSpan.Zero, () =>
+        {
+            hiddenTrimCount++;
+            return true;
+        });
+        Assert.Equal(1, hiddenTrimCount);
+        Assert.True(hiddenState.TrimmedSinceLastRender);
+        Assert.Equal(TimeSpan.Zero, hiddenState.LastTrimElapsed);
+    }
 }

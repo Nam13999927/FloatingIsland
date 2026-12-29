@@ -227,6 +227,26 @@ public sealed class LiquidGlassRenderer : IDisposable
         _backdropWindow?.Hide();
     }
 
+    public bool TrimGraphicsMemory()
+    {
+        if (_disposed || !IsActive || _device is null)
+            return false;
+
+        try
+        {
+            using var dxgiDevice3 = _device.QueryInterfaceOrNull<IDXGIDevice3>();
+            if (dxgiDevice3 is null)
+                return false;
+
+            dxgiDevice3.Trim();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public bool RenderFrame(in LiquidGlassFrameInput input, double dtSeconds, bool forceRedraw)
     {
         LastFrameOutcome = LiquidGlassFrameOutcome.UnavailableOrFailed;

@@ -365,8 +365,10 @@ public partial class SettingsWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
         _viewModel.ClearTokenBoxRequested -= OnClearTokenBoxRequested;
         _viewModel.NavigationChanged -= OnNavigationChanged;
+        DataContext = null;
         _viewModel.Dispose();
         base.OnClosed(e);
     }

@@ -28,6 +28,8 @@ public sealed class LiquidGlassHostController : IDisposable
     private static readonly TimeSpan ActiveIdleInterval = TimeSpan.FromMilliseconds(33);
     private static readonly TimeSpan QuietIdleInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan QuietThreshold = TimeSpan.FromMilliseconds(500);
+    internal static readonly TimeSpan TrimQuietThreshold = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan TrimCooldown = TimeSpan.FromSeconds(30);
 
     private LiquidGlassRenderer? _renderer;
     private bool _renderingHooked;
@@ -38,6 +40,7 @@ public sealed class LiquidGlassHostController : IDisposable
     private long _lastRenderStopwatchTicks;
     private bool _forceNextFrame;
     private TimeSpan? _staticSinceElapsed;
+    private TrimCycleState _trimState;
 
     public bool IsLiveActive => _renderer?.IsActive == true && !_paused;
     public int EffectiveRefreshRateHz => _scheduler.RefreshRateHz;
@@ -99,6 +102,7 @@ public sealed class LiquidGlassHostController : IDisposable
         _lastTickElapsed = GetMonotonicElapsed();
         _lastRenderStopwatchTicks = 0;
         _forceNextFrame = true;
+        _staticSinceElapsed = null;
 
         _renderer.SyncWindow(notchHwnd, xPx, yPx, cw, ch, visible);
         if (!_renderer.IsActive)
@@ -108,6 +112,8 @@ public sealed class LiquidGlassHostController : IDisposable
             StateChanged?.Invoke(FallbackReason);
             return false;
         }
+
+        _trimState.OnStart(visible, _lastTickElapsed, () => _renderer.TrimGraphicsMemory());
 
         if (visible)
         {
@@ -129,7 +135,9 @@ public sealed class LiquidGlassHostController : IDisposable
     public void Pause()
     {
         _paused = true;
+        _staticSinceElapsed = null;
         _renderer?.HideWindow();
+        _trimState.OnPause(!_disposed && _renderer?.IsActive == true, GetMonotonicElapsed(), () => _renderer!.TrimGraphicsMemory());
         UnhookRendering();
         _idleTimer.Stop();
     }
@@ -141,6 +149,7 @@ public sealed class LiquidGlassHostController : IDisposable
 
         _paused = false;
         _forceNextFrame = true;
+        _trimState.OnResume();
         _scheduler.Reset();
         _renderer.SyncWindow(notchHwnd, xPx, yPx, widthPx, heightPx, visible: true);
         if (!_renderer.IsActive)
@@ -218,6 +227,7 @@ public sealed class LiquidGlassHostController : IDisposable
             _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
             _scheduler.MarkRendered(now);
             _forceNextFrame = false;
+            _trimState.OnFrameRendered();
         }
 
         EnterActiveMode();
@@ -261,6 +271,86 @@ public sealed class LiquidGlassHostController : IDisposable
 
     internal static TimeSpan ComputeIdleTimerInterval(bool isQuietOver500Ms) =>
         isQuietOver500Ms ? QuietIdleInterval : ActiveIdleInterval;
+
+    internal static bool ShouldTrimGraphicsMemory(
+        TimeSpan now,
+        TimeSpan? staticSinceElapsed,
+        bool isLuminanceSettled,
+        bool trimmedSinceLastRender,
+        TimeSpan? lastTrimElapsed)
+    {
+        if (!isLuminanceSettled || trimmedSinceLastRender || !staticSinceElapsed.HasValue)
+            return false;
+
+        if ((now - staticSinceElapsed.Value) < TrimQuietThreshold)
+            return false;
+
+        if (lastTrimElapsed.HasValue && (now - lastTrimElapsed.Value) < TrimCooldown)
+            return false;
+
+        return true;
+    }
+
+    internal struct TrimCycleState
+    {
+        public bool TrimmedSinceLastRender { get; private set; }
+        public TimeSpan? LastTrimElapsed { get; private set; }
+
+        public void Reset()
+        {
+            TrimmedSinceLastRender = false;
+            LastTrimElapsed = null;
+        }
+
+        public void OnStart(bool visible, TimeSpan now, Func<bool> trimAction)
+        {
+            Reset();
+            if (!visible)
+            {
+                if (trimAction())
+                    LastTrimElapsed = now;
+                TrimmedSinceLastRender = true;
+            }
+        }
+
+        public void OnFrameRendered()
+        {
+            TrimmedSinceLastRender = false;
+        }
+
+        public bool OnPause(bool isActive, TimeSpan now, Func<bool> trimAction)
+        {
+            if (!isActive || TrimmedSinceLastRender)
+                return false;
+
+            bool trimmed = trimAction();
+            if (trimmed)
+                LastTrimElapsed = now;
+            TrimmedSinceLastRender = true;
+            return trimmed;
+        }
+
+        public void OnResume()
+        {
+            // Intentionally keep TrimmedSinceLastRender until a frame actually renders.
+        }
+
+        public bool OnIdleTick(
+            TimeSpan now,
+            TimeSpan? staticSinceElapsed,
+            bool isLuminanceSettled,
+            Func<bool> trimAction)
+        {
+            if (!ShouldTrimGraphicsMemory(now, staticSinceElapsed, isLuminanceSettled, TrimmedSinceLastRender, LastTrimElapsed))
+                return false;
+
+            bool trimmed = trimAction();
+            if (trimmed)
+                LastTrimElapsed = now;
+            TrimmedSinceLastRender = true;
+            return trimmed;
+        }
+    }
 
     internal static TimeSpan EvaluateAdaptiveIdleInterval(
         LiquidGlassFrameOutcome outcome,
@@ -356,6 +446,7 @@ public sealed class LiquidGlassHostController : IDisposable
         {
             _lastRenderStopwatchTicks = Stopwatch.GetTimestamp();
             _scheduler.MarkRendered(now);
+            _trimState.OnFrameRendered();
         }
 
         var nextInterval = EvaluateAdaptiveIdleInterval(
@@ -364,6 +455,8 @@ public sealed class LiquidGlassHostController : IDisposable
             now,
             ref _staticSinceElapsed);
         SetIdleTimerInterval(nextInterval);
+
+        _trimState.OnIdleTick(now, _staticSinceElapsed, _renderer.IsLuminanceSettled, () => _renderer.TrimGraphicsMemory());
     }
 
     private void OnCompositionTargetRendering(object? sender, EventArgs e)
@@ -420,6 +513,7 @@ public sealed class LiquidGlassHostController : IDisposable
             _lastRenderStopwatchTicks = swNow;
             _scheduler.MarkRendered(now);
             _forceNextFrame = false;
+            _trimState.OnFrameRendered();
         }
     }
 
@@ -443,6 +537,8 @@ public sealed class LiquidGlassHostController : IDisposable
     {
         UnhookRendering();
         _idleTimer.Stop();
+        _staticSinceElapsed = null;
+        _trimState.Reset();
         if (_renderer is not null)
         {
             _renderer.Degraded -= OnRendererDegraded;

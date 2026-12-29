@@ -172,6 +172,17 @@ public partial class NotchWindow : Window
     public bool IsInternalDragActive { get; set; }
     public double CurrentNotchHeight => Math.Max(0, _curH);
 
+    internal bool IsBusyForBackgroundGc =>
+        _animator.IsRunning ||
+        _satExiting ||
+        _pendingSatelliteReveal ||
+        _viewModel.VisualState is NotchVisualState.Expanded
+            or NotchVisualState.DropToSend
+            or NotchVisualState.IncomingApproval
+            or NotchVisualState.QrShare
+            or NotchVisualState.CaptureResult ||
+        _isPointerInsideForGlass;
+
     public void OnIncomingTransferStarted()
     {
         void Handle()

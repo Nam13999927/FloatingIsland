@@ -8,6 +8,7 @@ using FloatingIsland.Core.Config;
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.Security;
 using FloatingIsland.Platform.Capture;
+using FloatingIsland.Platform.LiquidGlass;
 
 namespace FloatingIsland.Tests.UI;
 
@@ -140,6 +141,49 @@ public sealed class LazyMemoryOptimizationTests : IDisposable
         Assert.False(NotchWindow.ShouldTriggerOptimizedGc(mb25 - 1));
         Assert.False(NotchWindow.ShouldTriggerOptimizedGc(mb25));
         Assert.True(NotchWindow.ShouldTriggerOptimizedGc(mb25 + 1));
+    }
+
+    [Fact]
+    public void ShouldRunPostSettingsCompactingGc_RequiresAllGuardsClear()
+    {
+        Assert.True(FloatingIsland.App.App.ShouldRunPostSettingsCompactingGc(
+            isSettingsWindowOpen: false,
+            isShuttingDown: false,
+            isRecording: false,
+            isNotchBusy: false));
+
+        Assert.False(FloatingIsland.App.App.ShouldRunPostSettingsCompactingGc(
+            isSettingsWindowOpen: true,
+            isShuttingDown: false,
+            isRecording: false,
+            isNotchBusy: false));
+
+        Assert.False(FloatingIsland.App.App.ShouldRunPostSettingsCompactingGc(
+            isSettingsWindowOpen: false,
+            isShuttingDown: true,
+            isRecording: false,
+            isNotchBusy: false));
+
+        Assert.False(FloatingIsland.App.App.ShouldRunPostSettingsCompactingGc(
+            isSettingsWindowOpen: false,
+            isShuttingDown: false,
+            isRecording: true,
+            isNotchBusy: false));
+
+        Assert.False(FloatingIsland.App.App.ShouldRunPostSettingsCompactingGc(
+            isSettingsWindowOpen: false,
+            isShuttingDown: false,
+            isRecording: false,
+            isNotchBusy: true));
+    }
+
+    [Fact]
+    public void LiquidGlassRenderer_TrimGraphicsMemory_WhenUninitializedOrDisposed_ReturnsFalseWithoutThrowing()
+    {
+        var renderer = new LiquidGlassRenderer();
+        Assert.False(renderer.TrimGraphicsMemory());
+        renderer.Dispose();
+        Assert.False(renderer.TrimGraphicsMemory());
     }
 
     private sealed class FakeRecorder : IScreenRecorderService

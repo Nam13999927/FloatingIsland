@@ -71,6 +71,18 @@ public partial class App : Application
     private NotchWindow? _notchWindow;
     private SettingsWindow? _settingsWindow;
     private SettingsViewModel? _settingsVm;
+    private DispatcherTimer? _postSettingsGcTimer;
+    private bool _isExiting;
+    private int _postSettingsGcDeferCount;
+
+    internal const int MaxPostSettingsGcDefers = 3;
+
+    internal static bool ShouldRunPostSettingsCompactingGc(
+        bool isSettingsWindowOpen,
+        bool isShuttingDown,
+        bool isRecording,
+        bool isNotchBusy) =>
+        !isSettingsWindowOpen && !isShuttingDown && !isRecording && !isNotchBusy;
     private TrayIconService? _trayIconService;
     private UpdateCoordinator? _updateCoordinator;
     private IslandThemeService? _themeService;
@@ -468,6 +480,8 @@ public partial class App : Application
 
         void OpenSettingsAt(SettingsSection? targetSection)
         {
+            _postSettingsGcTimer?.Stop();
+
             if (_settingsWindow is { IsVisible: true })
             {
                 if (_settingsWindow.WindowState == WindowState.Minimized)
@@ -543,7 +557,6 @@ public partial class App : Application
             _settingsWindow.Closed += (_, _) =>
             {
                 _notchWindow.LiquidGlassStatusChanged -= OnNotchLiquidGlassStatusChanged;
-                settingsVm.Dispose();
                 _settingsWindow = null;
                 _settingsVm = null;
                 SchedulePostSettingsGc();
@@ -553,17 +566,44 @@ public partial class App : Application
 
         void SchedulePostSettingsGc()
         {
-            var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+            if (_isExiting || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
+
+            _postSettingsGcDeferCount = 0;
+
+            if (_postSettingsGcTimer is null)
             {
-                Interval = TimeSpan.FromMilliseconds(500)
-            };
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                if (NotchWindow.ShouldTriggerOptimizedGc(GC.GetTotalMemory(forceFullCollection: false)))
-                    GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
-            };
-            timer.Start();
+                _postSettingsGcTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(2000)
+                };
+                _postSettingsGcTimer.Tick += (_, _) =>
+                {
+                    _postSettingsGcTimer.Stop();
+                    bool isShuttingDown = _isExiting || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished;
+                    bool isRecording = _recorderService?.State is RecordingState.Recording or RecordingState.Finalizing;
+                    bool isNotchBusy = _notchWindow?.IsBusyForBackgroundGc == true;
+                    if (!ShouldRunPostSettingsCompactingGc(_settingsWindow is not null, isShuttingDown, isRecording, isNotchBusy))
+                    {
+                        if (!isShuttingDown &&
+                            _settingsWindow is null &&
+                            (isRecording || isNotchBusy) &&
+                            _postSettingsGcDeferCount < MaxPostSettingsGcDefers)
+                        {
+                            _postSettingsGcDeferCount++;
+                            _postSettingsGcTimer.Start();
+                        }
+                        return;
+                    }
+
+                    System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                        System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                    GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+                };
+            }
+
+            _postSettingsGcTimer.Stop();
+            _postSettingsGcTimer.Start();
         }
 
         _updateCoordinator = new UpdateCoordinator(_settings, _settingsStore);
@@ -903,6 +943,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _isExiting = true;
+        _postSettingsGcTimer?.Stop();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         DispatcherUnhandledException -= OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
