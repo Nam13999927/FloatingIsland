@@ -457,6 +457,8 @@ public partial class SettingsWindow : Window
     {
         _clockPreviewTimer.Stop();
         Loaded -= OnWindowLoaded;
+        if (ClockColorPickerPopover is not null)
+            ClockColorPickerPopover.IsOpen = false;
         _hwndSource?.RemoveHook(WndProc);
         _hwndSource = null;
         _viewModel.ClearTokenBoxRequested -= OnClearTokenBoxRequested;
