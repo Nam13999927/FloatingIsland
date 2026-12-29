@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $false)]
-    [string]$Version = "2.4.0",
+    [string]$Version = "2.4.1",
     [switch]$SkipPublish,
     [switch]$SkipZip
 )

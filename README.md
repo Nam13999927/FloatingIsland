@@ -10,7 +10,7 @@ A Windows 10/11 Dynamic Island overlay built with **WPF** and **.NET 8** featuri
 
 ## Download (Windows 10/11)
 
-1. Tải **`FloatingIsland-v2.4.0-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.4.0-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
+1. Tải **`FloatingIsland-v2.4.1-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.4.1-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
 2. Chạy bộ cài hoặc giải nén rồi mở **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
 3. Từ bản **v2.0.0** trở đi, FloatingIsland hỗ trợ **tự kiểm tra và cập nhật ngay trong app** (kèm kiểm tra bắt buộc `SHA256SUMS.txt` và helper giám sát `FloatingIsland.Updater.exe`).
 
@@ -25,6 +25,8 @@ Mỗi lần phát hành lên GitHub Release **bắt buộc** chạy `scripts/bui
 
 ## Features
 
+- **iOS 26 Clock Face Customization (Phông chữ & Màu):** 8 synchronized clock styles across Normal Pill (36px), UltraThin (24px), and Settings Live Preview — 7 isolated open-source static font families (Inter, Nunito, Big Shoulders Stencil, Source Serif 4, Roboto Slab, JetBrains Mono, Barlow Condensed) plus an original vector `Rails` glyph renderer — with 5-step tapered weight slider, Glass (`Thủy tinh`) / Solid (`Khối`) modes, dark/light contrast protection, preset + custom HSV color picker with shade slider, and bundled font license notices.
+- **Low-Memory & Idle Resource Optimization:** Replaced ASP.NET Core/Kestrel with lightweight `MiniHttpServer` (TLS + chunked streaming), lazy-loaded expanded tabs/recorder/clipboard thumbnails, visibility-gated WASAPI FFT, event-driven window/privacy monitors, adaptive timer cadences, guarded post-Settings compacting GC, and DXGI idle memory trimming.
 - **macOS Tahoe 26 Settings Redesign:** Unified 40px titlebar, floating inset sidebar with semantic muted squircle badges and High Contrast fallback, Vietnamese diacritic-insensitive pill search (`Ctrl+F`), 3×3 symmetrical categories, drill-down sub-pages (`Esc`), centered inset grouped cards, and toggleable State Restoration.
 - **Wireless & Laptop Battery Monitor + Extensibility:** Live battery ring popover and header charging/low-battery status for laptops and wireless peripherals via headless GPL-3.0 `FloatingIsland.BatteryHelper.exe`, plus custom HID JSON driver definitions, external file/pipe push gateway with TTL lifecycle, and per-device Settings rules.
 - **Native-Hz Zero-Layout Animations & Triple-Buffered Liquid Glass:** Decoupled island and satellite morphs from WPF layout with target-size locking, GPU-scaled cached shadows, exact `NotchChrome` hit-testing, GPU `TranslateTransform` sliding glass pills, per-monitor refresh-rate detection, monotonic `Stopwatch` scheduling, and DirectComposition triple buffering.

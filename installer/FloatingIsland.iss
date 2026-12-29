@@ -1,8 +1,8 @@
 ; FloatingIsland Inno Setup Installer Script
-; Build via: ISCC.exe /DMyAppVersion=2.4.0 /DPublishDir=..\publish\FloatingIsland-v2.4.0-win-x64 installer\FloatingIsland.iss
+; Build via: ISCC.exe /DMyAppVersion=2.4.1 /DPublishDir=..\publish\FloatingIsland-v2.4.1-win-x64 installer\FloatingIsland.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.4.0"
+  #define MyAppVersion "2.4.1"
 #endif
 
 #ifndef PublishDir
