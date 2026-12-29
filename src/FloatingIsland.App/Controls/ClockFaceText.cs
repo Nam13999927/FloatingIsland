@@ -1,0 +1,640 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using FloatingIsland.Core.Config;
+using FloatingIsland.Core.Theme;
+
+namespace FloatingIsland.App.Controls;
+
+/// <summary>
+/// Unified resolution-independent vector clock face control supporting all 8 clock styles,
+/// tabular digit cell locking, Solid and 4-layer Fresnel Glass rendering, and a single-slot
+/// frozen resource cache (zero DropShadowEffect, BitmapCache, or RenderTargetBitmap).
+/// </summary>
+public sealed class ClockFaceText : FrameworkElement
+{
+    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
+        nameof(Text),
+        typeof(string),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata("12:00", FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ClockStyleProperty = DependencyProperty.Register(
+        nameof(ClockStyle),
+        typeof(ClockFaceStyle),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(ClockFaceStyle.Default, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty WeightStepProperty = DependencyProperty.Register(
+        nameof(WeightStep),
+        typeof(int),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty SurfaceKindProperty = DependencyProperty.Register(
+        nameof(SurfaceKind),
+        typeof(ClockFaceSurfaceKind),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(ClockFaceSurfaceKind.Pill36, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ColorHexProperty = DependencyProperty.Register(
+        nameof(ColorHex),
+        typeof(string),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(ClockFaceMath.DefaultColorHex, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ColorShadeProperty = DependencyProperty.Register(
+        nameof(ColorShade),
+        typeof(double),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(ClockFaceMath.DefaultShade, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty MaterialProperty = DependencyProperty.Register(
+        nameof(Material),
+        typeof(ClockFaceMaterial),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(ClockFaceMaterial.Solid, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty IslandThemeProperty = DependencyProperty.Register(
+        nameof(IslandTheme),
+        typeof(IslandTheme),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(IslandTheme.Obsidian, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty IsHighContrastProperty = DependencyProperty.Register(
+        nameof(IsHighContrast),
+        typeof(bool),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ReduceTransparencyProperty = DependencyProperty.Register(
+        nameof(ReduceTransparency),
+        typeof(bool),
+        typeof(ClockFaceText),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private readonly record struct CacheKey(
+        string Text,
+        ClockFaceStyle ClockStyle,
+        int WeightStep,
+        ClockFaceSurfaceKind SurfaceKind,
+        string ColorHex,
+        double ColorShade,
+        ClockFaceMaterial Material,
+        IslandTheme IslandTheme,
+        bool IsHighContrast,
+        bool ReduceTransparency,
+        double PixelsPerDip);
+
+    private sealed class CachedRenderData
+    {
+        public required CacheKey Key { get; init; }
+        public required ClockFaceResolvedAppearance Appearance { get; init; }
+        public required Geometry MainGeometry { get; init; }
+        public required double TotalWidth { get; init; }
+        public required double Height { get; init; }
+        public required IReadOnlyList<double> DigitXOffsets { get; init; }
+        public required Brush SolidBrush { get; init; }
+        public required ClockFaceGlassLayerSpec? GlassSpec { get; init; }
+        public Brush? GroundingBrush { get; init; }
+        public TranslateTransform? GroundingTransform { get; init; }
+        public Brush? BodyBrush { get; init; }
+        public Pen? InnerHighlightPen { get; init; }
+        public TranslateTransform? InnerHighlightTransform { get; init; }
+        public Pen? RimPen { get; init; }
+    }
+
+    private sealed record GlassResources(
+        Brush GroundingBrush,
+        TranslateTransform GroundingTransform,
+        Brush BodyBrush,
+        Pen? InnerHighlightPen,
+        TranslateTransform? InnerHighlightTransform,
+        Pen RimPen);
+
+    private CachedRenderData? _cache;
+
+    public ClockFaceText()
+    {
+        Focusable = false;
+    }
+
+    public string Text
+    {
+        get => (string)GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
+
+    public ClockFaceStyle ClockStyle
+    {
+        get => (ClockFaceStyle)GetValue(ClockStyleProperty);
+        set => SetValue(ClockStyleProperty, value);
+    }
+
+    public int WeightStep
+    {
+        get => (int)GetValue(WeightStepProperty);
+        set => SetValue(WeightStepProperty, value);
+    }
+
+    public ClockFaceSurfaceKind SurfaceKind
+    {
+        get => (ClockFaceSurfaceKind)GetValue(SurfaceKindProperty);
+        set => SetValue(SurfaceKindProperty, value);
+    }
+
+    public string ColorHex
+    {
+        get => (string)GetValue(ColorHexProperty);
+        set => SetValue(ColorHexProperty, value);
+    }
+
+    public double ColorShade
+    {
+        get => (double)GetValue(ColorShadeProperty);
+        set => SetValue(ColorShadeProperty, value);
+    }
+
+    public ClockFaceMaterial Material
+    {
+        get => (ClockFaceMaterial)GetValue(MaterialProperty);
+        set => SetValue(MaterialProperty, value);
+    }
+
+    public IslandTheme IslandTheme
+    {
+        get => (IslandTheme)GetValue(IslandThemeProperty);
+        set => SetValue(IslandThemeProperty, value);
+    }
+
+    public bool IsHighContrast
+    {
+        get => (bool)GetValue(IsHighContrastProperty);
+        set => SetValue(IsHighContrastProperty, value);
+    }
+
+    public bool ReduceTransparency
+    {
+        get => (bool)GetValue(ReduceTransparencyProperty);
+        set => SetValue(ReduceTransparencyProperty, value);
+    }
+
+    internal int CacheEntryCount => _cache is null ? 0 : 1;
+    internal ClockFaceResolvedAppearance? LastResolvedAppearance => _cache?.Appearance;
+    internal double LastRenderedWidth => _cache?.TotalWidth ?? 0.0;
+    internal IReadOnlyList<double> LastDigitXOffsets => _cache?.DigitXOffsets ?? Array.Empty<double>();
+    internal Brush? LastSolidBrush => _cache?.SolidBrush;
+
+    internal void RenderForTests(DrawingContext dc) => OnRender(dc);
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (Math.Abs(newDpi.PixelsPerDip - oldDpi.PixelsPerDip) > 0.001)
+        {
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        CachedRenderData entry = EnsureCache();
+        return new Size(entry.TotalWidth, entry.Height);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        CachedRenderData entry = EnsureCache();
+        if (entry.MainGeometry.IsEmpty())
+            return;
+
+        if (entry.GlassSpec is null)
+        {
+            dc.DrawGeometry(entry.SolidBrush, null, entry.MainGeometry);
+            return;
+        }
+
+        // Layer 1: Grounding edge offset downward (replaces DropShadowEffect).
+        if (entry.GroundingBrush is not null && entry.GroundingTransform is not null)
+        {
+            dc.PushTransform(entry.GroundingTransform);
+            dc.DrawGeometry(entry.GroundingBrush, null, entry.MainGeometry);
+            dc.Pop();
+        }
+
+        // Layer 2: Diagonal translucent tinted body.
+        if (entry.BodyBrush is not null)
+        {
+            dc.DrawGeometry(entry.BodyBrush, null, entry.MainGeometry);
+        }
+
+        // Layer 3: Clipped inner bevel highlight (skipped on UltraThin24/Preview24 and ReduceTransparency).
+        if (entry.InnerHighlightPen is not null)
+        {
+            dc.PushClip(entry.MainGeometry);
+            if (entry.InnerHighlightTransform is not null)
+                dc.PushTransform(entry.InnerHighlightTransform);
+            dc.DrawGeometry(null, entry.InnerHighlightPen, entry.MainGeometry);
+            if (entry.InnerHighlightTransform is not null)
+                dc.Pop();
+            dc.Pop();
+        }
+
+        // Layer 4: Directional Fresnel bevel rim.
+        if (entry.RimPen is not null)
+        {
+            dc.DrawGeometry(null, entry.RimPen, entry.MainGeometry);
+        }
+    }
+
+    private CachedRenderData EnsureCache()
+    {
+        string text = Text ?? string.Empty;
+        string colorHex = ColorHex ?? ClockFaceMath.DefaultColorHex;
+        double pixelsPerDip = GetEffectivePixelsPerDip();
+
+        var key = new CacheKey(
+            Text: text,
+            ClockStyle: ClockStyle,
+            WeightStep: WeightStep,
+            SurfaceKind: SurfaceKind,
+            ColorHex: colorHex,
+            ColorShade: ColorShade,
+            Material: Material,
+            IslandTheme: IslandTheme,
+            IsHighContrast: IsHighContrast,
+            ReduceTransparency: ReduceTransparency,
+            PixelsPerDip: pixelsPerDip);
+
+        if (_cache is not null && _cache.Key.Equals(key))
+            return _cache;
+
+        ClockFaceResolvedAppearance appearance = ClockFaceMath.ResolveAppearance(
+            style: key.ClockStyle,
+            weightStep: key.WeightStep,
+            surface: key.SurfaceKind,
+            colorHex: key.ColorHex,
+            shade: key.ColorShade,
+            material: key.Material,
+            theme: key.IslandTheme,
+            isHighContrast: key.IsHighContrast,
+            reduceTransparency: key.ReduceTransparency);
+
+        var (geometry, totalWidth, height, digitOffsets) = appearance.Spec.UsesVectorRails
+            ? BuildRailsGeometry(key.Text, appearance, CultureInfo.CurrentCulture, key.PixelsPerDip)
+            : BuildFontGeometry(key.Text, appearance, CultureInfo.CurrentCulture, key.PixelsPerDip);
+
+        Brush solidBrush = appearance.UsesHighContrastSystemBrush
+            ? SystemColors.WindowTextBrush
+            : CreateFrozenSolidBrush(appearance.SolidColor);
+
+        GlassResources? glassResources = appearance.GlassSpec is not null
+            ? CreateGlassResources(appearance.GlassSpec, appearance.GlassTintColor)
+            : null;
+
+        _cache = new CachedRenderData
+        {
+            Key = key,
+            Appearance = appearance,
+            MainGeometry = geometry,
+            TotalWidth = totalWidth,
+            Height = height,
+            DigitXOffsets = digitOffsets,
+            SolidBrush = solidBrush,
+            GlassSpec = appearance.GlassSpec,
+            GroundingBrush = glassResources?.GroundingBrush,
+            GroundingTransform = glassResources?.GroundingTransform,
+            BodyBrush = glassResources?.BodyBrush,
+            InnerHighlightPen = glassResources?.InnerHighlightPen,
+            InnerHighlightTransform = glassResources?.InnerHighlightTransform,
+            RimPen = glassResources?.RimPen
+        };
+
+        return _cache;
+    }
+
+    private double GetEffectivePixelsPerDip()
+    {
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        return Math.Round(ClockFaceMeasurer.NormalizePixelsPerDip(dpi), 3);
+    }
+
+    private static (Geometry Geometry, double TotalWidth, double Height, IReadOnlyList<double> DigitXOffsets)
+        BuildRailsGeometry(
+            string text,
+            ClockFaceResolvedAppearance appearance,
+            CultureInfo culture,
+            double pixelsPerDip)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return (Geometry.Empty, 0.0, appearance.FontSize, Array.Empty<double>());
+
+        RailsTimeBuildResult build = ClockRailsGlyphBuilder.BuildTimeGeometry(
+            text,
+            appearance.FontSize,
+            appearance.Surface,
+            pixelsPerDip);
+
+        var (numeric, _) = ClockRailsGlyphBuilder.SplitNumericAndMeridiem(text);
+        double colonCellWidth = ClockRailsGlyphBuilder.MeasureNumericWidth(":", appearance.FontSize, appearance.Surface);
+        var offsets = new List<double>(numeric.Length + build.TrailingMeridiem.Length);
+
+        double cursorX = 0.0;
+        for (int i = 0; i < numeric.Length; i++)
+        {
+            char ch = numeric[i];
+            if (ch == ':')
+            {
+                offsets.Add(cursorX);
+                cursorX += colonCellWidth;
+            }
+            else if (ch is >= '0' and <= '9')
+            {
+                offsets.Add(cursorX);
+                cursorX += build.DigitCellWidth;
+            }
+        }
+
+        double totalWidth = build.NumericWidth;
+        Geometry finalGeometry = build.NumericGeometry;
+
+        if (!string.IsNullOrEmpty(build.TrailingMeridiem))
+        {
+            double gap = ClockFaceMeasurer.GetRailsMeridiemGap(appearance.FontSize);
+            double meridiemX = build.NumericWidth + gap;
+            double meridiemFontSize = appearance.FontSize * ClockFaceMeasurer.RailsMeridiemFontSizeRatio;
+            Typeface meridiemTypeface = ClockFaceMeasurer.CreateRailsMeridiemTypeface();
+
+            FormattedText meridiemFt = ClockFaceMeasurer.CreateFormattedText(
+                build.TrailingMeridiem,
+                meridiemTypeface,
+                meridiemFontSize,
+                culture,
+                pixelsPerDip);
+
+            double baselineY = appearance.FontSize * ClockFaceMeasurer.RailsGlyphBaselineRatio;
+            double originY = baselineY - meridiemFt.Baseline;
+            Geometry meridiemGeometry = meridiemFt.BuildGeometry(new Point(meridiemX, originY));
+            FreezeGeometry(meridiemGeometry);
+
+            totalWidth = meridiemX + meridiemFt.WidthIncludingTrailingWhitespace;
+            offsets.Add(meridiemX);
+
+            var combined = new GeometryGroup { FillRule = FillRule.Nonzero };
+            if (!build.NumericGeometry.IsEmpty())
+                combined.Children.Add(build.NumericGeometry);
+            if (!meridiemGeometry.IsEmpty())
+                combined.Children.Add(meridiemGeometry);
+
+            if (combined.Children.Count > 0)
+            {
+                combined.Freeze();
+                finalGeometry = combined;
+            }
+            else
+            {
+                finalGeometry = Geometry.Empty;
+            }
+        }
+
+        return (finalGeometry, totalWidth, build.Height, offsets);
+    }
+
+    private static (Geometry Geometry, double TotalWidth, double Height, IReadOnlyList<double> DigitXOffsets)
+        BuildFontGeometry(
+            string text,
+            ClockFaceResolvedAppearance appearance,
+            CultureInfo culture,
+            double pixelsPerDip)
+    {
+        ClockFaceMeasurer.FontCellMetrics metrics = ClockFaceMeasurer.MeasureFontCellMetrics(
+            appearance.Spec.Style,
+            appearance.EffectiveWeight,
+            appearance.FontSize,
+            culture,
+            pixelsPerDip);
+
+        if (string.IsNullOrEmpty(text))
+            return (Geometry.Empty, 0.0, metrics.LineHeight, Array.Empty<double>());
+
+        if (!metrics.UseFixedCells)
+        {
+            FormattedText full = ClockFaceMeasurer.CreateFormattedText(
+                text,
+                metrics.Typeface,
+                metrics.FontSize,
+                culture,
+                metrics.PixelsPerDip);
+
+            Geometry geometry = full.BuildGeometry(new Point(0.0, 0.0));
+            FreezeGeometry(geometry);
+
+            var offsets = new double[text.Length];
+            double runningX = 0.0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                offsets[i] = runningX;
+                string chStr = text[i].ToString();
+                CultureInfo charCulture = text[i] is (>= '0' and <= '9') or ':'
+                    ? CultureInfo.InvariantCulture
+                    : culture;
+                runningX += ClockFaceMeasurer.MeasureRunAdvance(chStr, metrics.Typeface, metrics.FontSize, charCulture, metrics.PixelsPerDip);
+            }
+
+            return (geometry, full.WidthIncludingTrailingWhitespace, full.Height, offsets);
+        }
+
+        var group = new GeometryGroup { FillRule = FillRule.Nonzero };
+        var cellOffsets = new List<double>(text.Length);
+        double cursorX = 0.0;
+        int index = 0;
+
+        while (index < text.Length)
+        {
+            char ch = text[index];
+            if (ch is >= '0' and <= '9')
+            {
+                string digitStr = ch.ToString();
+                FormattedText ft = ClockFaceMeasurer.CreateFormattedText(
+                    digitStr,
+                    metrics.Typeface,
+                    metrics.FontSize,
+                    CultureInfo.InvariantCulture,
+                    metrics.PixelsPerDip);
+
+                double charX = cursorX + (metrics.MaxDigitAdvance - ft.WidthIncludingTrailingWhitespace) * 0.5;
+                Geometry glyph = ft.BuildGeometry(new Point(charX, 0.0));
+                if (!glyph.IsEmpty())
+                {
+                    FreezeGeometry(glyph);
+                    group.Children.Add(glyph);
+                }
+
+                cellOffsets.Add(cursorX);
+                cursorX += metrics.MaxDigitAdvance;
+                index++;
+            }
+            else if (ch == ':')
+            {
+                FormattedText ft = ClockFaceMeasurer.CreateFormattedText(
+                    ":",
+                    metrics.Typeface,
+                    metrics.FontSize,
+                    CultureInfo.InvariantCulture,
+                    metrics.PixelsPerDip);
+
+                Geometry glyph = ft.BuildGeometry(new Point(cursorX, 0.0));
+                if (!glyph.IsEmpty())
+                {
+                    FreezeGeometry(glyph);
+                    group.Children.Add(glyph);
+                }
+
+                cellOffsets.Add(cursorX);
+                cursorX += metrics.ColonCellWidth;
+                index++;
+            }
+            else if (char.IsWhiteSpace(ch))
+            {
+                cellOffsets.Add(cursorX);
+                cursorX += metrics.SpaceAdvance;
+                index++;
+            }
+            else
+            {
+                int start = index;
+                while (index < text.Length && !ClockFaceMeasurer.IsCellToken(text[index]))
+                    index++;
+
+                string run = text[start..index];
+                FormattedText ft = ClockFaceMeasurer.CreateFormattedText(
+                    run,
+                    metrics.Typeface,
+                    metrics.FontSize,
+                    culture,
+                    metrics.PixelsPerDip);
+
+                Geometry runGeometry = ft.BuildGeometry(new Point(cursorX, 0.0));
+                if (!runGeometry.IsEmpty())
+                {
+                    FreezeGeometry(runGeometry);
+                    group.Children.Add(runGeometry);
+                }
+
+                double charCursor = cursorX;
+                for (int i = 0; i < run.Length; i++)
+                {
+                    cellOffsets.Add(charCursor);
+                    charCursor += ClockFaceMeasurer.MeasureRunAdvance(run[i].ToString(), metrics.Typeface, metrics.FontSize, culture, metrics.PixelsPerDip);
+                }
+
+                cursorX += ft.WidthIncludingTrailingWhitespace;
+            }
+        }
+
+        Geometry resultGeometry = Geometry.Empty;
+        if (group.Children.Count > 0)
+        {
+            group.Freeze();
+            resultGeometry = group;
+        }
+
+        return (resultGeometry, cursorX, metrics.LineHeight, cellOffsets);
+    }
+
+    private static GlassResources CreateGlassResources(ClockFaceGlassLayerSpec spec, ArgbColor tint)
+    {
+        var groundingBrush = new SolidColorBrush(Color.FromArgb(ToAlphaByte(spec.GroundingAlpha), 0, 0, 0));
+        groundingBrush.Freeze();
+
+        var groundingTransform = new TranslateTransform(0.0, spec.GroundingOffsetY);
+        groundingTransform.Freeze();
+
+        var bodyBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0.0, 0.0),
+            EndPoint = new Point(1.0, 1.0),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(ToAlphaByte(spec.BodyOpacityTop), tint.R, tint.G, tint.B), 0.0),
+                new GradientStop(Color.FromArgb(ToAlphaByte(spec.BodyOpacityBottom), tint.R, tint.G, tint.B), 1.0)
+            }
+        };
+        bodyBrush.Freeze();
+
+        Pen? innerHighlightPen = null;
+        TranslateTransform? innerHighlightTransform = null;
+        if (spec.DrawInnerHighlight && spec.InnerHighlightAlpha > 0.0)
+        {
+            var innerBrush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0.0, 0.0),
+                EndPoint = new Point(0.0, 1.0),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(ToAlphaByte(spec.InnerHighlightAlpha), 255, 255, 255), 0.0),
+                    new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.55),
+                    new GradientStop(Color.FromArgb(ToAlphaByte(spec.InnerHighlightAlpha * 0.5), 255, 255, 255), 1.0)
+                }
+            };
+            innerBrush.Freeze();
+
+            innerHighlightPen = new Pen(innerBrush, Math.Max(0.8, spec.RimThickness * 1.4))
+            {
+                LineJoin = PenLineJoin.Round,
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round
+            };
+            innerHighlightPen.Freeze();
+
+            innerHighlightTransform = new TranslateTransform(0.0, 0.45);
+            innerHighlightTransform.Freeze();
+        }
+
+        var rimBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0.0, 0.0),
+            EndPoint = new Point(1.0, 1.0),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(ToAlphaByte(spec.RimTopLeftAlpha), 255, 255, 255), 0.0),
+                new GradientStop(Color.FromArgb(ToAlphaByte(spec.RimMidAlpha), 255, 255, 255), 0.5),
+                new GradientStop(Color.FromArgb(ToAlphaByte(spec.RimBottomRightAlpha), 255, 255, 255), 1.0)
+            }
+        };
+        rimBrush.Freeze();
+
+        var rimPen = new Pen(rimBrush, spec.RimThickness)
+        {
+            LineJoin = PenLineJoin.Round,
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round
+        };
+        rimPen.Freeze();
+
+        return new GlassResources(
+            GroundingBrush: groundingBrush,
+            GroundingTransform: groundingTransform,
+            BodyBrush: bodyBrush,
+            InnerHighlightPen: innerHighlightPen,
+            InnerHighlightTransform: innerHighlightTransform,
+            RimPen: rimPen);
+    }
+
+    private static SolidColorBrush CreateFrozenSolidBrush(ArgbColor color)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(color.A, color.R, color.G, color.B));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static void FreezeGeometry(Geometry geometry)
+    {
+        if (!geometry.IsFrozen && geometry.CanFreeze)
+            geometry.Freeze();
+    }
+
+    private static byte ToAlphaByte(double opacity) =>
+        (byte)Math.Clamp((int)Math.Round(opacity * 255.0), 0, 255);
+}
