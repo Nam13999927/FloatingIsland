@@ -755,7 +755,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Grid Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="False">
                         <!-- Playing + Spectrum enabled: 4-bar adaptive spectrum centered -->
                         <controls:SpectrumBars Width="24" Height="12"
                                                VerticalAlignment="Center"
@@ -774,17 +774,22 @@
                             </controls:SpectrumBars.Style>
                         </controls:SpectrumBars>
 
-                        <!-- Idle or spectrum disabled: centered 11 Medium clock -->
-                        <TextBlock Text="{Binding NowTab.ClockTime}"
-                                   FontFamily="{StaticResource AppFontFamily}"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   FontSize="11"
-                                   FontWeight="Medium"
-                                   Typography.NumeralAlignment="Tabular"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Center">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
+                        <!-- Idle or spectrum disabled: centered unified ClockFaceText (UltraThin 24px) -->
+                        <controls:ClockFaceText Text="{Binding NowTab.ClockTime}"
+                                                ClockStyle="{Binding ClockStyle}"
+                                                WeightStep="{Binding ClockWeightStep}"
+                                                SurfaceKind="UltraThin24"
+                                                ColorHex="{Binding ClockColorHex}"
+                                                ColorShade="{Binding ClockColorShade}"
+                                                Material="{Binding ClockMaterial}"
+                                                IslandTheme="{Binding ActiveIslandTheme}"
+                                                IsHighContrast="{Binding IsHighContrastActive}"
+                                                ReduceTransparency="{Binding IsReduceTransparencyActive}"
+                                                ClipToBounds="False"
+                                                VerticalAlignment="Center"
+                                                HorizontalAlignment="Center">
+                            <controls:ClockFaceText.Style>
+                                <Style TargetType="controls:ClockFaceText">
                                     <Setter Property="Visibility" Value="Visible" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding NowTab.ShowSpectrumOnUltraThin}" Value="True">
@@ -792,8 +797,8 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </controls:ClockFaceText.Style>
+                        </controls:ClockFaceText>
                     </Grid>
 
                     <!-- Trailing Indicators on UltraThinStrip: Pill keeps 2-icon cluster; Notch uses 2 ultra-compact inline slots -->
@@ -1595,8 +1600,8 @@
                                      Value="{Binding LocalSendTab.ActiveProgressPercent, Mode=OneWay}" />
                     </StackPanel>
 
-                    <!-- Mode: Idle Clock / Clock + Date (132 or 196 x 36, no dot, no icon, static colon) -->
-                    <StackPanel x:Name="PillClockHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- Mode: Idle Clock / Clock + Date (132..196 or 196..284 x 36, no dot, no icon, static colon) -->
+                    <StackPanel x:Name="PillClockHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="False">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -1608,8 +1613,9 @@
                             </Style>
                         </StackPanel.Style>
                         <TextBlock Text="{Binding NowTab.ClockDate}"
-                                   FontFamily="{StaticResource AppFontFamily}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontFamily="{Binding ClockDateFontFamily}"
+                                   FontStretch="{Binding ClockDateFontStretch}"
+                                   Foreground="{Binding ClockDateBrush}"
                                    FontSize="11" FontWeight="Regular"
                                    Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock.Style>
@@ -1623,11 +1629,18 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <TextBlock Text="{Binding NowTab.ClockTime}"
-                                   Style="{StaticResource ClockTextStyle}"
-                                   FontSize="15" FontWeight="Medium"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   VerticalAlignment="Center" />
+                        <controls:ClockFaceText Text="{Binding NowTab.ClockTime}"
+                                                ClockStyle="{Binding ClockStyle}"
+                                                WeightStep="{Binding ClockWeightStep}"
+                                                SurfaceKind="Pill36"
+                                                ColorHex="{Binding ClockColorHex}"
+                                                ColorShade="{Binding ClockColorShade}"
+                                                Material="{Binding ClockMaterial}"
+                                                IslandTheme="{Binding ActiveIslandTheme}"
+                                                IsHighContrast="{Binding IsHighContrastActive}"
+                                                ReduceTransparency="{Binding IsReduceTransparencyActive}"
+                                                ClipToBounds="False"
+                                                VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Mode: System Flyout (Volume / Brightness, 220 x 36) -->

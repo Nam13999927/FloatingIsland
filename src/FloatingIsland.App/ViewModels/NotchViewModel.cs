@@ -1,10 +1,14 @@
 using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FloatingIsland.App.Services;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Core.Focus;
 using FloatingIsland.Core.Notch;
 using FloatingIsland.Core.SystemFlyouts;
+using FloatingIsland.Core.Theme;
 
 namespace FloatingIsland.App.ViewModels;
 
@@ -85,6 +89,17 @@ public sealed partial class NotchViewModel : ObservableObject
         string.IsNullOrWhiteSpace(ToastSubtitle) ? ToastTitle : $"{ToastTitle}. {ToastSubtitle}";
     [ObservableProperty] private string _toastIconKind = "Copy";
     [ObservableProperty] private bool _showClockDateOnPill;
+    [ObservableProperty] private ClockFaceStyle _clockStyle = ClockFaceStyle.Default;
+    [ObservableProperty] private int _clockWeightStep;
+    [ObservableProperty] private string _clockColorHex = ClockFaceMath.DefaultColorHex;
+    [ObservableProperty] private double _clockColorShade = ClockFaceMath.DefaultShade;
+    [ObservableProperty] private ClockFaceMaterial _clockMaterial = ClockFaceMaterial.Solid;
+    [ObservableProperty] private IslandTheme _activeIslandTheme = IslandTheme.Obsidian;
+    [ObservableProperty] private bool _isHighContrastActive;
+    [ObservableProperty] private bool _isReduceTransparencyActive;
+    [ObservableProperty] private FontFamily _clockDateFontFamily = ClockFontRegistry.GetDateFontFamily(ClockFaceStyle.Default);
+    [ObservableProperty] private FontStretch _clockDateFontStretch = FontStretches.Normal;
+    [ObservableProperty] private Brush _clockDateBrush = CreateDefaultClockDateBrush();
 
     // Stage 3: System Flyout (Volume / Brightness)
     [ObservableProperty] private bool _hasSystemFlyout;
@@ -162,7 +177,14 @@ public sealed partial class NotchViewModel : ObservableObject
         QrShare = qrShare;
         _focusTimer = focusTimer ?? nowTab.FocusTimer;
         _showClockDateOnPill = _settings.ShowClockDateOnPill;
+        _clockStyle = _settings.ClockStyle;
+        _clockWeightStep = _settings.ClockWeightStep;
+        _clockColorHex = _settings.ClockColorHex;
+        _clockColorShade = _settings.ClockColorShade;
+        _clockMaterial = _settings.ClockMaterial;
+        _activeIslandTheme = _settings.Theme;
         _isNotchShape = _settings.IslandShape == IslandShape.Notch;
+        RefreshClockDateTypographyAndBrush();
         Battery.OpenBatterySettingsRequested += () => OpenBatterySettingsRequested?.Invoke();
 
         if (QrShare is not null)
@@ -258,12 +280,72 @@ public sealed partial class NotchViewModel : ObservableObject
     public void SyncVisualSettings()
     {
         ShowClockDateOnPill = _settings.ShowClockDateOnPill;
+        ClockStyle = _settings.ClockStyle;
+        ClockWeightStep = _settings.ClockWeightStep;
+        ClockColorHex = _settings.ClockColorHex;
+        ClockColorShade = _settings.ClockColorShade;
+        ClockMaterial = _settings.ClockMaterial;
+        ActiveIslandTheme = _settings.Theme;
+        RefreshClockDateTypographyAndBrush();
         bool nextNotch = _settings.IslandShape == IslandShape.Notch;
         if (nextNotch != IsNotchShape)
         {
             IsNotchShape = nextNotch;
             _arbitrator.Reset();
         }
+    }
+
+    public void SyncAccessibilityState(bool isHighContrast, bool reduceTransparency)
+    {
+        IsHighContrastActive = isHighContrast;
+        IsReduceTransparencyActive = reduceTransparency;
+        RefreshClockDateTypographyAndBrush();
+    }
+
+    partial void OnClockStyleChanged(ClockFaceStyle value) => RefreshClockDateTypographyAndBrush();
+    partial void OnClockColorHexChanged(string value) => RefreshClockDateBrush();
+    partial void OnClockColorShadeChanged(double value) => RefreshClockDateBrush();
+    partial void OnClockMaterialChanged(ClockFaceMaterial value) => RefreshClockDateBrush();
+    partial void OnActiveIslandThemeChanged(IslandTheme value) => RefreshClockDateBrush();
+    partial void OnIsHighContrastActiveChanged(bool value) => RefreshClockDateBrush();
+    partial void OnIsReduceTransparencyActiveChanged(bool value) => RefreshClockDateBrush();
+
+    private void RefreshClockDateTypographyAndBrush()
+    {
+        ClockFaceStyleSpec spec = ClockFaceCatalog.Get(ClockStyle);
+        ClockDateFontFamily = ClockFontRegistry.GetDateFontFamily(ClockStyle);
+        ClockDateFontStretch = spec.UsesInterDateFallback
+            ? FontStretches.Normal
+            : ClockFontRegistry.GetFontStretch(ClockStyle);
+        RefreshClockDateBrush();
+    }
+
+    private void RefreshClockDateBrush()
+    {
+        if (IsHighContrastActive)
+        {
+            ClockDateBrush = SystemColors.WindowTextBrush;
+            return;
+        }
+
+        ArgbColor effective = ClockFaceMath.ResolveEffectiveColor(
+            ClockColorHex,
+            ClockColorShade,
+            ClockMaterial,
+            ActiveIslandTheme,
+            out _);
+
+        byte alpha = ActiveIslandTheme == IslandTheme.LiquidGlass ? (byte)0xE0 : (byte)0xB8;
+        var brush = new SolidColorBrush(Color.FromArgb(alpha, effective.R, effective.G, effective.B));
+        brush.Freeze();
+        ClockDateBrush = brush;
+    }
+
+    private static Brush CreateDefaultClockDateBrush()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF));
+        brush.Freeze();
+        return brush;
     }
 
     public void ShowSystemFlyout(string iconKind, int percent, bool isMuted = false, TimeSpan? duration = null)

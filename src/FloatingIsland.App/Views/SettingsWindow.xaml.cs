@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using FloatingIsland.App.ViewModels;
 using FloatingIsland.Core.Config;
 using FloatingIsland.Platform.Windowing;
@@ -13,6 +14,7 @@ namespace FloatingIsland.App.Views;
 public partial class SettingsWindow : Window
 {
     private readonly SettingsViewModel _viewModel;
+    private readonly DispatcherTimer _clockPreviewTimer;
     private HwndSource? _hwndSource;
     private bool _isMaxBtnHovered;
     private bool _isMaxBtnPressed;
@@ -24,6 +26,17 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _viewModel.ClearTokenBoxRequested += OnClearTokenBoxRequested;
         _viewModel.NavigationChanged += OnNavigationChanged;
+
+        _clockPreviewTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _clockPreviewTimer.Tick += (_, _) => _viewModel.RefreshClockPreviewTime();
+        Loaded += OnWindowLoaded;
+    }
+
+    private void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        _viewModel.SyncAccessibilityState();
+        _viewModel.RefreshClockPreviewTime();
+        _clockPreviewTimer.Start();
     }
 
     private void OnNavigationChanged()
@@ -46,6 +59,14 @@ public partial class SettingsWindow : Window
 
         if (key == Key.Escape)
         {
+            if (ClockColorPickerPopover?.IsOpen == true)
+            {
+                ClockColorPickerPopover.IsOpen = false;
+                CustomClockColorButton?.Focus();
+                e.Handled = true;
+                return;
+            }
+
             if (IsFocusedInsideOpenComboBox() || IsFocusedInsideHotkeyBox())
             {
                 base.OnPreviewKeyDown(e);
@@ -362,8 +383,80 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void CustomClockColorButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is UIElement trigger)
+            ClockColorPickerPopover.ToggleFromTrigger(trigger);
+    }
+
+    private void ClockStyleGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (ClockStyleGrid is null || ClockStyleGrid.Items.Count == 0)
+            return;
+
+        int delta = e.Key switch
+        {
+            Key.Left => -1,
+            Key.Right => 1,
+            Key.Up => -4,
+            Key.Down => 4,
+            _ => 0
+        };
+        if (delta == 0)
+            return;
+
+        int count = ClockStyleGrid.Items.Count;
+        int currentIndex = -1;
+        for (int i = 0; i < count; i++)
+        {
+            if (ClockStyleGrid.ItemContainerGenerator.ContainerFromIndex(i) is DependencyObject container &&
+                container is UIElement el &&
+                el.IsKeyboardFocusWithin)
+            {
+                currentIndex = i;
+                break;
+            }
+        }
+
+        if (currentIndex < 0)
+            return;
+
+        int nextIndex = currentIndex + delta;
+        if (nextIndex < 0 || nextIndex >= count)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (ClockStyleGrid.ItemContainerGenerator.ContainerFromIndex(nextIndex) is ContentPresenter presenter)
+        {
+            presenter.UpdateLayout();
+            var target = FindFirstFocusableButton(presenter);
+            target?.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private static Button? FindFirstFocusableButton(DependencyObject root)
+    {
+        if (root is Button { Focusable: true } btn)
+            return btn;
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindFirstFocusableButton(VisualTreeHelper.GetChild(root, i));
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        _clockPreviewTimer.Stop();
+        Loaded -= OnWindowLoaded;
         _hwndSource?.RemoveHook(WndProc);
         _hwndSource = null;
         _viewModel.ClearTokenBoxRequested -= OnClearTokenBoxRequested;

@@ -1,5 +1,6 @@
 using FloatingIsland.Core.LocalSend;
 using FloatingIsland.Core.SystemFlyouts;
+using FloatingIsland.Core.Theme;
 
 namespace FloatingIsland.Core.Config;
 
@@ -61,6 +62,25 @@ public static class LiquidGlassSettingsClamp
     }
 }
 
+public static class ClockFaceSettingsClamp
+{
+    public static void Normalize(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Enum.IsDefined(settings.ClockStyle))
+            settings.ClockStyle = ClockFaceStyle.Default;
+        if (!Enum.IsDefined(settings.ClockMaterial))
+            settings.ClockMaterial = ClockFaceMaterial.Solid;
+        settings.ClockWeightStep = Math.Clamp(settings.ClockWeightStep, 0, 5);
+        settings.ClockColorHex = ClockFaceMath.TryParseHexColor(settings.ClockColorHex, out var validClockHex)
+            ? $"#{validClockHex.R:X2}{validClockHex.G:X2}{validClockHex.B:X2}"
+            : ClockFaceMath.DefaultColorHex;
+        settings.ClockColorShade = LiquidGlassSettingsClamp.ClampUnit(
+            settings.ClockColorShade,
+            ClockFaceMath.DefaultShade);
+    }
+}
+
 public sealed class AppSettings
 {
     public NotchDisplayMode DisplayMode { get; set; } = NotchDisplayMode.AutoSlim;
@@ -85,6 +105,11 @@ public sealed class AppSettings
     public bool Use24HourClock { get; set; } = true;
     public bool ShowClockSeconds { get; set; } = false;
     public bool ShowClockDateOnPill { get; set; } = false;
+    public ClockFaceStyle ClockStyle { get; set; } = ClockFaceStyle.Default;
+    public int ClockWeightStep { get; set; } = 0;
+    public string ClockColorHex { get; set; } = ClockFaceMath.DefaultColorHex;
+    public double ClockColorShade { get; set; } = ClockFaceMath.DefaultShade;
+    public ClockFaceMaterial ClockMaterial { get; set; } = ClockFaceMaterial.Solid;
     public double AnimationSpeed { get; set; } = 1.0;
     public string Language { get; set; } = "vi";
     public string? SelectedMonitorDeviceName { get; set; }
