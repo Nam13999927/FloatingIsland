@@ -96,17 +96,24 @@ public sealed class ClockFaceMathTests
     public void ResolveEffectiveColor_LiquidGlassEnforcesAtLeast3To1AndBoostsGlassBacking()
     {
         var lgBg = new ArgbColor(0xFF, 0x6B, 0x6B, 0x6B);
-        var testHexes = new[] { "#101018", "#2A0A3D", "#4F7CFF", "#005522" };
+        double bgLum = ClockFaceMath.ComputeRelativeLuminance(lgBg);
+        var testHexes = new[] { "#101018", "#101014", "#2A0A3D", "#000080", "#4F7CFF", "#005522" };
 
         foreach (var hex in testHexes)
         {
+            Assert.True(ClockFaceMath.TryParseHexColor(hex, out var inputColor));
             var resolved = ClockFaceMath.ResolveEffectiveColor(
                 hex,
                 0.75,
                 ClockFaceMaterial.Glass,
                 IslandTheme.LiquidGlass,
-                out _);
+                out bool wasClamped);
 
+            if (ClockFaceMath.ComputeRelativeLuminance(inputColor) <= bgLum)
+                Assert.True(wasClamped, $"Expected dark color {hex} to be clamped lighter on LiquidGlass");
+
+            Assert.True(ClockFaceMath.ComputeRelativeLuminance(resolved) > bgLum,
+                $"Expected resolved luminance for {hex} to exceed LiquidGlass backdrop luminance");
             Assert.True(ClockFaceMath.ComputeContrastRatio(resolved, lgBg) >= 3.0,
                 $"Expected contrast >= 3.0 for {hex} on LiquidGlass");
         }

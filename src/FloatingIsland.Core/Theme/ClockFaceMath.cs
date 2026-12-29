@@ -304,7 +304,10 @@ public static class ClockFaceMath
         double minRatio,
         out bool wasClamped)
     {
-        if (ComputeContrastRatio(color, backdrop) >= minRatio)
+        double bgLum = ComputeRelativeLuminance(backdrop);
+        var effectiveFg = color.A < 255 ? CompositeOver(color, backdrop) : color;
+        if (ComputeRelativeLuminance(effectiveFg) > bgLum &&
+            ComputeContrastRatio(color, backdrop) >= minRatio)
         {
             wasClamped = false;
             return color;
@@ -321,7 +324,9 @@ public static class ClockFaceMath
         {
             double mid = (lo + hi) * 0.5;
             var candidate = HslToRgb(h, s, mid);
-            if (ComputeContrastRatio(candidate, backdrop) >= minRatio)
+            var effectiveCandidate = candidate.A < 255 ? CompositeOver(candidate, backdrop) : candidate;
+            if (ComputeRelativeLuminance(effectiveCandidate) > bgLum &&
+                ComputeContrastRatio(candidate, backdrop) >= minRatio)
             {
                 best = candidate;
                 hi = mid;
@@ -332,12 +337,18 @@ public static class ClockFaceMath
             }
         }
 
-        if (ComputeContrastRatio(best, backdrop) < minRatio)
+        var effectiveBest = best.A < 255 ? CompositeOver(best, backdrop) : best;
+        if (ComputeRelativeLuminance(effectiveBest) <= bgLum ||
+            ComputeContrastRatio(best, backdrop) < minRatio)
         {
             byte r = best.R, g = best.G, b = best.B;
-            while (ComputeContrastRatio(new ArgbColor(0xFF, r, g, b), backdrop) < minRatio &&
-                   (r < 255 || g < 255 || b < 255))
+            while (r < 255 || g < 255 || b < 255)
             {
+                var cand = new ArgbColor(0xFF, r, g, b);
+                var effectiveCand = cand.A < 255 ? CompositeOver(cand, backdrop) : cand;
+                if (ComputeRelativeLuminance(effectiveCand) > bgLum &&
+                    ComputeContrastRatio(cand, backdrop) >= minRatio)
+                    break;
                 if (r < 255) r++;
                 if (g < 255) g++;
                 if (b < 255) b++;

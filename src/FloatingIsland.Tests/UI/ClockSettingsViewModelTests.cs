@@ -167,9 +167,9 @@ public sealed class ClockSettingsViewModelTests
         var (vm, _, _, dir) = CreateVm();
         try
         {
-            // Dark #101018 is clamped on Obsidian (ratio ~1.04 < 4.5).
-            // On LiquidGlass worst-case #6B6B6B, #101018 has ratio ~3.58 >= 3.0 (not clamped),
-            // while mid-gray #606068 has ratio ~1.18 < 3.0 (clamped).
+            // Dark #101018 is clamped lighter on both Obsidian (ratio ~1.04 < 4.5)
+            // and LiquidGlass worst-case #6B6B6B (enforced L_fg > L_bg polarity).
+            // Mid-gray #606068 is also clamped lighter on LiquidGlass.
             vm.ClockColorHex = "#101018";
             vm.ClockColorShade = 0.75;
 
@@ -180,8 +180,7 @@ public sealed class ClockSettingsViewModelTests
             Assert.Equal("#101018", vm.ClockColorHex);
 
             vm.SelectedTheme = IslandTheme.LiquidGlass;
-            ClockFaceMath.ResolveEffectiveColor("#101018", 0.75, ClockFaceMaterial.Solid, IslandTheme.LiquidGlass, out bool expectedLiquidDark);
-            Assert.Equal(expectedLiquidDark, vm.IsClockColorContrastClamped);
+            Assert.True(vm.IsClockColorContrastClamped);
             Assert.Equal("#101018", vm.ClockColorHex);
 
             vm.ClockColorHex = "#606068";

@@ -1890,6 +1890,16 @@
                                                     ToolTip="{Binding DisplayName}"
                                                     Command="{Binding DataContext.SelectClockStyleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding Style}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="AutomationProperties.ItemStatus" Value="" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter Property="AutomationProperties.ItemStatus" Value="Đang chọn" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
                                                         <Border x:Name="TileBorder"
@@ -1987,6 +1997,16 @@
                                                             ToolTip="{Binding NameVi}"
                                                             Command="{Binding DataContext.SelectClockPresetColorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding Hex}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button">
+                                                                <Setter Property="AutomationProperties.ItemStatus" Value="" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="AutomationProperties.ItemStatus" Value="Đang chọn" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
                                                                 <Grid Width="28" Height="28" Background="Transparent">
@@ -2026,6 +2046,16 @@
                                                 AutomationProperties.Name="Chọn màu đồng hồ tùy chỉnh"
                                                 ToolTip="Màu tùy chỉnh"
                                                 Click="CustomClockColorButton_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="AutomationProperties.ItemStatus" Value="" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCustomClockColorSelected}" Value="True">
+                                                            <Setter Property="AutomationProperties.ItemStatus" Value="Đang chọn" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Grid Width="28" Height="28" Background="Transparent">

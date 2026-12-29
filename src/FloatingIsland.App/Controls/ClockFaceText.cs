@@ -105,8 +105,8 @@ public sealed class ClockFaceText : FrameworkElement
     }
 
     private sealed record GlassResources(
-        Brush GroundingBrush,
-        TranslateTransform GroundingTransform,
+        Brush? GroundingBrush,
+        TranslateTransform? GroundingTransform,
         Brush BodyBrush,
         Pen? InnerHighlightPen,
         TranslateTransform? InnerHighlightTransform,
@@ -184,6 +184,7 @@ public sealed class ClockFaceText : FrameworkElement
     internal double LastRenderedWidth => _cache?.TotalWidth ?? 0.0;
     internal IReadOnlyList<double> LastDigitXOffsets => _cache?.DigitXOffsets ?? Array.Empty<double>();
     internal Brush? LastSolidBrush => _cache?.SolidBrush;
+    internal Brush? LastGroundingBrush => _cache?.GroundingBrush;
     internal Pen? LastRimPen => _cache?.RimPen;
     internal Pen? LastInnerHighlightPen => _cache?.InnerHighlightPen;
 
@@ -560,13 +561,13 @@ public sealed class ClockFaceText : FrameworkElement
         // Full-font rim/inner-highlight pens balloon across adjacent rail gaps, so use
         // a delicate hairline bevel and drop the inner highlight pass to keep gaps razor sharp.
         double rimThickness = isCompact24 ? 0.14 : (isPill36 ? 0.20 : 0.28);
-        double groundingOffsetY = Math.Min(spec.GroundingOffsetY, isCompact24 ? 0.30 : 0.40);
         double bodyTop = Math.Clamp(spec.BodyOpacityTop + 0.14, 0.0, 0.99);
         double bodyBottom = Math.Clamp(Math.Max(bodyTop, spec.BodyOpacityBottom + 0.14), 0.0, 0.99);
 
         return spec with
         {
-            GroundingOffsetY = groundingOffsetY,
+            GroundingAlpha = 0.0,
+            GroundingOffsetY = 0.0,
             BodyOpacityTop = bodyTop,
             BodyOpacityBottom = bodyBottom,
             DrawInnerHighlight = false,
@@ -580,11 +581,16 @@ public sealed class ClockFaceText : FrameworkElement
 
     private static GlassResources CreateGlassResources(ClockFaceGlassLayerSpec spec, ArgbColor tint)
     {
-        var groundingBrush = new SolidColorBrush(Color.FromArgb(ToAlphaByte(spec.GroundingAlpha), 0, 0, 0));
-        groundingBrush.Freeze();
+        SolidColorBrush? groundingBrush = null;
+        TranslateTransform? groundingTransform = null;
+        if (spec.GroundingAlpha > 0.0 && spec.GroundingOffsetY > 0.0)
+        {
+            groundingBrush = new SolidColorBrush(Color.FromArgb(ToAlphaByte(spec.GroundingAlpha), 0, 0, 0));
+            groundingBrush.Freeze();
 
-        var groundingTransform = new TranslateTransform(0.0, spec.GroundingOffsetY);
-        groundingTransform.Freeze();
+            groundingTransform = new TranslateTransform(0.0, spec.GroundingOffsetY);
+            groundingTransform.Freeze();
+        }
 
         var bodyBrush = new LinearGradientBrush
         {

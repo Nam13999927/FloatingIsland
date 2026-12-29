@@ -231,6 +231,7 @@ public sealed class ClockFaceTextWpfTests
                 Assert.True(control.LastRimPen!.Thickness <= 0.30,
                     $"Rails {surface} rim thickness {control.LastRimPen.Thickness:F2} is too thick and blurs rail gaps.");
                 Assert.Null(control.LastInnerHighlightPen);
+                Assert.Null(control.LastGroundingBrush);
             }
         });
     }
