@@ -59,6 +59,9 @@ public sealed class MiniHttpContext
         RequestAborted = requestAborted;
     }
 
+    internal static bool IsBodylessStatus(int statusCode) =>
+        statusCode == 204 || (statusCode >= 100 && statusCode < 200);
+
     public async Task WriteStatusAsync(int statusCode, string? textBody = null, CancellationToken ct = default)
     {
         if (!string.IsNullOrEmpty(textBody))
@@ -68,7 +71,10 @@ public sealed class MiniHttpContext
         }
 
         StatusCode = statusCode;
-        ContentLength ??= IsHead ? ContentLength : 0;
+        if (IsBodylessStatus(statusCode))
+            ContentLength = null;
+        else
+            ContentLength ??= IsHead ? ContentLength : 0;
         using var linked = LinkToken(ct);
         await SendHeadersAsync(linked.Token).ConfigureAwait(false);
         await _responseStream.FlushAsync(linked.Token).ConfigureAwait(false);
@@ -151,27 +157,41 @@ public sealed class MiniHttpContext
     {
         if (_headersSent)
             return;
-        _headersSent = true;
 
+        bool bodyless = IsBodylessStatus(StatusCode);
         var sb = new StringBuilder(256);
         sb.Append("HTTP/1.1 ").Append(StatusCode).Append(' ').Append(GetReasonPhrase(StatusCode)).Append("\r\n");
 
         if (!string.IsNullOrEmpty(ContentType) && !ResponseHeaders.ContainsKey("Content-Type"))
+        {
+            ValidateHeaderValue(ContentType, nameof(ContentType));
             sb.Append("Content-Type: ").Append(ContentType).Append("\r\n");
+        }
 
-        if (ContentLength.HasValue && !ResponseHeaders.ContainsKey("Content-Length"))
+        if (!bodyless && ContentLength.HasValue && !ResponseHeaders.ContainsKey("Content-Length"))
             sb.Append("Content-Length: ").Append(ContentLength.Value.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
 
         foreach (var kvp in ResponseHeaders)
         {
             if (string.Equals(kvp.Key, "Connection", StringComparison.OrdinalIgnoreCase))
                 continue;
+            if (bodyless && string.Equals(kvp.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                continue;
+            ValidateHeaderValue(kvp.Key, nameof(ResponseHeaders));
+            ValidateHeaderValue(kvp.Value, nameof(ResponseHeaders));
             sb.Append(kvp.Key).Append(": ").Append(kvp.Value).Append("\r\n");
         }
 
         sb.Append("Connection: close\r\n\r\n");
         byte[] headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
+        _headersSent = true;
         await _responseStream.WriteAsync(headerBytes, ct).ConfigureAwait(false);
+    }
+
+    private static void ValidateHeaderValue(string s, string paramName)
+    {
+        if (s.AsSpan().IndexOfAny('\r', '\n') >= 0)
+            throw new ArgumentException("Header name or value cannot contain CR or LF characters.", paramName);
     }
 
     private CancellationTokenSource LinkToken(CancellationToken ct) =>
@@ -393,16 +413,13 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 return;
             }
 
-            SplitTarget(headerRead.RawTarget, out string path, out var query);
-
-            var headers = headerRead.Headers;
-            if (headers.TryGetValue("Expect", out var expectValue) &&
-                expectValue.Contains("100-continue", StringComparison.OrdinalIgnoreCase))
+            if (!TrySplitTarget(headerRead.RawTarget, out string path, out var query))
             {
-                await activeStream.WriteAsync(ContinueResponse, connCts.Token).ConfigureAwait(false);
-                await activeStream.FlushAsync(connCts.Token).ConfigureAwait(false);
+                await WriteSimpleErrorAsync(activeStream, 400, "Bad Request", connCts.Token).ConfigureAwait(false);
+                return;
             }
 
+            var headers = headerRead.Headers;
             Stream bufferedStream = headerRead.BodyPrefix.Length > 0
                 ? new PrefixedReadStream(headerRead.BodyPrefix, activeStream)
                 : activeStream;
@@ -413,15 +430,25 @@ public sealed class MiniHttpServer : IAsyncDisposable
             {
                 requestBody = new ChunkedReadStream(bufferedStream);
             }
-            else if (headers.TryGetValue("Content-Length", out var clRaw) &&
-                     long.TryParse(clRaw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long contentLength) &&
-                     contentLength >= 0)
+            else if (headers.TryGetValue("Content-Length", out var clRaw))
             {
+                if (!long.TryParse(clRaw.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long contentLength))
+                {
+                    await WriteSimpleErrorAsync(activeStream, 400, "Bad Request", connCts.Token).ConfigureAwait(false);
+                    return;
+                }
                 requestBody = new BoundedReadStream(bufferedStream, contentLength);
             }
             else
             {
                 requestBody = Stream.Null;
+            }
+
+            if (headers.TryGetValue("Expect", out var expectValue) &&
+                expectValue.Contains("100-continue", StringComparison.OrdinalIgnoreCase))
+            {
+                await activeStream.WriteAsync(ContinueResponse, connCts.Token).ConfigureAwait(false);
+                await activeStream.FlushAsync(connCts.Token).ConfigureAwait(false);
             }
 
             var ctx = new MiniHttpContext(
@@ -441,7 +468,8 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 await _handler(ctx).ConfigureAwait(false);
                 if (!ctx.HeadersSent)
                 {
-                    ctx.ContentLength ??= 0;
+                    if (!MiniHttpContext.IsBodylessStatus(ctx.StatusCode))
+                        ctx.ContentLength ??= 0;
                     await ctx.SendHeadersAsync(connCts.Token).ConfigureAwait(false);
                     await activeStream.FlushAsync(connCts.Token).ConfigureAwait(false);
                 }
@@ -591,7 +619,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
         string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
 
-    private static void SplitTarget(string rawTarget, out string path, out Dictionary<string, string> query)
+    private static bool TrySplitTarget(string rawTarget, out string path, out Dictionary<string, string> query)
     {
         query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         int qIdx = rawTarget.IndexOf('?');
@@ -599,23 +627,43 @@ public sealed class MiniHttpServer : IAsyncDisposable
         path = rawPath.StartsWith('/') ? rawPath : "/" + rawPath;
 
         if (qIdx < 0 || qIdx == rawTarget.Length - 1)
-            return;
+            return true;
 
         string qs = rawTarget[(qIdx + 1)..];
-        foreach (string pair in qs.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        try
         {
-            int eq = pair.IndexOf('=');
-            string rawKey = eq >= 0 ? pair[..eq] : pair;
-            string rawVal = eq >= 0 ? pair[(eq + 1)..] : string.Empty;
-            string key = DecodeQueryComponent(rawKey);
-            string val = DecodeQueryComponent(rawVal);
-            if (!string.IsNullOrEmpty(key))
-                query[key] = val;
+            foreach (string pair in qs.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = pair.IndexOf('=');
+                string rawKey = eq >= 0 ? pair[..eq] : pair;
+                string rawVal = eq >= 0 ? pair[(eq + 1)..] : string.Empty;
+                string key = DecodeQueryComponent(rawKey);
+                string val = DecodeQueryComponent(rawVal);
+                if (!string.IsNullOrEmpty(key))
+                    query[key] = val;
+            }
+            return true;
+        }
+        catch (UriFormatException)
+        {
+            query.Clear();
+            return false;
         }
     }
 
-    private static string DecodeQueryComponent(string s) =>
-        Uri.UnescapeDataString(s.Replace('+', ' '));
+    private static string DecodeQueryComponent(string s)
+    {
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '%')
+            {
+                if (i + 2 >= s.Length || !char.IsAsciiHexDigit(s[i + 1]) || !char.IsAsciiHexDigit(s[i + 2]))
+                    throw new UriFormatException("Invalid percent-encoding in query component.");
+                i += 2;
+            }
+        }
+        return Uri.UnescapeDataString(s.Replace('+', ' '));
+    }
 
     private static async Task WriteSimpleErrorAsync(Stream stream, int statusCode, string reason, CancellationToken ct)
     {
@@ -707,6 +755,8 @@ public sealed class MiniHttpServer : IAsyncDisposable
 
     private sealed class ChunkedReadStream : Stream
     {
+        private const int MaxTrailerLines = 64;
+        private const int MaxTrailerBytes = 32 * 1024;
         private readonly Stream _inner;
         private readonly byte[] _singleByte = new byte[1];
         private long _chunkRemaining;
@@ -737,8 +787,8 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 if (_needChunkTrailerCrlf)
                 {
                     string? crlf = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
-                    if (crlf is null)
-                        throw new IOException("Unexpected end of chunked request body.");
+                    if (crlf is null || crlf.Length != 0)
+                        throw new IOException("Invalid chunk terminator.");
                     _needChunkTrailerCrlf = false;
                 }
 
@@ -757,11 +807,19 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 if (chunkSize == 0)
                 {
                     // Drain optional trailer headers until empty line
+                    int trailerLines = 0;
+                    int trailerBytes = 0;
                     while (true)
                     {
                         string? trailer = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
-                        if (string.IsNullOrEmpty(trailer))
+                        if (trailer is null)
+                            throw new IOException("Unexpected end of chunked request trailers.");
+                        if (trailer.Length == 0)
                             break;
+                        trailerLines++;
+                        trailerBytes += trailer.Length + 2;
+                        if (trailerLines > MaxTrailerLines || trailerBytes > MaxTrailerBytes)
+                            throw new IOException("Chunked request trailers exceeded limit.");
                     }
                     _eof = true;
                     return 0;

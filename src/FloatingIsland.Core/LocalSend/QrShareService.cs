@@ -354,7 +354,17 @@ public sealed class QrShareService : IAsyncDisposable
                         return;
                     }
 
-                    string tok = Uri.UnescapeDataString(parts[0]);
+                    string tok;
+                    try
+                    {
+                        tok = Uri.UnescapeDataString(parts[0]);
+                    }
+                    catch (UriFormatException)
+                    {
+                        SetSecurityHeaders(ctx);
+                        await ctx.WriteStatusAsync(400).ConfigureAwait(false);
+                        return;
+                    }
 
                     SetSecurityHeaders(ctx);
                     if (!IsLanOrLoopbackAddress(ctx.RemoteIpAddress))

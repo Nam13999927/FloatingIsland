@@ -11,7 +11,6 @@ public sealed record WindowStateReading(
 public sealed class WindowStateDetector : IDisposable
 {
     internal const int SafetyPollIntervalMs = 2000;
-    internal const int LocationDebounceMs = 90;
 
     private static readonly string[] IgnoredShellClasses =
     {
@@ -29,10 +28,8 @@ public sealed class WindowStateDetector : IDisposable
     private IntPtr _moveSizeHook;
     private IntPtr _foregroundHook;
     private IntPtr _minimizeHook;
-    private IntPtr _locationHook;
     private NativeMethods.WinEventDelegate? _winEventDelegate;
     private Timer? _pollTimer;
-    private Timer? _locationDebounceTimer;
     private volatile bool _isMovingOrResizing;
     private WindowStateReading _lastReading = new(false, false, false);
 
@@ -71,16 +68,6 @@ public sealed class WindowStateDetector : IDisposable
             0,
             NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
-        _locationHook = NativeMethods.SetWinEventHook(
-            NativeMethods.EVENT_OBJECT_LOCATIONCHANGE,
-            NativeMethods.EVENT_OBJECT_LOCATIONCHANGE,
-            IntPtr.Zero,
-            _winEventDelegate,
-            0,
-            0,
-            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
-
-        _locationDebounceTimer = new Timer(_ => EvaluateAndNotify(), null, Timeout.Infinite, Timeout.Infinite);
         _pollTimer = new Timer(_ => EvaluateAndNotify(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(SafetyPollIntervalMs));
     }
 
@@ -115,16 +102,6 @@ public sealed class WindowStateDetector : IDisposable
                  or NativeMethods.EVENT_SYSTEM_MINIMIZEEND)
         {
             EvaluateAndNotify();
-        }
-        else if (eventType == NativeMethods.EVENT_OBJECT_LOCATIONCHANGE)
-        {
-            if (idObject != NativeMethods.OBJID_WINDOW || idChild != NativeMethods.CHILDID_SELF || hwnd == _excludedHwnd)
-                return;
-            try
-            {
-                _locationDebounceTimer?.Change(LocationDebounceMs, Timeout.Infinite);
-            }
-            catch (ObjectDisposedException) { }
         }
     }
 
@@ -310,8 +287,6 @@ public sealed class WindowStateDetector : IDisposable
         _disposed = true;
         _pollTimer?.Dispose();
         _pollTimer = null;
-        _locationDebounceTimer?.Dispose();
-        _locationDebounceTimer = null;
 
         if (_moveSizeHook != IntPtr.Zero)
         {
@@ -327,11 +302,6 @@ public sealed class WindowStateDetector : IDisposable
         {
             NativeMethods.UnhookWinEvent(_minimizeHook);
             _minimizeHook = IntPtr.Zero;
-        }
-        if (_locationHook != IntPtr.Zero)
-        {
-            NativeMethods.UnhookWinEvent(_locationHook);
-            _locationHook = IntPtr.Zero;
         }
         _winEventDelegate = null;
     }

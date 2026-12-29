@@ -108,6 +108,14 @@ public sealed class LazyMemoryOptimizationTests : IDisposable
         Assert.True(clipVm.IsTabActive);
         Assert.Equal(2, clipVm.Items.Count);
         Assert.All(clipVm.Items, item => Assert.NotNull(item.Thumbnail));
+
+        // Reopen without dirty changes -> keeps existing item instances and refreshes relative times
+        var existingFirst = clipVm.Items[0];
+        existingFirst.RelativeTimeText = "stale";
+        clipVm.SetTabActive(false);
+        clipVm.SetTabActive(true);
+        Assert.Same(existingFirst, clipVm.Items[0]);
+        Assert.Equal("now", clipVm.Items[0].RelativeTimeText);
     }
 
     [Fact]

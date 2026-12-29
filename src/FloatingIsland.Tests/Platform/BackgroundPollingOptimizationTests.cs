@@ -19,10 +19,9 @@ public sealed class BackgroundPollingOptimizationTests
     }
 
     [Fact]
-    public void WindowStateDetector_UsesTwoSecondSafetyPollAnd90msLocationDebounce()
+    public void WindowStateDetector_UsesTwoSecondSafetyPoll()
     {
         Assert.Equal(2000, WindowStateDetector.SafetyPollIntervalMs);
-        Assert.Equal(90, WindowStateDetector.LocationDebounceMs);
     }
 
     [Fact]
@@ -89,6 +88,16 @@ public sealed class BackgroundPollingOptimizationTests
         using var svc = new MicPrivacyService();
         svc.Start();
         svc.Dispose();
+        svc.PollOnce();
+        Assert.False(svc.HasActiveEnumeratorForTest);
+    }
+
+    [Fact]
+    public void MicPrivacyService_PollAfterStopWithoutDispose_DoesNotCreateEnumerator()
+    {
+        using var svc = new MicPrivacyService();
+        svc.Start();
+        svc.Stop();
         svc.PollOnce();
         Assert.False(svc.HasActiveEnumeratorForTest);
     }

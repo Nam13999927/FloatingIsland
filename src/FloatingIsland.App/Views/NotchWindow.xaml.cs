@@ -1751,10 +1751,11 @@ public partial class NotchWindow : Window
     private static readonly TimeSpan IdlePointerInterval = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan FastClockInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan IdleClockInterval = TimeSpan.FromMilliseconds(1000);
+    internal const double PointerApproachMinDipY = -16.0;
     internal const double PointerApproachThresholdDip = 140.0;
 
     internal static TimeSpan ComputePointerTimerInterval(bool isActiveOrInteractive, double cursorDipY) =>
-        isActiveOrInteractive || cursorDipY <= PointerApproachThresholdDip
+        isActiveOrInteractive || (cursorDipY >= PointerApproachMinDipY && cursorDipY <= PointerApproachThresholdDip)
             ? FastPointerInterval
             : IdlePointerInterval;
 
@@ -1808,7 +1809,10 @@ public partial class NotchWindow : Window
     private void OnPointerTick(object? sender, EventArgs e)
     {
         if (_viewModel.VisualState == NotchVisualState.Hidden)
+        {
+            SetPointerTimerInterval(IdlePointerInterval);
             return;
+        }
 
         if (!WindowActivationHelper.TryGetCursorScreenPosition(out int cx, out int cy))
             return;
@@ -1957,7 +1961,7 @@ public partial class NotchWindow : Window
     {
         _viewModel.NowTab.UpdateClock();
         SyncClockTimerInterval();
-        if (_viewModel.ClipboardTab is not null &&
+        if (_viewModel.ClipboardTab is { IsTabActive: true } &&
             DateTimeOffset.UtcNow - _lastClipboardTimeRefresh >= TimeSpan.FromSeconds(15))
         {
             _lastClipboardTimeRefresh = DateTimeOffset.UtcNow;
@@ -2035,6 +2039,7 @@ public partial class NotchWindow : Window
 
         if (state == NotchVisualState.Hidden)
         {
+            SetPointerTimerInterval(IdlePointerInterval);
             ClearTemporaryMorphCaches();
             _wasInsideWhilePinned = false;
             _viewModel.IsPinnedOpen = false;

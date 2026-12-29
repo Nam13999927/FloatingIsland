@@ -143,8 +143,13 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
         if (_isTabActive == isActive)
             return;
         _isTabActive = isActive;
-        if (_isTabActive && _itemsDirty)
-            RefreshItems();
+        if (_isTabActive)
+        {
+            if (_itemsDirty)
+                RefreshItems();
+            else
+                RefreshRelativeTimes();
+        }
     }
 
     partial void OnSearchQueryChanged(string value)

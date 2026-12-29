@@ -346,4 +346,201 @@ public sealed class MiniHttpServerTests
         Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.IsType<IOException>(bodyError);
     }
+
+    private static async Task<string> SendRawRequestAsync(int port, string rawRequest)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
+        using var stream = tcp.GetStream();
+        byte[] payload = Encoding.ASCII.GetBytes(rawRequest);
+        await stream.WriteAsync(payload);
+        await stream.FlushAsync();
+
+        using var ms = new MemoryStream();
+        byte[] buf = new byte[4096];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        int read;
+        while ((read = await stream.ReadAsync(buf, cts.Token)) > 0)
+        {
+            ms.Write(buf, 0, read);
+        }
+        return Encoding.ASCII.GetString(ms.ToArray());
+    }
+
+    [Fact]
+    public async Task Status204_OmitsContentLengthHeader()
+    {
+        await using var server = new MiniHttpServer(ctx => ctx.WriteStatusAsync(204));
+        await server.StartAsync(0);
+
+        string response = await SendRawRequestAsync(
+            server.BoundPort,
+            "POST /v2/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+
+        Assert.StartsWith("HTTP/1.1 204 No Content\r\n", response);
+        Assert.DoesNotContain("content-length", response, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Content-Length: abc\r\n")]
+    [InlineData("Content-Length: -5\r\n")]
+    [InlineData("Content-Length: 5\r\nContent-Length: 5\r\n")]
+    public async Task MalformedOrDuplicateContentLength_Returns400(string contentLengthHeader)
+    {
+        bool handlerCalled = false;
+        await using var server = new MiniHttpServer(ctx =>
+        {
+            handlerCalled = true;
+            return ctx.WriteStatusAsync(200);
+        });
+        await server.StartAsync(0);
+
+        string response = await SendRawRequestAsync(
+            server.BoundPort,
+            $"POST /u HTTP/1.1\r\nHost: 127.0.0.1\r\n{contentLengthHeader}Connection: close\r\n\r\nhello");
+
+        Assert.False(handlerCalled);
+        Assert.StartsWith("HTTP/1.1 400 Bad Request\r\n", response);
+    }
+
+    [Fact]
+    public async Task MalformedPercentEncodingInQuery_Returns400()
+    {
+        bool handlerCalled = false;
+        await using var server = new MiniHttpServer(ctx =>
+        {
+            handlerCalled = true;
+            return ctx.WriteStatusAsync(200);
+        });
+        await server.StartAsync(0);
+
+        string response = await SendRawRequestAsync(
+            server.BoundPort,
+            "GET /test?a=%ZZ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+
+        Assert.False(handlerCalled);
+        Assert.StartsWith("HTTP/1.1 400 Bad Request\r\n", response);
+    }
+
+    [Fact]
+    public async Task ChunkedRequest_InvalidChunkTerminator_ThrowsIoException()
+    {
+        Exception? bodyError = null;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new MiniHttpServer(async ctx =>
+        {
+            try
+            {
+                using var ms = new MemoryStream();
+                await ctx.RequestBody.CopyToAsync(ms, ctx.RequestAborted);
+            }
+            catch (Exception ex) { bodyError = ex; }
+            finally { done.TrySetResult(true); }
+        });
+        await server.StartAsync(0);
+
+        _ = await SendRawRequestAsync(
+            server.BoundPort,
+            "POST /u HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n4\r\nabcdBAD\r\n0\r\n\r\n");
+
+        Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsType<IOException>(bodyError);
+    }
+
+    [Fact]
+    public async Task ChunkedRequest_TruncatedTrailers_ThrowsIoException()
+    {
+        Exception? bodyError = null;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new MiniHttpServer(async ctx =>
+        {
+            try
+            {
+                using var ms = new MemoryStream();
+                await ctx.RequestBody.CopyToAsync(ms, ctx.RequestAborted);
+            }
+            catch (Exception ex) { bodyError = ex; }
+            finally { done.TrySetResult(true); }
+        });
+        await server.StartAsync(0);
+
+        using (var tcp = new TcpClient())
+        {
+            await tcp.ConnectAsync(IPAddress.Loopback, server.BoundPort);
+            using var stream = tcp.GetStream();
+            byte[] partial = Encoding.ASCII.GetBytes("POST /u HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\nX-Trailer: val");
+            await stream.WriteAsync(partial);
+            await stream.FlushAsync();
+        }
+
+        Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsType<IOException>(bodyError);
+    }
+
+    [Fact]
+    public async Task ChunkedRequest_ExcessiveTrailers_ThrowsIoException()
+    {
+        Exception? bodyError = null;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new MiniHttpServer(async ctx =>
+        {
+            try
+            {
+                using var ms = new MemoryStream();
+                await ctx.RequestBody.CopyToAsync(ms, ctx.RequestAborted);
+            }
+            catch (Exception ex) { bodyError = ex; }
+            finally { done.TrySetResult(true); }
+        });
+        await server.StartAsync(0);
+
+        var trailers = new StringBuilder();
+        for (int i = 0; i < 70; i++)
+            trailers.Append($"X-T{i}: val\r\n");
+
+        _ = await SendRawRequestAsync(
+            server.BoundPort,
+            $"POST /u HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n{trailers}\r\n");
+
+        Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsType<IOException>(bodyError);
+    }
+
+    [Fact]
+    public async Task ResponseHeaderWithCrLf_ThrowsArgumentException()
+    {
+        Exception? handlerError = null;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var server = new MiniHttpServer(async ctx =>
+        {
+            ctx.ResponseHeaders["X-Test"] = "ok\r\nInjected: yes";
+            try
+            {
+                await ctx.WriteStatusAsync(200);
+            }
+            catch (Exception ex)
+            {
+                handlerError = ex;
+                throw;
+            }
+            finally
+            {
+                done.TrySetResult(true);
+            }
+        });
+        await server.StartAsync(0);
+
+        string response = await SendRawRequestAsync(
+            server.BoundPort,
+            "GET /test HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+
+        Assert.True(await done.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsType<ArgumentException>(handlerError);
+        Assert.StartsWith("HTTP/1.1 500 Internal Server Error\r\n", response);
+        Assert.DoesNotContain("Injected:", response, StringComparison.OrdinalIgnoreCase);
+    }
 }

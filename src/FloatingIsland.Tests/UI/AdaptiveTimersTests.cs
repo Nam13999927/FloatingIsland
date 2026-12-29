@@ -11,8 +11,12 @@ public sealed class AdaptiveTimersTests
     public void PointerTimerInterval_Keeps25msWithin140DipOrWhenInteractive_And120msOtherwise()
     {
         Assert.Equal(TimeSpan.FromMilliseconds(25), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: true, cursorDipY: 900));
+        Assert.Equal(TimeSpan.FromMilliseconds(25), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: true, cursorDipY: -300.0));
         Assert.Equal(TimeSpan.FromMilliseconds(25), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: 140.0));
         Assert.Equal(TimeSpan.FromMilliseconds(25), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: 0.0));
+        Assert.Equal(TimeSpan.FromMilliseconds(25), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: -16.0));
+        Assert.Equal(TimeSpan.FromMilliseconds(120), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: -16.5));
+        Assert.Equal(TimeSpan.FromMilliseconds(120), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: -300.0));
         Assert.Equal(TimeSpan.FromMilliseconds(120), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: 140.5));
         Assert.Equal(TimeSpan.FromMilliseconds(120), NotchWindow.ComputePointerTimerInterval(isActiveOrInteractive: false, cursorDipY: 600.0));
     }

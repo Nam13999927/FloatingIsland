@@ -131,9 +131,9 @@ public sealed class MicPrivacyService : IDisposable
 
     private MMDeviceEnumerator? GetOrCreateEnumeratorLocked()
     {
-        bool disposed;
-        lock (_gate) disposed = _disposed;
-        if (disposed)
+        bool unavailable;
+        lock (_gate) unavailable = _disposed || _cts is null;
+        if (unavailable)
             return null;
 
         _deviceEnumerator ??= new MMDeviceEnumerator();
