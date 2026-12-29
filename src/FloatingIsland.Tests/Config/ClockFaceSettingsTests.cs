@@ -84,6 +84,10 @@ public sealed class ClockFaceSettingsTests : IDisposable
         ClockFaceSettingsClamp.Normalize(corrupt);
         Assert.Equal(1.0, corrupt.ClockColorShade);
         Assert.Equal("#101018", corrupt.ClockColorHex);
+
+        corrupt.ClockColorHex = "#7dd3fc";
+        ClockFaceSettingsClamp.Normalize(corrupt);
+        Assert.Equal("#7DD3FC", corrupt.ClockColorHex);
     }
 
     [Fact]

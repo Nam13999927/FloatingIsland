@@ -254,4 +254,49 @@ public sealed class ClockFaceMathTests
     {
         Assert.Equal(expected, ClockFaceMath.TryParseHexColor(hex, out _));
     }
+
+    [Fact]
+    public void ResolveAppearance_DarkThemeGlass_EnforcesComposited45To1AndKeepsWhiteUnclamped()
+    {
+        var midnightBg = ClockFaceMath.GetReferenceBackdrop(IslandTheme.MidnightGlass);
+        var dimGlass = ClockFaceMath.ResolveAppearance(
+            ClockFaceStyle.Default,
+            0,
+            ClockFaceSurfaceKind.Pill36,
+            "#828282",
+            0.75,
+            ClockFaceMaterial.Glass,
+            IslandTheme.MidnightGlass,
+            isHighContrast: false,
+            reduceTransparency: false);
+
+        Assert.True(dimGlass.WasContrastClamped);
+        Assert.NotNull(dimGlass.GlassSpec);
+        double repAlpha = (dimGlass.GlassSpec!.BodyOpacityTop + dimGlass.GlassSpec.BodyOpacityBottom) * 0.5;
+        byte alphaByte = (byte)Math.Clamp((int)Math.Round(repAlpha * 255.0), 0, 255);
+        var compositedTint = new ArgbColor(alphaByte, dimGlass.GlassTintColor.R, dimGlass.GlassTintColor.G, dimGlass.GlassTintColor.B);
+        Assert.True(ClockFaceMath.ComputeContrastRatio(compositedTint, midnightBg) >= 4.5,
+            $"Expected composited contrast >= 4.5 for lifted #828282 Glass on MidnightGlass at alpha={alphaByte}/255.");
+
+        var darkThemes = new[] { IslandTheme.Obsidian, IslandTheme.MidnightGlass, IslandTheme.AdaptiveTint };
+        foreach (var theme in darkThemes)
+        {
+            foreach (var shade in new[] { 0.0, 0.75 })
+            {
+                var whiteGlass = ClockFaceMath.ResolveAppearance(
+                    ClockFaceStyle.Default,
+                    0,
+                    ClockFaceSurfaceKind.Pill36,
+                    "#FFFFFF",
+                    shade,
+                    ClockFaceMaterial.Glass,
+                    theme,
+                    isHighContrast: false,
+                    reduceTransparency: false);
+
+                Assert.False(whiteGlass.WasContrastClamped,
+                    $"Expected #FFFFFF Glass at shade {shade} on {theme} to stay unclamped.");
+            }
+        }
+    }
 }

@@ -73,8 +73,7 @@ public sealed class ClockFaceText : FrameworkElement
         typeof(ClockFaceText),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private readonly record struct CacheKey(
-        string Text,
+    private readonly record struct AppearanceKey(
         ClockFaceStyle ClockStyle,
         int WeightStep,
         ClockFaceSurfaceKind SurfaceKind,
@@ -88,8 +87,10 @@ public sealed class ClockFaceText : FrameworkElement
 
     private sealed class CachedRenderData
     {
-        public required CacheKey Key { get; init; }
+        public required AppearanceKey AppearanceKey { get; init; }
+        public required string Text { get; init; }
         public required ClockFaceResolvedAppearance Appearance { get; init; }
+        public ClockFaceMeasurer.FontCellMetrics? FontMetrics { get; init; }
         public required Geometry MainGeometry { get; init; }
         public required double TotalWidth { get; init; }
         public required double Height { get; init; }
@@ -185,6 +186,7 @@ public sealed class ClockFaceText : FrameworkElement
     internal IReadOnlyList<double> LastDigitXOffsets => _cache?.DigitXOffsets ?? Array.Empty<double>();
     internal Brush? LastSolidBrush => _cache?.SolidBrush;
     internal Brush? LastGroundingBrush => _cache?.GroundingBrush;
+    internal Brush? LastBodyBrush => _cache?.BodyBrush;
     internal Pen? LastRimPen => _cache?.RimPen;
     internal Pen? LastInnerHighlightPen => _cache?.InnerHighlightPen;
 
@@ -257,8 +259,7 @@ public sealed class ClockFaceText : FrameworkElement
         string colorHex = ColorHex ?? ClockFaceMath.DefaultColorHex;
         double pixelsPerDip = GetEffectivePixelsPerDip();
 
-        var key = new CacheKey(
-            Text: text,
+        var appearanceKey = new AppearanceKey(
             ClockStyle: ClockStyle,
             WeightStep: WeightStep,
             SurfaceKind: SurfaceKind,
@@ -270,23 +271,61 @@ public sealed class ClockFaceText : FrameworkElement
             ReduceTransparency: ReduceTransparency,
             PixelsPerDip: pixelsPerDip);
 
-        if (_cache is not null && _cache.Key.Equals(key))
+        if (_cache is not null && _cache.AppearanceKey.Equals(appearanceKey))
+        {
+            if (string.Equals(_cache.Text, text, StringComparison.Ordinal))
+                return _cache;
+
+            var (tickGeometry, tickWidth, tickHeight, tickOffsets) = _cache.Appearance.Spec.UsesVectorRails
+                ? BuildRailsGeometry(text, _cache.Appearance, CultureInfo.CurrentCulture, appearanceKey.PixelsPerDip)
+                : BuildFontGeometry(text, _cache.FontMetrics!.Value, CultureInfo.CurrentCulture);
+
+            _cache = new CachedRenderData
+            {
+                AppearanceKey = appearanceKey,
+                Text = text,
+                Appearance = _cache.Appearance,
+                FontMetrics = _cache.FontMetrics,
+                MainGeometry = tickGeometry,
+                TotalWidth = tickWidth,
+                Height = tickHeight,
+                DigitXOffsets = tickOffsets,
+                SolidBrush = _cache.SolidBrush,
+                GlassSpec = _cache.GlassSpec,
+                GroundingBrush = _cache.GroundingBrush,
+                GroundingTransform = _cache.GroundingTransform,
+                BodyBrush = _cache.BodyBrush,
+                InnerHighlightPen = _cache.InnerHighlightPen,
+                InnerHighlightTransform = _cache.InnerHighlightTransform,
+                RimPen = _cache.RimPen
+            };
+
             return _cache;
+        }
 
         ClockFaceResolvedAppearance appearance = ClockFaceMath.ResolveAppearance(
-            style: key.ClockStyle,
-            weightStep: key.WeightStep,
-            surface: key.SurfaceKind,
-            colorHex: key.ColorHex,
-            shade: key.ColorShade,
-            material: key.Material,
-            theme: key.IslandTheme,
-            isHighContrast: key.IsHighContrast,
-            reduceTransparency: key.ReduceTransparency);
+            style: appearanceKey.ClockStyle,
+            weightStep: appearanceKey.WeightStep,
+            surface: appearanceKey.SurfaceKind,
+            colorHex: appearanceKey.ColorHex,
+            shade: appearanceKey.ColorShade,
+            material: appearanceKey.Material,
+            theme: appearanceKey.IslandTheme,
+            isHighContrast: appearanceKey.IsHighContrast,
+            reduceTransparency: appearanceKey.ReduceTransparency);
+
+        ClockFaceMeasurer.FontCellMetrics? fontMetrics = appearance.Spec.UsesVectorRails
+            ? null
+            : ClockFaceMeasurer.MeasureFontCellMetrics(
+                appearance.Spec.Style,
+                appearance.EffectiveWeight,
+                appearance.FontSize,
+                CultureInfo.CurrentCulture,
+                appearanceKey.PixelsPerDip);
 
         var (geometry, totalWidth, height, digitOffsets) = appearance.Spec.UsesVectorRails
-            ? BuildRailsGeometry(key.Text, appearance, CultureInfo.CurrentCulture, key.PixelsPerDip)
-            : BuildFontGeometry(key.Text, appearance, CultureInfo.CurrentCulture, key.PixelsPerDip);
+            ? BuildRailsGeometry(text, appearance, CultureInfo.CurrentCulture, appearanceKey.PixelsPerDip)
+            : BuildFontGeometry(text, fontMetrics!.Value, CultureInfo.CurrentCulture);
 
         Brush solidBrush = appearance.UsesHighContrastSystemBrush
             ? SystemColors.WindowTextBrush
@@ -302,8 +341,10 @@ public sealed class ClockFaceText : FrameworkElement
 
         _cache = new CachedRenderData
         {
-            Key = key,
+            AppearanceKey = appearanceKey,
+            Text = text,
             Appearance = appearance,
+            FontMetrics = fontMetrics,
             MainGeometry = geometry,
             TotalWidth = totalWidth,
             Height = height,
@@ -411,17 +452,9 @@ public sealed class ClockFaceText : FrameworkElement
     private static (Geometry Geometry, double TotalWidth, double Height, IReadOnlyList<double> DigitXOffsets)
         BuildFontGeometry(
             string text,
-            ClockFaceResolvedAppearance appearance,
-            CultureInfo culture,
-            double pixelsPerDip)
+            ClockFaceMeasurer.FontCellMetrics metrics,
+            CultureInfo culture)
     {
-        ClockFaceMeasurer.FontCellMetrics metrics = ClockFaceMeasurer.MeasureFontCellMetrics(
-            appearance.Spec.Style,
-            appearance.EffectiveWeight,
-            appearance.FontSize,
-            culture,
-            pixelsPerDip);
-
         if (string.IsNullOrEmpty(text))
             return (Geometry.Empty, 0.0, metrics.LineHeight, Array.Empty<double>());
 

@@ -1826,12 +1826,8 @@
                                                             <Setter Property="FontSize" Value="11" />
                                                             <Setter Property="Margin" Value="0,0,8,0" />
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding ShowClockDateOnPill}" Value="True">
+                                                                <DataTrigger Binding="{Binding ShowClockPreviewDate}" Value="True">
                                                                     <Setter Property="Visibility" Value="Visible" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsClockPreviewUltraThin}" Value="True">
-                                                                    <Setter Property="FontSize" Value="9.5" />
-                                                                    <Setter Property="Margin" Value="0,0,6,0" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>

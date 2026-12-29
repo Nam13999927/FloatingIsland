@@ -72,8 +72,9 @@ public static class ClockFaceSettingsClamp
         if (!Enum.IsDefined(settings.ClockMaterial))
             settings.ClockMaterial = ClockFaceMaterial.Solid;
         settings.ClockWeightStep = Math.Clamp(settings.ClockWeightStep, 0, 5);
-        if (!ClockFaceMath.TryParseHexColor(settings.ClockColorHex, out _))
-            settings.ClockColorHex = ClockFaceMath.DefaultColorHex;
+        settings.ClockColorHex = ClockFaceMath.TryParseHexColor(settings.ClockColorHex, out var validClockHex)
+            ? $"#{validClockHex.R:X2}{validClockHex.G:X2}{validClockHex.B:X2}"
+            : ClockFaceMath.DefaultColorHex;
         settings.ClockColorShade = LiquidGlassSettingsClamp.ClampUnit(
             settings.ClockColorShade,
             ClockFaceMath.DefaultShade);

@@ -91,6 +91,21 @@ public static class ClockFaceMath
         IslandTheme theme,
         out bool wasClamped)
     {
+        double safeShade = double.IsFinite(shade) ? Math.Clamp(shade, 0.0, 1.0) : DefaultShade;
+        double effectiveAlpha = material == ClockFaceMaterial.Glass && theme != IslandTheme.LiquidGlass
+            ? ComputeRepresentativeGlassAlpha(BuildGlassSpec(ClockFaceSurfaceKind.Pill36, safeShade, theme, reduceTransparency: false))
+            : 1.0;
+
+        return ResolveEffectiveColorWithAlpha(colorHex, safeShade, theme, effectiveAlpha, out wasClamped);
+    }
+
+    private static ArgbColor ResolveEffectiveColorWithAlpha(
+        string colorHex,
+        double shade,
+        IslandTheme theme,
+        double effectiveAlpha,
+        out bool wasClamped)
+    {
         if (!TryParseHexColor(colorHex, out var baseColor))
             baseColor = new ArgbColor(0xFF, 0xFF, 0xFF, 0xFF);
 
@@ -100,12 +115,11 @@ public static class ClockFaceMath
         var backdrop = GetReferenceBackdrop(theme);
         double minRatio = GetMinimumContrastRatio(theme);
 
-        // Material parameter is intentionally accepted for API contract;
-        // glass opacity is carried separately in ClockFaceGlassLayerSpec.
-        _ = material;
-
-        return ClampContrast(shaded, backdrop, minRatio, out wasClamped);
+        return ClampContrast(shaded, backdrop, minRatio, out wasClamped, effectiveAlpha);
     }
+
+    private static double ComputeRepresentativeGlassAlpha(ClockFaceGlassLayerSpec spec) =>
+        Math.Clamp((spec.BodyOpacityTop + spec.BodyOpacityBottom) * 0.5, 0.05, 1.0);
 
     public static ClockFaceGlassLayerSpec BuildGlassSpec(
         ClockFaceSurfaceKind surface,
@@ -235,13 +249,16 @@ public static class ClockFaceMath
         var normalizedMaterial = Enum.IsDefined(material) ? material : ClockFaceMaterial.Solid;
         var effectiveMaterial = isHighContrast ? ClockFaceMaterial.Solid : normalizedMaterial;
 
-        var solidColor = ResolveEffectiveColor(colorHex, shade, ClockFaceMaterial.Solid, theme, out bool solidClamped);
-        var glassTintColor = ResolveEffectiveColor(colorHex, shade, ClockFaceMaterial.Glass, theme, out bool glassClamped);
-        bool wasClamped = effectiveMaterial == ClockFaceMaterial.Glass ? glassClamped : solidClamped;
-
         var glassSpec = effectiveMaterial == ClockFaceMaterial.Glass
             ? BuildGlassSpec(surface, shade, theme, reduceTransparency)
             : null;
+
+        var solidColor = ResolveEffectiveColor(colorHex, shade, ClockFaceMaterial.Solid, theme, out bool solidClamped);
+        bool glassClamped;
+        var glassTintColor = glassSpec is not null && theme != IslandTheme.LiquidGlass
+            ? ResolveEffectiveColorWithAlpha(colorHex, shade, theme, ComputeRepresentativeGlassAlpha(glassSpec), out glassClamped)
+            : ResolveEffectiveColor(colorHex, shade, ClockFaceMaterial.Glass, theme, out glassClamped);
+        bool wasClamped = effectiveMaterial == ClockFaceMaterial.Glass ? glassClamped : solidClamped;
 
         return new ClockFaceResolvedAppearance(
             Spec: spec,
@@ -302,15 +319,20 @@ public static class ClockFaceMath
         ArgbColor color,
         ArgbColor backdrop,
         double minRatio,
-        out bool wasClamped)
+        out bool wasClamped,
+        double effectiveAlpha = 1.0)
     {
         double bgLum = ComputeRelativeLuminance(backdrop);
-        var effectiveFg = color.A < 255 ? CompositeOver(color, backdrop) : color;
+        byte alphaByte = (byte)Math.Clamp((int)Math.Round(effectiveAlpha * 255.0), 0, 255);
+        ArgbColor WithAlpha(ArgbColor c) => alphaByte < 255 ? new ArgbColor(alphaByte, c.R, c.G, c.B) : c;
+
+        var initial = WithAlpha(color);
+        var effectiveFg = initial.A < 255 ? CompositeOver(initial, backdrop) : initial;
         if (ComputeRelativeLuminance(effectiveFg) > bgLum &&
-            ComputeContrastRatio(color, backdrop) >= minRatio)
+            ComputeContrastRatio(initial, backdrop) >= minRatio)
         {
             wasClamped = false;
-            return color;
+            return new ArgbColor(0xFF, color.R, color.G, color.B);
         }
 
         wasClamped = true;
@@ -324,9 +346,10 @@ public static class ClockFaceMath
         {
             double mid = (lo + hi) * 0.5;
             var candidate = HslToRgb(h, s, mid);
-            var effectiveCandidate = candidate.A < 255 ? CompositeOver(candidate, backdrop) : candidate;
+            var candidateWithAlpha = WithAlpha(candidate);
+            var effectiveCandidate = candidateWithAlpha.A < 255 ? CompositeOver(candidateWithAlpha, backdrop) : candidateWithAlpha;
             if (ComputeRelativeLuminance(effectiveCandidate) > bgLum &&
-                ComputeContrastRatio(candidate, backdrop) >= minRatio)
+                ComputeContrastRatio(candidateWithAlpha, backdrop) >= minRatio)
             {
                 best = candidate;
                 hi = mid;
@@ -337,17 +360,19 @@ public static class ClockFaceMath
             }
         }
 
-        var effectiveBest = best.A < 255 ? CompositeOver(best, backdrop) : best;
+        var bestWithAlpha = WithAlpha(best);
+        var effectiveBest = bestWithAlpha.A < 255 ? CompositeOver(bestWithAlpha, backdrop) : bestWithAlpha;
         if (ComputeRelativeLuminance(effectiveBest) <= bgLum ||
-            ComputeContrastRatio(best, backdrop) < minRatio)
+            ComputeContrastRatio(bestWithAlpha, backdrop) < minRatio)
         {
             byte r = best.R, g = best.G, b = best.B;
             while (r < 255 || g < 255 || b < 255)
             {
                 var cand = new ArgbColor(0xFF, r, g, b);
-                var effectiveCand = cand.A < 255 ? CompositeOver(cand, backdrop) : cand;
+                var candWithAlpha = WithAlpha(cand);
+                var effectiveCand = candWithAlpha.A < 255 ? CompositeOver(candWithAlpha, backdrop) : candWithAlpha;
                 if (ComputeRelativeLuminance(effectiveCand) > bgLum &&
-                    ComputeContrastRatio(cand, backdrop) >= minRatio)
+                    ComputeContrastRatio(candWithAlpha, backdrop) >= minRatio)
                     break;
                 if (r < 255) r++;
                 if (g < 255) g++;
@@ -356,7 +381,7 @@ public static class ClockFaceMath
             best = new ArgbColor(0xFF, r, g, b);
         }
 
-        return best;
+        return new ArgbColor(0xFF, best.R, best.G, best.B);
     }
 
     private static ArgbColor CompositeOver(ArgbColor fg, ArgbColor bg)

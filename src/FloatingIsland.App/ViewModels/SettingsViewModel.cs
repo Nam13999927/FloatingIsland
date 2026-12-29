@@ -352,6 +352,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private bool _initialClaudeCodeHookEnabled;
     private bool _claudeCodeHookModified;
     private bool _isSyncingClockWeight;
+    private bool _suppressVisualLive;
 
     public ObservableCollection<ClockStyleOptionItemViewModel> ClockStyleOptions { get; } =
         new(ClockFaceCatalog.Styles.Select(spec => new ClockStyleOptionItemViewModel(spec)));
@@ -516,6 +517,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public ClockFaceMaterial ActiveClockMaterial => SelectedClockMaterial is ClockFaceMaterial mat ? mat : ClockFaceMaterial.Solid;
     public ClockFaceSurfaceKind ActiveClockPreviewSurface => SelectedClockPreviewSurface is ClockFaceSurfaceKind surf ? surf : ClockFaceSurfaceKind.Preview36;
     public bool IsClockPreviewUltraThin => ActiveClockPreviewSurface == ClockFaceSurfaceKind.Preview24;
+    public bool ShowClockPreviewDate => ShowClockDateOnPill && !IsClockPreviewUltraThin;
     public IslandTheme ActiveIslandThemeForPreview => SelectedTheme is IslandTheme theme ? theme : IslandTheme.Obsidian;
 
     public bool IsCustomClockColorSelected =>
@@ -1062,7 +1064,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshClockPreviewTime();
         ApplyVisualLive();
     }
-    partial void OnShowClockDateOnPillChanged(bool value) => ApplyVisualLive();
+    partial void OnShowClockDateOnPillChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowClockPreviewDate));
+        ApplyVisualLive();
+    }
 
     partial void OnSelectedClockStyleChanged(ClockFaceStyle value)
     {
@@ -1146,6 +1152,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ActiveClockPreviewSurface));
         OnPropertyChanged(nameof(IsClockPreviewUltraThin));
+        OnPropertyChanged(nameof(ShowClockPreviewDate));
     }
 
     partial void OnIsHighContrastActiveChanged(bool value) => OnPropertyChanged(nameof(ClockPreviewDateBrush));
@@ -1674,22 +1681,31 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (!Enum.IsDefined(style))
             return;
 
-        if (SelectedClockStyle == style)
+        bool prevSuppress = _suppressVisualLive;
+        _suppressVisualLive = true;
+        try
         {
-            _isSyncingClockWeight = true;
-            try
+            if (SelectedClockStyle == style)
             {
-                ClockWeightStep = 0;
+                _isSyncingClockWeight = true;
+                try
+                {
+                    ClockWeightStep = 0;
+                }
+                finally
+                {
+                    _isSyncingClockWeight = false;
+                }
+                SyncClockWeightSliderFromStep();
             }
-            finally
+            else
             {
-                _isSyncingClockWeight = false;
+                SelectedClockStyle = style;
             }
-            SyncClockWeightSliderFromStep();
         }
-        else
+        finally
         {
-            SelectedClockStyle = style;
+            _suppressVisualLive = prevSuppress;
         }
 
         ApplyVisualLive(saveImmediately: true);
@@ -1701,15 +1717,35 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (!ClockFaceMath.TryParseHexColor(hex, out var parsed))
             return;
 
-        ClockColorHex = $"#{parsed.R:X2}{parsed.G:X2}{parsed.B:X2}";
+        bool prevSuppress = _suppressVisualLive;
+        _suppressVisualLive = true;
+        try
+        {
+            ClockColorHex = $"#{parsed.R:X2}{parsed.G:X2}{parsed.B:X2}";
+        }
+        finally
+        {
+            _suppressVisualLive = prevSuppress;
+        }
+
         ApplyVisualLive(saveImmediately: true);
     }
 
     [RelayCommand]
     private void ResetClockColor()
     {
-        ClockColorHex = ClockFaceMath.DefaultColorHex;
-        ClockColorShade = ClockFaceMath.DefaultShade;
+        bool prevSuppress = _suppressVisualLive;
+        _suppressVisualLive = true;
+        try
+        {
+            ClockColorHex = ClockFaceMath.DefaultColorHex;
+            ClockColorShade = ClockFaceMath.DefaultShade;
+        }
+        finally
+        {
+            _suppressVisualLive = prevSuppress;
+        }
+
         ApplyVisualLive(saveImmediately: true);
     }
 
@@ -1797,7 +1833,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private void ApplyVisualLive(bool saveImmediately = false)
     {
-        if (_isLoading)
+        if (_isLoading || _suppressVisualLive)
             return;
 
         if (SelectedIslandShape is IslandShape shape)

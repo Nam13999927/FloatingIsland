@@ -293,4 +293,37 @@ public sealed class ClockSettingsViewModelTests
             Assert.NotNull(host.TryFindResource("AppFontFamily"));
         });
     }
+
+    [Fact]
+    public void ShowClockPreviewDate_HiddenInUltraThin24_AndCommandsEmitSingleVisualSettingsChanged()
+    {
+        var (vm, _, _, dir) = CreateVm();
+        try
+        {
+            vm.ShowClockDateOnPill = true;
+            vm.SelectedClockPreviewSurface = ClockFaceSurfaceKind.Preview36;
+            Assert.True(vm.ShowClockPreviewDate);
+
+            vm.SelectedClockPreviewSurface = ClockFaceSurfaceKind.Preview24;
+            Assert.False(vm.ShowClockPreviewDate);
+
+            int visualEvents = 0;
+            vm.VisualSettingsChanged += () => visualEvents++;
+
+            vm.SelectClockStyleCommand.Execute(ClockFaceStyle.Serif);
+            Assert.Equal(1, visualEvents);
+
+            visualEvents = 0;
+            vm.SelectClockPresetColorCommand.Execute("#7DD3FC");
+            Assert.Equal(1, visualEvents);
+
+            visualEvents = 0;
+            vm.ResetClockColorCommand.Execute(null);
+            Assert.Equal(1, visualEvents);
+        }
+        finally
+        {
+            Cleanup(vm, dir);
+        }
+    }
 }

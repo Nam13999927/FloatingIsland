@@ -237,6 +237,59 @@ public sealed class ClockFaceTextWpfTests
     }
 
     [Fact]
+    public void TextOnlyTick_ReusesBrushesAndPens_AndGlassToSolidClearsGlassResources()
+    {
+        RunOnStaThread(() =>
+        {
+            EnsureWpfApplicationPackUriSupport();
+
+            var solid = new ClockFaceText
+            {
+                Text = "12:00",
+                ClockStyle = ClockFaceStyle.Default,
+                SurfaceKind = ClockFaceSurfaceKind.Pill36,
+                Material = ClockFaceMaterial.Solid,
+                ColorHex = "#7DD3FC",
+                IslandTheme = IslandTheme.Obsidian
+            };
+            _ = RenderControl(solid);
+            var initialSolidBrush = solid.LastSolidBrush;
+            Assert.NotNull(initialSolidBrush);
+
+            solid.Text = "12:01";
+            _ = RenderControl(solid);
+            Assert.Same(initialSolidBrush, solid.LastSolidBrush);
+
+            var glass = new ClockFaceText
+            {
+                Text = "12:00",
+                ClockStyle = ClockFaceStyle.Default,
+                SurfaceKind = ClockFaceSurfaceKind.Pill36,
+                Material = ClockFaceMaterial.Glass,
+                ColorHex = "#7DD3FC",
+                IslandTheme = IslandTheme.Obsidian
+            };
+            _ = RenderControl(glass);
+            var initialBodyBrush = glass.LastBodyBrush;
+            var initialRimPen = glass.LastRimPen;
+            Assert.NotNull(initialBodyBrush);
+            Assert.NotNull(initialRimPen);
+
+            glass.Text = "12:01";
+            _ = RenderControl(glass);
+            Assert.Same(initialBodyBrush, glass.LastBodyBrush);
+            Assert.Same(initialRimPen, glass.LastRimPen);
+
+            glass.Material = ClockFaceMaterial.Solid;
+            _ = RenderControl(glass);
+            Assert.Null(glass.LastGroundingBrush);
+            Assert.Null(glass.LastBodyBrush);
+            Assert.Null(glass.LastInnerHighlightPen);
+            Assert.Null(glass.LastRimPen);
+        });
+    }
+
+    [Fact]
     public void ClockFaceMeasurer_LockedWidthIsAtLeastAsWideAsLiveTime()
     {
         RunOnStaThread(() =>
