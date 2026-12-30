@@ -31,6 +31,25 @@ public enum LiquidGlassStyle
     Smoky
 }
 
+public enum HoldToHideKey
+{
+    Z,
+    LeftAlt,
+    LeftCtrl,
+    LeftShift,
+    CapsLock
+}
+
+public static class HoldToHideSettingsClamp
+{
+    public static void Normalize(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Enum.IsDefined(settings.HoldToHideKey))
+            settings.HoldToHideKey = HoldToHideKey.Z;
+    }
+}
+
 public static class LiquidGlassSettingsClamp
 {
     public const double DefaultRefraction = 0.70;
@@ -102,6 +121,8 @@ public sealed class AppSettings
     public bool EnableMusicSpectrum { get; set; } = true;
     public bool HideOnExclusiveFullscreen { get; set; } = true;
     public bool GameModeManualEnabled { get; set; } = false;
+    public bool HoldToHideEnabled { get; set; } = true;
+    public HoldToHideKey HoldToHideKey { get; set; } = HoldToHideKey.Z;
     public bool Use24HourClock { get; set; } = true;
     public bool ShowClockSeconds { get; set; } = false;
     public bool ShowClockDateOnPill { get; set; } = false;

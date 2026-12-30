@@ -23,9 +23,19 @@ public sealed class SyncedLyricsService : IDisposable
 {
     private const string LrcRedUserAgent = "FloatingIsland/2.0 (+https://github.com/FloatingIsland)";
     private static readonly TimeSpan StageTimeout = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan KpoeStageTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan KpoeServerTimeout = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan NegativeCacheTtl = TimeSpan.FromHours(24);
-    private const double DurationMatchToleranceSeconds = 8.0;
-    private const double TightWordDurationSeconds = 4.0;
+    private const double DurationMatchToleranceSeconds = 5.0;
+    private const double TightWordDurationSeconds = 3.5;
+    private const string KpoeSourceOrder = "apple,lyricsplus,musixmatch,spotify,qq,deezer,musixmatch-word";
+    private static readonly string[] KpoeServers =
+    [
+        "https://lyricsplus.binimum.org",
+        "https://lyricsplus-seven.vercel.app",
+        "https://lyricsplus.prjktla.workers.dev",
+        "https://lyrics-plus-backend.vercel.app"
+    ];
 
     private readonly AppSettings _settings;
     private readonly string _cacheDir;
@@ -35,7 +45,7 @@ public sealed class SyncedLyricsService : IDisposable
     public SyncedLyricsService(AppSettings settings, string? cacheDir = null, HttpClient? httpClient = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _cacheDir = cacheDir ?? Path.Combine(SettingsStore.GetDefaultAppDataDir(), "lyrics-cache-v4");
+        _cacheDir = cacheDir ?? Path.Combine(SettingsStore.GetDefaultAppDataDir(), "lyrics-cache-v5");
         if (httpClient is not null)
         {
             _http = httpClient;
@@ -88,6 +98,15 @@ public sealed class SyncedLyricsService : IDisposable
 
         try
         {
+            // 0. KPoe / LyricsPlus (public multi-mirror Apple/Musixmatch/QQ word-level sync)
+            Consider(await RunStageAsync(
+                token => FetchKpoeAsync(lookupTitle, lookupArtist, lookupAlbum, duration, token, ct), ct, KpoeStageTimeout).ConfigureAwait(false));
+            if (best is { Quality: >= 3 })
+            {
+                WriteCache(cachePath, best.Result);
+                return best.Result;
+            }
+
             // 1. lrc.red (ISRC -> lyricsfile.yaml word-level, fallback .lrc)
             Consider(await RunStageAsync(
                 token => FetchLrcRedAsync(lookupTitle, lookupArtist, lookupAlbum, duration, token), ct).ConfigureAwait(false));
@@ -106,7 +125,7 @@ public sealed class SyncedLyricsService : IDisposable
                 return best.Result;
             }
 
-            // 3. LRCLIB Structured Search (strict <= 8s duration guard)
+            // 3. LRCLIB Structured Search (strict <= 5s duration guard)
             Consider(await RunStageAsync(
                 token => FetchLrclibSearchAsync(lookupTitle, lookupArtist, duration, freeText: false, token), ct).ConfigureAwait(false));
             if (best is { Quality: >= 3 })
@@ -115,7 +134,7 @@ public sealed class SyncedLyricsService : IDisposable
                 return best.Result;
             }
 
-            // 4. LRCLIB Free-Text Search (strict title/artist + <= 8s duration guard)
+            // 4. LRCLIB Free-Text Search (strict title/artist + <= 5s duration guard)
             if (best is null || !best.Result.IsSynced)
             {
                 Consider(await RunStageAsync(
@@ -127,7 +146,7 @@ public sealed class SyncedLyricsService : IDisposable
                 }
             }
 
-            // 5. AMLL TTML DB (word-synced upgrade) + NetEase Cloud Music Fallback (line-level LRC, strict <= 8s duration guard)
+            // 5. AMLL TTML DB (word-synced upgrade) + NetEase Cloud Music Fallback (line-level LRC, strict <= 5s duration guard)
             if (best is null || !best.Result.IsWordSynced)
             {
                 bool skipLineFallback = best is { Result.IsSynced: true };
@@ -150,11 +169,12 @@ public sealed class SyncedLyricsService : IDisposable
 
     private static async Task<StageOutcome> RunStageAsync(
         Func<CancellationToken, Task<StageOutcome>> stage,
-        CancellationToken callerCt)
+        CancellationToken callerCt,
+        TimeSpan? timeoutOverride = null)
     {
         callerCt.ThrowIfCancellationRequested();
         using var stageCts = CancellationTokenSource.CreateLinkedTokenSource(callerCt);
-        stageCts.CancelAfter(StageTimeout);
+        stageCts.CancelAfter(timeoutOverride ?? StageTimeout);
         try
         {
             return await stage(stageCts.Token).ConfigureAwait(false);
@@ -167,6 +187,179 @@ public sealed class SyncedLyricsService : IDisposable
         {
             return new StageOutcome(null, Definitive: false, SawDurationMismatch: false);
         }
+    }
+
+    private async Task<StageOutcome> FetchKpoeAsync(
+        string cleanedTitle,
+        string artist,
+        string album,
+        TimeSpan duration,
+        CancellationToken ct,
+        CancellationToken callerCt)
+    {
+        if (string.IsNullOrWhiteSpace(cleanedTitle))
+            return StageOutcome.EmptyDefinitive;
+
+        string lookupTitle = MediaMetadataNormalizer.CleanLookupTitle(cleanedTitle);
+        if (string.IsNullOrWhiteSpace(lookupTitle))
+            lookupTitle = cleanedTitle;
+        string primaryArtist = MediaMetadataNormalizer.ExtractPrimaryArtist(artist);
+        string lookupAlbum = album.Trim();
+        if (lookupAlbum.EndsWith(" - Single", StringComparison.OrdinalIgnoreCase) ||
+            lookupAlbum.EndsWith(" - EP", StringComparison.OrdinalIgnoreCase))
+        {
+            lookupAlbum = string.Empty;
+        }
+
+        bool checkDuration = duration.TotalSeconds >= 10;
+        double targetSec = duration.TotalSeconds;
+
+        var qs = new StringBuilder("/v2/lyrics/get?title=");
+        qs.Append(Uri.EscapeDataString(lookupTitle.Trim()));
+        if (!string.IsNullOrWhiteSpace(primaryArtist))
+        {
+            qs.Append("&artist=");
+            qs.Append(Uri.EscapeDataString(primaryArtist.Trim()));
+        }
+        if (!string.IsNullOrWhiteSpace(lookupAlbum))
+        {
+            qs.Append("&album=");
+            qs.Append(Uri.EscapeDataString(lookupAlbum));
+        }
+        if (checkDuration)
+        {
+            qs.Append("&duration=");
+            qs.Append((int)Math.Round(targetSec));
+        }
+        qs.Append("&source=");
+        qs.Append(Uri.EscapeDataString(KpoeSourceOrder));
+        string pathAndQuery = qs.ToString();
+
+        LyricsCandidate? best = null;
+        bool sawMismatch = false;
+        bool sawTransientError = false;
+
+        for (int i = 0; i < KpoeServers.Length; i++)
+        {
+            callerCt.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested)
+            {
+                sawTransientError = true;
+                break;
+            }
+            string url = KpoeServers[i] + pathAndQuery;
+            using var mirrorCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            mirrorCts.CancelAfter(KpoeServerTimeout);
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.TryAddWithoutValidation("User-Agent", LrcRedUserAgent);
+                using var resp = await _http.SendAsync(req, mirrorCts.Token).ConfigureAwait(false);
+                if (resp.StatusCode == HttpStatusCode.NotFound)
+                    continue;
+                if (!resp.IsSuccessStatusCode)
+                {
+                    sawTransientError = true;
+                    continue;
+                }
+
+                var json = await resp.Content.ReadAsStringAsync(mirrorCts.Token).ConfigureAwait(false);
+                var parsed = KpoeLyricsParser.Parse(json);
+                if (parsed is null || parsed.Lines.Count == 0)
+                    continue;
+
+                if (!string.IsNullOrWhiteSpace(parsed.Title) &&
+                    !IsLooseTitleMatch(lookupTitle, parsed.Title) &&
+                    !IsLooseTitleMatch(cleanedTitle, parsed.Title))
+                {
+                    continue;
+                }
+
+                bool hasCandDur = parsed.DurationSeconds.HasValue && parsed.DurationSeconds.Value > 0;
+                double durDiff = 0.0;
+                if (checkDuration && hasCandDur)
+                {
+                    durDiff = Math.Abs(parsed.DurationSeconds!.Value - targetSec);
+                    if (durDiff > DurationMatchToleranceSeconds)
+                    {
+                        sawMismatch = true;
+                        continue;
+                    }
+                }
+                else if (checkDuration)
+                {
+                    double lastLineEndSec = GetLastLineEndSeconds(parsed.Lines);
+                    if (lastLineEndSec > targetSec + DurationMatchToleranceSeconds)
+                    {
+                        sawMismatch = true;
+                        continue;
+                    }
+                    durDiff = TightWordDurationSeconds + 1.0;
+                }
+
+                if (!string.IsNullOrWhiteSpace(artist) && !string.IsNullOrWhiteSpace(parsed.Artist))
+                {
+                    bool artistOk = IsLooseTitleMatch(artist, parsed.Artist) ||
+                                    (!string.IsNullOrWhiteSpace(primaryArtist) && IsLooseTitleMatch(primaryArtist, parsed.Artist));
+                    if (!artistOk && !(checkDuration && hasCandDur && durDiff <= 3.0))
+                        continue;
+                }
+
+                var res = new LyricsResult(
+                    parsed.Lines,
+                    PlainLyrics: null,
+                    IsSynced: true,
+                    Found: true,
+                    IsWordSynced: parsed.IsWordSynced,
+                    ProviderName: parsed.ProviderLabel);
+                int quality = ComputeQuality(res, byModel: false, durDiff);
+                double providerBonus = string.Equals(parsed.ProviderLabel, "Apple Music", StringComparison.Ordinal) ? 20.0
+                    : string.Equals(parsed.ProviderLabel, "Musixmatch", StringComparison.Ordinal) ? 10.0
+                    : 5.0;
+                double score = 110.0 + providerBonus - durDiff * 12.0;
+                var candidate = new LyricsCandidate(res, quality, score);
+                if (best is null || candidate.Quality > best.Quality || (candidate.Quality == best.Quality && candidate.Score > best.Score))
+                    best = candidate;
+
+                if (best.Quality >= 3 || best.Result.IsWordSynced)
+                    break;
+            }
+            catch (OperationCanceledException) when (callerCt.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                sawTransientError = true;
+                break;
+            }
+            catch
+            {
+                sawTransientError = true;
+            }
+        }
+
+        return new StageOutcome(best, Definitive: !sawTransientError || best is not null, SawDurationMismatch: sawMismatch);
+    }
+
+    private static double GetLastLineEndSeconds(IReadOnlyList<LyricLine> lines)
+    {
+        double maxMs = 0.0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            double endMs = line.EndTimestamp?.TotalMilliseconds ?? line.Timestamp.TotalMilliseconds;
+            if (line.Words is { Count: > 0 })
+            {
+                var lastWord = line.Words[^1];
+                double wordEndMs = lastWord.End?.TotalMilliseconds ?? lastWord.Start.TotalMilliseconds;
+                if (wordEndMs > endMs)
+                    endMs = wordEndMs;
+            }
+            if (endMs > maxMs)
+                maxMs = endMs;
+        }
+        return maxMs / 1000.0;
     }
 
     private async Task<StageOutcome> FetchLrcRedAsync(
@@ -250,7 +443,7 @@ public sealed class SyncedLyricsService : IDisposable
                     continue;
                 }
 
-                double score = 100.0 - durDiff * 5.0;
+                double score = 100.0 - durDiff * 12.0;
                 if (cand.WordSyncedHint) score += 20.0;
                 if (cand.ByModel) score -= 10.0;
                 list.Add((cand, durDiff, score));
@@ -464,7 +657,7 @@ public sealed class SyncedLyricsService : IDisposable
             return StageOutcome.EmptyDefinitive;
 
         int quality = ComputeQuality(parsed, byModel, durDiff);
-        double score = 100.0 - durDiff * 5.0;
+        double score = 100.0 - durDiff * 12.0;
         return new StageOutcome(new LyricsCandidate(parsed, quality, score), Definitive: true, SawDurationMismatch: false);
     }
 
@@ -557,7 +750,7 @@ public sealed class SyncedLyricsService : IDisposable
             }
 
             int quality = ComputeQuality(parsed, byModel, diff);
-            double score = (freeText ? 80.0 : 95.0) - diff * 5.0;
+            double score = (freeText ? 80.0 : 95.0) - diff * 12.0;
             if (best is null || quality > best.Quality || (quality == best.Quality && score > best.Score))
                 best = new LyricsCandidate(parsed, quality, score);
         }
@@ -683,7 +876,7 @@ public sealed class SyncedLyricsService : IDisposable
                         var amllRes = new LyricsResult(ttmlLines, null, IsSynced: true, Found: true, IsWordSynced: isWordTtml, ProviderName: "AMLL");
                         double durDiff = bestScore == double.MaxValue ? 0.0 : bestScore;
                         int quality = ComputeQuality(amllRes, byModel: false, durDiff);
-                        return new StageOutcome(new LyricsCandidate(amllRes, quality, 90.0 - durDiff * 5.0), Definitive: true, SawDurationMismatch: sawMismatch);
+                        return new StageOutcome(new LyricsCandidate(amllRes, quality, 90.0 - durDiff * 12.0), Definitive: true, SawDurationMismatch: sawMismatch);
                     }
                 }
             }
@@ -728,7 +921,7 @@ public sealed class SyncedLyricsService : IDisposable
                 {
                     bool isWord = HasWordTimings(lines);
                     var res = new LyricsResult(lines, lrcText, IsSynced: true, Found: true, IsWordSynced: isWord, ProviderName: "NetEase");
-                    return new StageOutcome(new LyricsCandidate(res, isWord ? 2 : 1, 70.0 - bestScore * 5.0), Definitive: true, SawDurationMismatch: sawMismatch);
+                    return new StageOutcome(new LyricsCandidate(res, isWord ? 2 : 1, 70.0 - bestScore * 12.0), Definitive: true, SawDurationMismatch: sawMismatch);
                 }
             }
 

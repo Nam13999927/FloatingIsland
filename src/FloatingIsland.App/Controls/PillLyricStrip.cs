@@ -17,13 +17,14 @@ public sealed class PillLyricStrip : FrameworkElement
     private const double FontSizeDip = 12.0;
     private const double FastPaceFloorSylPerSec = 3.5;
     private const double FastPaceCeilingSylPerSec = 7.5;
-    private const double PanEaseTimeConstantSec = 0.14;
-    private const double LineTransitionDurationSec = 0.16;
-    private const double LineSettleOffsetY = 3.0;
+    private const double PanEaseTimeConstantSec = 0.11;
+    private const double LineTransitionDurationSec = 0.22;
+    private const double LineSettleOffsetY = 4.0;
     private const double InterludeDotDiameter = 4.5;
     private const double InterludeDotSpacing = 6.0;
     private const double InterludeDotStartX = 2.0;
-    private const double InterludeCycleMs = 1500.0;
+    private const double JitterClampBackwardMs = 35.0;
+    private const double ReducedMotionInterludeDotOpacity = 0.55;
 
     private static readonly Brush TextBrush = Brushes.White;
     private static readonly Brush DotBrush;
@@ -163,6 +164,8 @@ public sealed class PillLyricStrip : FrameworkElement
 
     public Func<TimeSpan>? PositionProvider { get; set; }
 
+    internal void RenderForTests(DrawingContext dc) => OnRender(dc);
+
     private readonly Dictionary<int, CachedPillLine> _cachedLines = new();
     private readonly DispatcherTimer _reducedMotionTimer;
     private IReadOnlyList<int> _displayIndices = Array.Empty<int>();
@@ -183,6 +186,10 @@ public sealed class PillLyricStrip : FrameworkElement
     private bool _needsSnap = true;
     private PillLyricState _lastState = new(PillLyricPhase.Intro, -1, 0.0);
     private double _lastPosMs;
+    private double _lastSmoothPosMs;
+    private bool _hasSmoothPos;
+    private double _interludeStartMs;
+    private double _interludeDurationMs;
 
     public PillLyricStrip()
     {
@@ -244,6 +251,10 @@ public sealed class PillLyricStrip : FrameworkElement
         _needsSnap = true;
         _lastState = new(PillLyricPhase.Intro, -1, 0.0);
         _lastPosMs = 0.0;
+        _lastSmoothPosMs = 0.0;
+        _hasSmoothPos = false;
+        _interludeStartMs = 0.0;
+        _interludeDurationMs = 0.0;
         SetShowingLyricContent(false);
         UpdateRenderSubscription();
         InvalidateVisual();
@@ -252,6 +263,7 @@ public sealed class PillLyricStrip : FrameworkElement
     public void NotifyPositionJumped()
     {
         _needsSnap = true;
+        _hasSmoothPos = false;
         if (IsVisuallyActive && _cachedLines.Count > 0)
         {
             SyncStateImmediate(snap: true);
@@ -432,6 +444,7 @@ public sealed class PillLyricStrip : FrameworkElement
             double lineEndMs = PillLyricMath.GetEffectiveLineEndMs(line, nextTs);
 
             var tokens = new List<PillWordToken>();
+            var precededBySpace = new List<bool>();
             double estimatedUnsung = PillLyricMath.DefaultEstimatedUnsungOpacity;
             double cursorX = 0.0;
             double maxHeight = 0.0;
@@ -448,15 +461,20 @@ public sealed class PillLyricStrip : FrameworkElement
                 for (int wi = 0; wi < estLine.Words.Count; wi++)
                 {
                     var w = estLine.Words[wi];
-                    if (wi > 0 && w.PrecededBySpace)
+                    bool hasSpace = wi > 0 && w.PrecededBySpace;
+                    if (hasSpace)
                         cursorX += spaceWidth;
                     var ft = CreateFormattedText(w.Text, typeface, dpi);
                     double width = ft.WidthIncludingTrailingWhitespace;
+                    double wordH = ft.Height;
+                    var wordVisual = LyricGlyphRunHelper.Extract(ft);
                     double endMs = Math.Max(w.StartMs + 40.0, w.EndMs);
-                    tokens.Add(new PillWordToken(ft, cursorX, width, w.StartMs, endMs, IsRealWordSync: false));
+                    double feather = LyricMotionMath.ComputeWordWipeFeatherDip(FontSizeDip, w.Text.Length, LyricMotionMath.IsCjkText(w.Text));
+                    tokens.Add(new PillWordToken(wordVisual, cursorX, width, w.StartMs, endMs, IsRealWordSync: false, feather, ConnectedLeft: false, ConnectedRight: false));
+                    precededBySpace.Add(hasSpace);
                     cursorX += width;
-                    if (ft.Height > maxHeight)
-                        maxHeight = ft.Height;
+                    if (wordH > maxHeight)
+                        maxHeight = wordH;
                 }
             }
             else if (IsWordSynced && line.Words is { Count: > 0 })
@@ -494,13 +512,18 @@ public sealed class PillLyricStrip : FrameworkElement
                                 {
                                     var gapFt = CreateFormattedText(trimmedGap, typeface, dpi);
                                     double gapW = gapFt.WidthIncludingTrailingWhitespace;
-                                    if (needsLeadingSpace && cursorX > 0.0)
+                                    double gapH = gapFt.Height;
+                                    var gapVisual = LyricGlyphRunHelper.Extract(gapFt);
+                                    bool gapHasSpace = needsLeadingSpace && cursorX > 0.0;
+                                    if (gapHasSpace)
                                         cursorX += spaceWidth;
                                     double gapStartMs = w.Start.TotalMilliseconds;
-                                    tokens.Add(new PillWordToken(gapFt, cursorX, gapW, gapStartMs, gapStartMs + 60.0, IsRealWordSync: true));
+                                    double gapFeather = LyricMotionMath.ComputeWordWipeFeatherDip(FontSizeDip, trimmedGap.Length, LyricMotionMath.IsCjkText(trimmedGap));
+                                    tokens.Add(new PillWordToken(gapVisual, cursorX, gapW, gapStartMs, gapStartMs + 60.0, IsRealWordSync: true, gapFeather, ConnectedLeft: false, ConnectedRight: false));
+                                    precededBySpace.Add(gapHasSpace);
                                     cursorX += gapW;
-                                    if (gapFt.Height > maxHeight)
-                                        maxHeight = gapFt.Height;
+                                    if (gapH > maxHeight)
+                                        maxHeight = gapH;
                                     needsLeadingSpace = true;
                                 }
                             }
@@ -532,19 +555,24 @@ public sealed class PillLyricStrip : FrameworkElement
                         textCursor = lineText.Length;
                     }
 
-                    if (wi > 0 && needsLeadingSpace && cursorX > 0.0)
+                    bool tokHasSpace = wi > 0 && needsLeadingSpace && cursorX > 0.0;
+                    if (tokHasSpace)
                         cursorX += spaceWidth;
 
                     string displayText = prefix + w.Text + suffix;
                     var ft = CreateFormattedText(displayText, typeface, dpi);
                     double width = ft.WidthIncludingTrailingWhitespace;
+                    double wordH = ft.Height;
+                    var wordVisual = LyricGlyphRunHelper.Extract(ft);
                     double startMs = w.Start.TotalMilliseconds;
                     double endMs = Math.Max(startMs + 60.0, LrcParser.ComputeEffectiveWordEnd(line, wi, nextTs).TotalMilliseconds);
+                    double feather = LyricMotionMath.ComputeWordWipeFeatherDip(FontSizeDip, displayText.Length, LyricMotionMath.IsCjkText(displayText));
 
-                    tokens.Add(new PillWordToken(ft, cursorX, width, startMs, endMs, IsRealWordSync: true));
+                    tokens.Add(new PillWordToken(wordVisual, cursorX, width, startMs, endMs, IsRealWordSync: true, feather, ConnectedLeft: false, ConnectedRight: false));
+                    precededBySpace.Add(tokHasSpace);
                     cursorX += width;
-                    if (ft.Height > maxHeight)
-                        maxHeight = ft.Height;
+                    if (wordH > maxHeight)
+                        maxHeight = wordH;
                 }
             }
             else
@@ -552,12 +580,30 @@ public sealed class PillLyricStrip : FrameworkElement
                 string text = line.Text ?? string.Empty;
                 var ft = CreateFormattedText(text, typeface, dpi);
                 double width = ft.WidthIncludingTrailingWhitespace;
-                tokens.Add(new PillWordToken(ft, 0.0, width, lineStartMs, Math.Max(lineStartMs + 400.0, lineEndMs), IsRealWordSync: false));
+                double wordH = ft.Height;
+                var wordVisual = LyricGlyphRunHelper.Extract(ft);
+                double feather = LyricMotionMath.ComputeWordWipeFeatherDip(FontSizeDip, text.Length, LyricMotionMath.IsCjkText(text));
+                tokens.Add(new PillWordToken(wordVisual, 0.0, width, lineStartMs, Math.Max(lineStartMs + 400.0, lineEndMs), IsRealWordSync: false, feather, ConnectedLeft: false, ConnectedRight: false));
+                precededBySpace.Add(false);
                 cursorX = width;
-                maxHeight = ft.Height;
+                maxHeight = wordH;
             }
 
-            _cachedLines[idx] = new CachedPillLine(tokens, cursorX, maxHeight > 0.0 ? maxHeight : FontSizeDip * 1.33, estimatedUnsung);
+            // Connect adjacent syllables with no intervening whitespace and gap <= 50ms.
+            for (int ti = 1; ti < tokens.Count; ti++)
+            {
+                if (!precededBySpace[ti] && tokens[ti].StartMs - tokens[ti - 1].EndMs <= LyricMotionMath.ContinuousWipeMaxGapMs)
+                {
+                    tokens[ti - 1] = tokens[ti - 1] with { ConnectedRight = true };
+                    tokens[ti] = tokens[ti] with { ConnectedLeft = true };
+                }
+            }
+
+            var wipeSpans = new WipeTokenSpan[tokens.Count];
+            for (int ti = 0; ti < tokens.Count; ti++)
+                wipeSpans[ti] = new WipeTokenSpan(tokens[ti].X, tokens[ti].Width, tokens[ti].StartMs, tokens[ti].EndMs);
+
+            _cachedLines[idx] = new CachedPillLine(tokens, wipeSpans, cursorX, maxHeight > 0.0 ? maxHeight : FontSizeDip * 1.33, estimatedUnsung);
         }
     }
 
@@ -718,12 +764,45 @@ public sealed class PillLyricStrip : FrameworkElement
             return;
         }
 
-        double posMs = GetPositionMs();
+        double rawPosMs = GetPositionMs();
+        double posMs = rawPosMs;
+        if (IsPlaying && !_needsSnap && !snapOverride && _hasSmoothPos)
+        {
+            if (rawPosMs < _lastSmoothPosMs && (_lastSmoothPosMs - rawPosMs) <= JitterClampBackwardMs)
+                posMs = _lastSmoothPosMs;
+            else
+                _lastSmoothPosMs = rawPosMs;
+        }
+        else
+        {
+            _lastSmoothPosMs = rawPosMs;
+            _hasSmoothPos = IsPlaying;
+        }
+
         var prevPhase = _lastState.Phase;
         var prevPosMs = _lastPosMs;
         _lastPosMs = posMs;
         var state = PillLyricMath.EvaluateState(Lines, _displayIndices, posMs);
         _lastState = state;
+
+        if (state.Phase == PillLyricPhase.Interlude && Lines is not null)
+        {
+            double startMs = 0.0;
+            double endMs = 0.0;
+            for (int d = 0; d + 1 < _displayIndices.Count; d++)
+            {
+                if (_displayIndices[d] == state.ActiveLineIndex)
+                {
+                    var nextLine = Lines[_displayIndices[d + 1]];
+                    double lineEndMs = PillLyricMath.GetEffectiveLineEndMs(Lines[state.ActiveLineIndex], nextLine.Timestamp);
+                    startMs = lineEndMs + PillLyricMath.InterludeEnterDelayMs;
+                    endMs = nextLine.Timestamp.TotalMilliseconds;
+                    break;
+                }
+            }
+            _interludeStartMs = startMs;
+            _interludeDurationMs = Math.Max(0.0, endMs - startMs);
+        }
 
         if (state.Phase == PillLyricPhase.Intro)
         {
@@ -770,7 +849,7 @@ public sealed class PillLyricStrip : FrameworkElement
         {
             bool shouldPan = !ReducedMotion && cached.Tokens.Count > 1 && (IsWordSynced || EnableEstimatedWordSweep);
             double targetPanX = shouldPan
-                ? PillLyricMath.ComputeTargetPanX(FindActiveWordCenterX(cached, posMs), cached.TotalWidth, ActualWidth)
+                ? PillLyricMath.ComputeTargetPanX(LyricWordWipeMath.ComputeActiveWipeTipX(cached.WipeSpans, posMs), cached.TotalWidth, ActualWidth)
                 : 0.0;
             if (ReducedMotion || _needsSnap || snapOverride || lineChanged || !shouldPan)
                 _panX = targetPanX;
@@ -784,22 +863,6 @@ public sealed class PillLyricStrip : FrameworkElement
         }
     }
 
-    private static double FindActiveWordCenterX(CachedPillLine line, double posMs)
-    {
-        if (line.Tokens.Count == 0)
-            return 0.0;
-
-        for (int i = 0; i < line.Tokens.Count; i++)
-        {
-            var token = line.Tokens[i];
-            if (posMs <= token.EndMs)
-                return token.X + token.Width * 0.5;
-        }
-
-        var last = line.Tokens[line.Tokens.Count - 1];
-        return last.X + last.Width * 0.5;
-    }
-
     protected override void OnRender(DrawingContext dc)
     {
         if (!IsVisuallyActive || _cachedLines.Count == 0 || ActualWidth < 8.0 || ActualHeight < 8.0)
@@ -811,20 +874,36 @@ public sealed class PillLyricStrip : FrameworkElement
 
         if (state.Phase == PillLyricPhase.Interlude)
         {
-            double fadeMult = ReducedMotion ? 1.0 : state.InterludeFade;
-            if (fadeMult <= 0.005)
+            double centerY = ActualHeight * 0.5;
+            double baseRadius = InterludeDotDiameter * 0.5;
+
+            if (ReducedMotion)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    double cx = InterludeDotStartX + baseRadius + i * (InterludeDotDiameter + InterludeDotSpacing);
+                    dc.PushOpacity(ReducedMotionInterludeDotOpacity);
+                    dc.DrawEllipse(DotBrush, null, new Point(cx, centerY), baseRadius, baseRadius);
+                    dc.Pop();
+                }
+                return;
+            }
+
+            double durationMs = _interludeDurationMs > 0.0 ? _interludeDurationMs : 1.0;
+            double elapsedMs = Math.Clamp(_lastPosMs - _interludeStartMs, 0.0, durationMs);
+            var frame = InstrumentalMotionMath.EvaluateInstrumentalDots(elapsedMs, durationMs, ReducedMotion);
+            if (frame.LayerOpacity <= 0.005)
                 return;
 
-            double centerY = ActualHeight * 0.5;
-            double radius = InterludeDotDiameter * 0.5;
-            double phase = ReducedMotion ? 0.0 : (_lastPosMs / InterludeCycleMs) * Math.PI * 2.0;
+            ReadOnlySpan<InstrumentalDotState> dots = [frame.Dot0, frame.Dot1, frame.Dot2];
 
             for (int i = 0; i < 3; i++)
             {
-                double opacity = (ReducedMotion
-                    ? 0.65
-                    : 0.35 + 0.60 * (0.5 + 0.5 * Math.Sin(phase - i * 0.9))) * fadeMult;
-                double cx = InterludeDotStartX + radius + i * (InterludeDotDiameter + InterludeDotSpacing);
+                double opacity = frame.LayerOpacity * dots[i].Opacity;
+                if (opacity <= 0.005)
+                    continue;
+                double radius = baseRadius * dots[i].Scale;
+                double cx = InterludeDotStartX + baseRadius + i * (InterludeDotDiameter + InterludeDotSpacing);
                 dc.PushOpacity(opacity);
                 dc.DrawEllipse(DotBrush, null, new Point(cx, centerY), radius, radius);
                 dc.Pop();
@@ -884,12 +963,6 @@ public sealed class PillLyricStrip : FrameworkElement
                 pushCount++;
             }
 
-            if (opacityMultiplier < 0.999)
-            {
-                dc.PushOpacity(opacityMultiplier);
-                pushCount++;
-            }
-
             double baseY = Math.Round((ActualHeight - line.MaxHeight) * 0.5);
             double drawY = baseY + offsetY;
             double minVisibleX = panX - 4.0;
@@ -898,21 +971,57 @@ public sealed class PillLyricStrip : FrameworkElement
             for (int i = 0; i < line.Tokens.Count; i++)
             {
                 var token = line.Tokens[i];
+                double drawX = token.X - panX;
                 if (token.X + token.Width < minVisibleX || token.X > maxVisibleX)
                     continue;
 
-                double wordOpacity = PillLyricMath.ComputeWordOpacity(
+                if (ReducedMotion || (!token.IsRealWordSync && !EnableEstimatedWordSweep))
+                {
+                    LyricGlyphRunHelper.DrawToken(dc, token.Visual, drawX, drawY, opacityMultiplier);
+                    continue;
+                }
+
+                double unsungOpacity = token.IsRealWordSync
+                    ? PillLyricMath.RealWordUnsungOpacity
+                    : Math.Clamp(line.EstimatedUnsungOpacity, PillLyricMath.MinEstimatedUnsungOpacity, PillLyricMath.MaxEstimatedUnsungOpacity);
+                var wipe = LyricWordWipeMath.EvaluateWordWipe(
+                    posMs,
                     token.StartMs,
                     token.EndMs,
-                    posMs,
-                    token.IsRealWordSync,
-                    EnableEstimatedWordSweep,
-                    ReducedMotion,
-                    line.EstimatedUnsungOpacity);
+                    token.Width,
+                    token.FeatherDip,
+                    token.ConnectedLeft,
+                    token.ConnectedRight);
 
-                dc.PushOpacity(wordOpacity);
-                dc.DrawText(token.Ft, new Point(token.X - panX, drawY));
-                dc.Pop();
+                if (wipe.Phase == WordWipePhase.Sung)
+                {
+                    LyricGlyphRunHelper.DrawToken(dc, token.Visual, drawX, drawY, opacityMultiplier);
+                }
+                else if (wipe.Phase == WordWipePhase.Unsung)
+                {
+                    LyricGlyphRunHelper.DrawToken(dc, token.Visual, drawX, drawY, unsungOpacity * opacityMultiplier);
+                }
+                else
+                {
+                    double fallbackOpacity = PillLyricMath.ComputeWordOpacity(
+                        token.StartMs,
+                        token.EndMs,
+                        posMs,
+                        token.IsRealWordSync,
+                        EnableEstimatedWordSweep,
+                        ReducedMotion,
+                        line.EstimatedUnsungOpacity) * opacityMultiplier;
+                    LyricGlyphRunHelper.DrawWipingToken(
+                        dc,
+                        token.Visual,
+                        drawX,
+                        drawY,
+                        wipe.LitEdgeDip,
+                        wipe.DimEdgeDip,
+                        opacityMultiplier,
+                        unsungOpacity * opacityMultiplier,
+                        fallbackOpacity);
+                }
             }
         }
         finally
@@ -926,15 +1035,19 @@ public sealed class PillLyricStrip : FrameworkElement
     }
 
     private sealed record PillWordToken(
-        FormattedText Ft,
+        LyricTokenVisual Visual,
         double X,
         double Width,
         double StartMs,
         double EndMs,
-        bool IsRealWordSync);
+        bool IsRealWordSync,
+        double FeatherDip,
+        bool ConnectedLeft,
+        bool ConnectedRight);
 
     private sealed record CachedPillLine(
         List<PillWordToken> Tokens,
+        WipeTokenSpan[] WipeSpans,
         double TotalWidth,
         double MaxHeight,
         double EstimatedUnsungOpacity);

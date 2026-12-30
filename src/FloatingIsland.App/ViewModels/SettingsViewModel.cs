@@ -409,6 +409,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new SegmentOption("Smoky", LiquidGlassStyle.Smoky)
     };
 
+    public sealed record HoldToHideKeyOption(HoldToHideKey Key, string Label);
+
+    public IReadOnlyList<HoldToHideKeyOption> HoldToHideKeyOptions { get; } = new[]
+    {
+        new HoldToHideKeyOption(HoldToHideKey.Z, "Phím Z (Mặc định)"),
+        new HoldToHideKeyOption(HoldToHideKey.LeftAlt, "Alt trái"),
+        new HoldToHideKeyOption(HoldToHideKey.LeftCtrl, "Ctrl trái"),
+        new HoldToHideKeyOption(HoldToHideKey.LeftShift, "Shift trái"),
+        new HoldToHideKeyOption(HoldToHideKey.CapsLock, "CapsLock")
+    };
+
     public IReadOnlyList<SegmentOption> DisplayModeOptions { get; } = new[]
     {
         new SegmentOption("Dải mỏng", NotchDisplayMode.AutoSlim),
@@ -488,6 +499,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private object _selectedDisplayMode = NotchDisplayMode.MakeRoom;
     [ObservableProperty] private bool _gameModeManualEnabled;
     [ObservableProperty] private bool _hideOnExclusiveFullscreen;
+    [ObservableProperty] private bool _holdToHideEnabled = true;
+    [ObservableProperty] private HoldToHideKey _selectedHoldToHideKey = HoldToHideKey.Z;
     [ObservableProperty] private bool _showCopyToastOnIsland;
     [ObservableProperty] private bool _lyricsSyncEnabled;
     [ObservableProperty] private bool _showLyricsOnPill;
@@ -847,6 +860,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectedDisplayMode = _settings.DisplayMode;
         GameModeManualEnabled = _settings.GameModeManualEnabled;
         HideOnExclusiveFullscreen = _settings.HideOnExclusiveFullscreen;
+        HoldToHideEnabled = _settings.HoldToHideEnabled;
+        SelectedHoldToHideKey = _settings.HoldToHideKey;
         ShowCopyToastOnIsland = _settings.ShowCopyToastOnIsland;
         LyricsSyncEnabled = _settings.LyricsSyncEnabled;
         ShowLyricsOnPill = _settings.ShowLyricsOnPill;
@@ -1049,6 +1064,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnSelectedDisplayModeChanged(object value) => ApplyVisualLive();
     partial void OnGameModeManualEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnHideOnExclusiveFullscreenChanged(bool value) => ApplyVisualLive();
+    partial void OnHoldToHideEnabledChanged(bool value) => ApplyVisualLive();
+    partial void OnSelectedHoldToHideKeyChanged(HoldToHideKey value) => ApplyVisualLive();
     partial void OnShowCopyToastOnIslandChanged(bool value) => ApplyVisualLive();
     partial void OnLyricsSyncEnabledChanged(bool value) => ApplyVisualLive();
     partial void OnShowLyricsOnPillChanged(bool value) => ApplyVisualLive();
@@ -1851,6 +1868,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         _settings.GameModeManualEnabled = GameModeManualEnabled;
         _settings.HideOnExclusiveFullscreen = HideOnExclusiveFullscreen;
+        _settings.HoldToHideEnabled = HoldToHideEnabled;
+        _settings.HoldToHideKey = Enum.IsDefined(SelectedHoldToHideKey) ? SelectedHoldToHideKey : HoldToHideKey.Z;
         _settings.ShowCopyToastOnIsland = ShowCopyToastOnIsland;
         _settings.LyricsSyncEnabled = LyricsSyncEnabled;
         _settings.ShowLyricsOnPill = ShowLyricsOnPill;

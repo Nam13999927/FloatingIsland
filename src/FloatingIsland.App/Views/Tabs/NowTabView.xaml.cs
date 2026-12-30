@@ -10,12 +10,15 @@ public partial class NowTabView : UserControl
 {
     private NowTabViewModel? _subscribedVm;
 
+    public event Action? LyricsCacheReleased;
+
     public NowTabView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         LyricsCanvas.LineClicked += OnLyricLineClicked;
         LyricsCanvas.ManualScrollStateChanged += OnManualScrollStateChanged;
+        LyricsCanvas.CacheReleased += OnLyricsCacheReleased;
         LyricsCanvas.PositionProvider = GetCurrentLyricPosition;
 
         Loaded += (_, _) =>
@@ -75,6 +78,11 @@ public partial class NowTabView : UserControl
     private void OnLyricsPositionJumped()
     {
         LyricsCanvas.NotifyPositionJumped();
+    }
+
+    private void OnLyricsCacheReleased()
+    {
+        LyricsCacheReleased?.Invoke();
     }
 
     private void OnManualScrollStateChanged(bool isManual)

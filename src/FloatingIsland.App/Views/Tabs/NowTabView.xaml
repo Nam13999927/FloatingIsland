@@ -318,15 +318,18 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Width="48" Height="48" CornerRadius="10"
-                                    Background="{DynamicResource CardHoverBgBrush}" ClipToBounds="True" VerticalAlignment="Top">
-                                <Grid>
-                                    <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                          Width="16" Height="16" Stroke="{DynamicResource TextMutedBrush}"
-                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    <Image Source="{Binding AlbumArt}" Stretch="UniformToFill" />
-                                </Grid>
-                            </Border>
+                            <controls:RoundedArtwork Grid.Column="0"
+                                                     Width="48"
+                                                     Height="48"
+                                                     CornerRadius="8"
+                                                     VerticalAlignment="Top"
+                                                     Source="{Binding AlbumArt}"
+                                                     Background="{DynamicResource CardHoverBgBrush}"
+                                                     RimBrush="{DynamicResource ArtworkRimBrush}"
+                                                     RimThickness="1"
+                                                     FallbackIconGeometry="{StaticResource IconMusic}"
+                                                     FallbackIconBrush="{DynamicResource TextMutedBrush}"
+                                                     FallbackIconSize="16" />
 
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding MediaTitle}" Style="{StaticResource TitleTextStyle}"
@@ -745,7 +748,9 @@
                                 <controls:SpectrumBars Width="56" Height="28"
                                                        HorizontalAlignment="Center"
                                                        Levels="{Binding SpectrumLevels}"
-                                                       BarColors="{Binding AdaptiveSpectrumColors}">
+                                                       BarColors="{Binding AdaptiveSpectrumColors}"
+                                                       IsPlaying="{Binding IsPlaying}"
+                                                       ArtworkSource="{Binding SpectrumArtwork}">
                                     <controls:SpectrumBars.Style>
                                         <Style TargetType="controls:SpectrumBars">
                                             <Setter Property="Visibility" Value="Visible" />

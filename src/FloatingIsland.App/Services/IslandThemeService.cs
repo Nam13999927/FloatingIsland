@@ -154,6 +154,7 @@ public sealed class IslandThemeService : IDisposable
         var res = app.Resources;
         SetBrush(res, "NotchBgBrush", palette.NotchBg);
         SetBrush(res, "ShellRimBrush", palette.ShellRim);
+        SetBrush(res, "ArtworkRimBrush", palette.ArtworkRim);
         SetBrush(res, "SidebarBgBrush", palette.SidebarBg);
         SetBrush(res, "CardBgBrush", palette.CardBg);
         SetBrush(res, "MediaCardBgBrush", palette.MediaCardBg);

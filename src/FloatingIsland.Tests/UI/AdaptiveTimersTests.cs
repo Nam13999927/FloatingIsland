@@ -224,4 +224,28 @@ public sealed class AdaptiveTimersTests
         Assert.True(hiddenState.TrimmedSinceLastRender);
         Assert.Equal(TimeSpan.Zero, hiddenState.LastTrimElapsed);
     }
+
+    [Fact]
+    public void LiquidGlassTrimCycle_MarkTrimmedAfterSuspend_PreventsDuplicateTrim()
+    {
+        int trimCount = 0;
+        bool Trim()
+        {
+            trimCount++;
+            return true;
+        }
+
+        var state = new LiquidGlassHostController.TrimCycleState();
+        state.OnStart(visible: true, now: TimeSpan.Zero, Trim);
+        state.OnFrameRendered();
+
+        // Simulate SuspendCaptureForPause already performing TrimGraphicsMemory()
+        state.MarkTrimmed(TimeSpan.FromSeconds(12));
+        Assert.True(state.TrimmedSinceLastRender);
+        Assert.Equal(TimeSpan.FromSeconds(12), state.LastTrimElapsed);
+
+        // Follow-up OnPause must NOT trim a second time
+        Assert.False(state.OnPause(isActive: true, now: TimeSpan.FromSeconds(13), Trim));
+        Assert.Equal(0, trimCount);
+    }
 }

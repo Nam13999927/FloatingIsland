@@ -7,6 +7,7 @@ public sealed class ClipboardHistoryStore
 {
     public const string FilterAll = "All";
     public const string FilterPinned = "Pinned";
+    public const long DefaultRamOnlyMaxBytes = 16L * 1024L * 1024L;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -559,7 +560,10 @@ public sealed class ClipboardHistoryStore
             DeleteEntryFilesLocked(victim);
         }
 
-        long maxBytes = Math.Max(1, _settings.ClipboardMaxDiskSizeMb) * 1024L * 1024L;
+        long maxConfiguredBytes = Math.Max(1, _settings.ClipboardMaxDiskSizeMb) * 1024L * 1024L;
+        long maxBytes = _settings.ClipboardPersistToDisk
+            ? maxConfiguredBytes
+            : Math.Min(maxConfiguredBytes, DefaultRamOnlyMaxBytes);
         long totalBytes = _entries.Sum(EstimateEntryBytesLocked);
         while (totalBytes > maxBytes)
         {

@@ -256,6 +256,35 @@ public sealed class ThemePaletteBuilderTests
         Assert.Equal(ThemePaletteBuilder.Blend(obsidian.ShellRim, fallbackTint, 0.18), fallbackPalette.ShellRim);
     }
 
+    [Fact]
+    public void ArtworkRim_IsDefinedAcrossAllThemesAndHighContrast()
+    {
+        var obsidian = ThemePaletteBuilder.Build(IslandTheme.Obsidian);
+        var midnight = ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: false);
+        var midnightOpaque = ThemePaletteBuilder.Build(IslandTheme.MidnightGlass, reduceTransparency: true);
+        var liquid = ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: false);
+        var liquidOpaque = ThemePaletteBuilder.Build(IslandTheme.LiquidGlass, reduceTransparency: true);
+        var adaptive = ThemePaletteBuilder.Build(IslandTheme.AdaptiveTint, new ArgbColor(0xFF, 0xFF, 0x00, 0x00));
+
+        Assert.True(obsidian.ArtworkRim.A > 0);
+        Assert.True(midnight.ArtworkRim.A > 0);
+        Assert.Equal(0xFF, midnightOpaque.ArtworkRim.A);
+        Assert.True(liquid.ArtworkRim.A > 0);
+        Assert.Equal(0xFF, liquidOpaque.ArtworkRim.A);
+        Assert.Equal(obsidian.ArtworkRim, adaptive.ArtworkRim);
+
+        var hc = ThemePaletteBuilder.BuildHighContrast(new HighContrastSystemColors(
+            Window: new(0xFF, 0x00, 0x00, 0x00),
+            WindowText: new(0xFF, 0xFF, 0xFF, 0xFF),
+            Control: new(0xFF, 0x1A, 0x1A, 0x1A),
+            Highlight: new(0xFF, 0x1A, 0xEB, 0xFF),
+            HighlightText: new(0xFF, 0x00, 0x00, 0x00),
+            GrayText: new(0xFF, 0xA0, 0xA0, 0xA0),
+            Border: new(0xFF, 0xFF, 0xFF, 0xFF)));
+        Assert.Equal(0xFF, hc.ArtworkRim.A);
+        Assert.Equal(hc.ShellRim, hc.ArtworkRim);
+    }
+
     private static ArgbColor CompositeOver(ArgbColor fg, ArgbColor bg)
     {
         double a = fg.A / 255.0;

@@ -152,6 +152,41 @@ public static class WindowActivationHelper
         NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, exStyle);
     }
 
+    public static void SetClickThrough(IntPtr hwnd, bool enabled)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        int exStyle = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+        int updated = enabled
+            ? (exStyle | NativeMethods.WS_EX_TRANSPARENT)
+            : (exStyle & ~NativeMethods.WS_EX_TRANSPARENT);
+
+        if (updated != exStyle)
+            NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, updated);
+    }
+
+    public static bool HasActiveForegroundCaret(IntPtr selfHwnd)
+    {
+        try
+        {
+            var info = new NativeMethods.GUITHREADINFO
+            {
+                cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.GUITHREADINFO>()
+            };
+            if (!NativeMethods.GetGUIThreadInfo(0, ref info))
+                return false;
+
+            return info.hwndCaret != IntPtr.Zero &&
+                   info.hwndFocus != selfHwnd &&
+                   info.hwndActive != selfHwnd;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static void SetWindowPositionPixels(IntPtr hwnd, int xPx, int yPx)
     {
         if (hwnd == IntPtr.Zero)

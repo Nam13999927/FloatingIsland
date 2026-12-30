@@ -70,6 +70,7 @@ public sealed class SettingsStore
             settings.BatteryDevicePreferences ??= new();
             LiquidGlassSettingsClamp.Normalize(settings);
             ClockFaceSettingsClamp.Normalize(settings);
+            HoldToHideSettingsClamp.Normalize(settings);
             return settings;
         }
         catch
@@ -83,6 +84,7 @@ public sealed class SettingsStore
         ArgumentNullException.ThrowIfNull(settings);
         LiquidGlassSettingsClamp.Normalize(settings);
         ClockFaceSettingsClamp.Normalize(settings);
+        HoldToHideSettingsClamp.Normalize(settings);
 
         var dir = Path.GetDirectoryName(SettingsPath);
         if (!string.IsNullOrEmpty(dir))

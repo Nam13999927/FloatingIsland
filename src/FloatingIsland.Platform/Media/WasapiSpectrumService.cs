@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using FloatingIsland.Core.Media;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -16,15 +17,15 @@ internal interface ILoopbackCaptureSession : IDisposable
 
 public sealed class WasapiSpectrumService : IDisposable
 {
+    public const int LiveBandCount = AppleWaveformAnalyzer.BandCount;
     private const int BandCount = 4;
     private const int FftSize = 1024;
     private const float NoiseFloor = 0.0005f;
     private const float MinAgcPeak = 0.015f;
-    private const float InitialAgcPeak = 0.04f;
     private const int DefaultReconnectDelayMs = 500;
     private const int DefaultDeviceSwitchDebounceMs = 50;
     private const int DefaultResumeDelayMs = 300;
-    private const int DefaultMinEmitIntervalMs = 33;
+    private const int DefaultMinEmitIntervalMs = 16;
 
     private static readonly double[] HannWindow = BuildHannWindow(FftSize);
     private static readonly float[] FourBandLowHz = { 50f, 180f, 650f, 2600f };
@@ -107,17 +108,12 @@ public sealed class WasapiSpectrumService : IDisposable
     private ILoopbackCaptureSession? _capture;
     private string? _attachedDeviceId;
     private readonly object _gate = new();
-    private readonly float[] _ringBuffer = new float[FftSize];
-    private readonly float[] _frameInterleaved = new float[FftSize];
-    private readonly double[] _fftReal = new double[FftSize];
-    private readonly double[] _fftImag = new double[FftSize];
+    private readonly AppleWaveformAnalyzer _analyzer = new(sampleRate: 48000, enableAutoGain: true);
+    private float[] _monoScratch = new float[AppleWaveformAnalyzer.FftSize];
     private long _lastEmitTimestamp;
+    private long _lastAnalyzeTimestamp;
 
-    private int _ringWriteIndex;
-    private int _ringFilled;
     private int _sampleRate = 48000;
-    private float _agcPeak = InitialAgcPeak;
-    private float[] _bands = new float[BandCount];
     private bool _shouldBeRunning;
     private int _generation;
     private CancellationTokenSource? _pendingTaskCts;
@@ -256,6 +252,7 @@ public sealed class WasapiSpectrumService : IDisposable
     private void AttachAndStartLocked(ILoopbackCaptureSession capture)
     {
         _sampleRate = Math.Max(8000, capture.WaveFormat.SampleRate);
+        _analyzer.SetSampleRate(_sampleRate);
         _attachedDeviceId = capture.DeviceId;
         capture.DataAvailable += OnDataAvailable;
         capture.RecordingStopped += OnRecordingStopped;
@@ -278,15 +275,11 @@ public sealed class WasapiSpectrumService : IDisposable
         return old;
     }
 
-    private void ResetAnalysisStateLocked(bool clearBands)
+    private void ResetAnalysisStateLocked()
     {
-        Array.Clear(_ringBuffer);
-        _ringWriteIndex = 0;
-        _ringFilled = 0;
-        _agcPeak = InitialAgcPeak;
+        _analyzer.Reset();
         _lastEmitTimestamp = 0;
-        if (clearBands)
-            _bands = new float[BandCount];
+        _lastAnalyzeTimestamp = 0;
     }
 
     private CancellationTokenSource? SwapPendingCtsLocked(CancellationTokenSource? next)
@@ -365,7 +358,7 @@ public sealed class WasapiSpectrumService : IDisposable
 
                 oldCapture = DetachCaptureLocked();
                 if (resetBuffer)
-                    ResetAnalysisStateLocked(clearBands: false);
+                    ResetAnalysisStateLocked();
             }
 
             DisposeCaptureOutsideLock(oldCapture);
@@ -393,7 +386,7 @@ public sealed class WasapiSpectrumService : IDisposable
                 }
                 else if (createFailed || created is null)
                 {
-                    ResetAnalysisStateLocked(clearBands: true);
+                    ResetAnalysisStateLocked();
                     emitZeroBands = true;
                     retryOldCts = ScheduleRestartLocked(_reconnectDelayMs, resetBuffer: true);
                 }
@@ -406,7 +399,7 @@ public sealed class WasapiSpectrumService : IDisposable
                     catch
                     {
                         discardCreated = DetachCaptureLocked() ?? created;
-                        ResetAnalysisStateLocked(clearBands: true);
+                        ResetAnalysisStateLocked();
                         emitZeroBands = true;
                         retryOldCts = ScheduleRestartLocked(_reconnectDelayMs, resetBuffer: true);
                     }
@@ -416,7 +409,7 @@ public sealed class WasapiSpectrumService : IDisposable
             CancelAndDisposeCts(retryOldCts);
             DisposeCaptureOutsideLock(discardCreated);
             if (emitZeroBands)
-                SpectrumUpdated?.Invoke(new float[BandCount]);
+                SpectrumUpdated?.Invoke(new float[LiveBandCount]);
         });
 
         return oldCts;
@@ -434,12 +427,12 @@ public sealed class WasapiSpectrumService : IDisposable
             oldCts = SwapPendingCtsLocked(null);
             shouldEmitZero = IsRunning || _capture is not null;
             toDispose = DetachCaptureLocked();
-            ResetAnalysisStateLocked(clearBands: true);
+            ResetAnalysisStateLocked();
         }
         CancelAndDisposeCts(oldCts);
         DisposeCaptureOutsideLock(toDispose);
         if (shouldEmitZero)
-            SpectrumUpdated?.Invoke(new float[BandCount]);
+            SpectrumUpdated?.Invoke(new float[LiveBandCount]);
     }
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
@@ -469,17 +462,20 @@ public sealed class WasapiSpectrumService : IDisposable
                 int sampleCount = e.BytesRecorded / 2;
                 var pcm = MemoryMarshal.Cast<byte, short>(e.Buffer.AsSpan(0, sampleCount * 2));
                 int frameCount = sampleCount / channels;
-                for (int i = 0; i < frameCount; i++)
+                if (frameCount > 0)
                 {
-                    float mono = 0f;
-                    int baseIdx = i * channels;
-                    for (int c = 0; c < channels; c++)
-                        mono += pcm[baseIdx + c] * (1f / 32768f);
-                    mono /= channels;
-                    _ringBuffer[_ringWriteIndex] = mono;
-                    _ringWriteIndex = (_ringWriteIndex + 1) & (FftSize - 1);
-                    if (_ringFilled < FftSize)
-                        _ringFilled++;
+                    if (frameCount > _monoScratch.Length)
+                        _monoScratch = new float[frameCount];
+
+                    for (int i = 0; i < frameCount; i++)
+                    {
+                        float mono = 0f;
+                        int baseIdx = i * channels;
+                        for (int c = 0; c < channels; c++)
+                            mono += pcm[baseIdx + c] * (1f / 32768f);
+                        _monoScratch[i] = mono / channels;
+                    }
+                    _analyzer.PushMonoSamples(_monoScratch.AsSpan(0, frameCount));
                 }
             }
             else
@@ -487,7 +483,7 @@ public sealed class WasapiSpectrumService : IDisposable
                 return;
             }
 
-            if (_ringFilled < 256)
+            if (_analyzer.BufferedSamples < 256)
                 return;
 
             long nowTicks = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -499,25 +495,15 @@ public sealed class WasapiSpectrumService : IDisposable
             }
             _lastEmitTimestamp = nowTicks;
 
-            int start = (_ringWriteIndex - _ringFilled + FftSize) & (FftSize - 1);
-            int pad = FftSize - _ringFilled;
-            Array.Clear(_frameInterleaved, 0, pad);
-            for (int i = 0; i < _ringFilled; i++)
-                _frameInterleaved[pad + i] = _ringBuffer[(start + i) & (FftSize - 1)];
+            double dt = 1.0 / 60.0;
+            if (_lastAnalyzeTimestamp != 0)
+            {
+                dt = (double)(nowTicks - _lastAnalyzeTimestamp) / System.Diagnostics.Stopwatch.Frequency;
+                dt = Math.Clamp(dt, 0.005, 0.1);
+            }
+            _lastAnalyzeTimestamp = nowTicks;
 
-            _bands = ComputeBandsCore(
-                _frameInterleaved,
-                channels: 1,
-                BandCount,
-                _bands,
-                _sampleRate,
-                ref _agcPeak,
-                _fftReal,
-                _fftImag);
-
-            // Throttled to ~30 Hz (~30 tiny 4-float arrays/sec), so cloning eliminates UI/audio buffer races
-            // and ensures ObservableProperty always sees a distinct array reference when frames coalesce.
-            snapshot = (float[])_bands.Clone();
+            snapshot = _analyzer.Analyze(dt);
         }
 
         if (snapshot is not null)
@@ -527,6 +513,12 @@ public sealed class WasapiSpectrumService : IDisposable
     private void PushMonoSamplesLocked(ReadOnlySpan<float> interleaved, int channels)
     {
         int frameCount = interleaved.Length / channels;
+        if (frameCount <= 0)
+            return;
+
+        if (frameCount > _monoScratch.Length)
+            _monoScratch = new float[frameCount];
+
         for (int i = 0; i < frameCount; i++)
         {
             float mono = 0f;
@@ -534,14 +526,9 @@ public sealed class WasapiSpectrumService : IDisposable
             for (int c = 0; c < channels; c++)
                 mono += interleaved[baseIdx + c];
             mono /= channels;
-            if (!float.IsFinite(mono))
-                mono = 0f;
-
-            _ringBuffer[_ringWriteIndex] = mono;
-            _ringWriteIndex = (_ringWriteIndex + 1) & (FftSize - 1);
-            if (_ringFilled < FftSize)
-                _ringFilled++;
+            _monoScratch[i] = float.IsFinite(mono) ? mono : 0f;
         }
+        _analyzer.PushMonoSamples(_monoScratch.AsSpan(0, frameCount));
     }
 
     public static float[] ComputeBands(

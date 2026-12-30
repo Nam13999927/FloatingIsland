@@ -59,8 +59,11 @@ public partial class NotchWindow : Window
     private FrameworkElement? _notesTabView;
     private FrameworkElement? _captureTabView;
     private DispatcherTimer? _idleGcTimer;
+    private TimeSpan? _idleQuietSinceElapsed;
+    private TimeSpan? _lastIdleCompactingGcElapsed;
+    private bool _wasMediaPlaying;
 
-    internal const long OptimizedGcHeapThresholdBytes = 25L * 1024 * 1024;
+    internal const long OptimizedGcHeapThresholdBytes = IdleCompactingGcPolicy.HeapThresholdBytes;
 
     internal static bool ShouldTriggerOptimizedGc(long totalMemoryBytes, long thresholdBytes = OptimizedGcHeapThresholdBytes) =>
         totalMemoryBytes > thresholdBytes;
@@ -130,6 +133,10 @@ public partial class NotchWindow : Window
     private ContextMenu? _activeBatteryContextMenu;
     private readonly BatteryPopoverDismissGuard _batteryDismissGuard = new();
     private readonly BatteryPopoverHoverGraceTracker _batteryHoverGrace = new();
+    private readonly HoldToHideKeyboardGuard _holdToHideGuard = new();
+    private volatile bool _isPeekHidden;
+    private bool _isWindowClosed;
+    private double _curPeekHideOpacity = 1.0;
     private bool _suppressBatteryClickAfterPreview;
     private bool _lastBatteryLowVisible;
 
@@ -225,6 +232,7 @@ public partial class NotchWindow : Window
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemParameters.StaticPropertyChanged += OnSystemParametersPropertyChanged;
         SyncReducedMotion();
+        _wasMediaPlaying = _viewModel.NowTab.IsPlaying;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ToastStateChanged += OnToastStateChanged;
         _viewModel.IncomingStateChanged += OnIncomingStateChanged;
@@ -258,6 +266,8 @@ public partial class NotchWindow : Window
         PreviewMouseMove += OnNotchWindowPreviewMouseMove;
 
         RegisterSpringChannels();
+        _holdToHideGuard.Configure(_settings.HoldToHideKey);
+        _holdToHideGuard.HoldStateChanged += OnHoldToHideStateChanged;
 
         _pointerTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(25) };
         _pointerTimer.Tick += OnPointerTick;
@@ -356,6 +366,12 @@ public partial class NotchWindow : Window
         {
             ShadowLayer.Opacity = Math.Clamp(v, 0.0, 1.0);
         }, stiffness: SpringScalar.IslandStiffness, damping: SpringScalar.IslandCriticalDamping, settleEpsilon: 0.001, isOpacityChannel: true);
+
+        _animator.Register("PeekHideOpacity", 1.0, v =>
+        {
+            _curPeekHideOpacity = Math.Clamp(v, 0.0, 1.0);
+            RootGrid.Opacity = _curPeekHideOpacity;
+        }, stiffness: 900.0, damping: 60.0, settleEpsilon: 0.002, isOpacityChannel: true);
 
         // Single-canvas floating satellite pill channels (critically damped, zero overshoot; coalesced 1x/frame)
         _animator.Register("SatX", 450.0, v =>
@@ -841,6 +857,12 @@ public partial class NotchWindow : Window
 
         if (msg == WindowActivationHelper.WmNcHitTest)
         {
+            if (_isPeekHidden)
+            {
+                handled = true;
+                return (IntPtr)WindowActivationHelper.HtTransparent;
+            }
+
             int screenX = unchecked((short)(lParam.ToInt64() & 0xFFFF));
             int screenY = unchecked((short)((lParam.ToInt64() >> 16) & 0xFFFF));
             var (scaleX, _) = GetEffectiveDpiScale();
@@ -919,6 +941,9 @@ public partial class NotchWindow : Window
     {
         RefreshMonitorAndScaleProfile();
         _animator.SpeedMultiplier = _settings.AnimationSpeed;
+        _holdToHideGuard.Configure(_settings.HoldToHideKey);
+        if (!_settings.HoldToHideEnabled)
+            _holdToHideGuard.Disarm(forceReleaseIfActive: true);
         SyncReducedMotion();
         _viewModel.SyncVisualSettings();
         _viewModel.CaptureTab?.SyncFromSettings();
@@ -1168,6 +1193,21 @@ public partial class NotchWindow : Window
         return (isAnimating, recentCursorMove);
     }
 
+    internal static bool ShouldUseTightLiquidGlassCache(
+        NotchVisualState state,
+        bool isAnimating,
+        bool isSatExiting,
+        bool isPendingSatelliteReveal,
+        bool isPointerInside)
+    {
+        if (isAnimating || isSatExiting || isPendingSatelliteReveal || isPointerInside)
+            return false;
+
+        return state is NotchVisualState.FullPill
+            or NotchVisualState.UltraThinStrip
+            or NotchVisualState.AutoHidden;
+    }
+
     private LiquidGlassFrameInput? BuildLiquidGlassFrameInput()
     {
         if (_hwnd == IntPtr.Zero)
@@ -1219,6 +1259,8 @@ public partial class NotchWindow : Window
         if (Math.Abs(_liquidGlassHoverIntensity - targetHover) <= 0.01)
             _liquidGlassHoverIntensity = targetHover;
 
+        double peekFactor = _curPeekHideOpacity <= 0.005 ? 0.0 : _curPeekHideOpacity;
+
         return new LiquidGlassFrameInput
         {
             CanvasWidthPx = canvasWPx,
@@ -1239,14 +1281,14 @@ public partial class NotchWindow : Window
             MainCornerPx = (float)(Chrome.CornerRadius * _curMainScale * scaleX),
             MainEarPx = (float)(Chrome.EarRadius * _curMainScale * scaleX),
             MainShape = _settings.IslandShape,
-            MainOpacity = (float)Math.Clamp(Chrome.Opacity, 0.0, 1.0),
+            MainOpacity = (float)Math.Clamp(Chrome.Opacity * peekFactor, 0.0, 1.0),
 
             SatLeftPx = (float)(satCanvasDip.Left * scaleX),
             SatTopPx = (float)(satCanvasDip.Top * scaleY),
             SatWidthPx = (float)(satCanvasDip.Width * scaleX),
             SatHeightPx = (float)(satCanvasDip.Height * scaleY),
             SatCornerPx = (float)(SatelliteChrome.CornerRadius * _curSatScale * satScale * scaleX),
-            SatOpacity = (float)Math.Clamp(satOpacity, 0.0, 1.0),
+            SatOpacity = (float)Math.Clamp(satOpacity * peekFactor, 0.0, 1.0),
 
             MorphKPx = (float)(morphKDip * satScale * scaleX),
             Style = _settings.LiquidGlassStyle,
@@ -1258,10 +1300,16 @@ public partial class NotchWindow : Window
             CursorPosPxY = (float)(_lastCursorCanvasDipY * scaleY),
             HoverIntensity = (float)_liquidGlassHoverIntensity,
             ShadowOpacity = (float)Math.Clamp(
-                Math.Max(ShadowLayer.Opacity, SatelliteContainer.Visibility == Visibility.Visible ? SatelliteShadowLayer.Opacity : 0.0),
+                Math.Max(ShadowLayer.Opacity, SatelliteContainer.Visibility == Visibility.Visible ? SatelliteShadowLayer.Opacity : 0.0) * peekFactor,
                 0.0,
                 1.0),
-            TimeSec = (float)_glassClock.Elapsed.TotalSeconds
+            TimeSec = (float)_glassClock.Elapsed.TotalSeconds,
+            UseTightCollapsedCache = ShouldUseTightLiquidGlassCache(
+                _viewModel.VisualState,
+                _animator.IsRunning,
+                _satExiting,
+                _pendingSatelliteReveal,
+                _isPointerInsideForGlass)
         };
     }
 
@@ -1617,6 +1665,15 @@ public partial class NotchWindow : Window
             or nameof(NowTabViewModel.HasWorkingAgent)
             or nameof(NowTabViewModel.HasWaitingApprovalAgent))
         {
+            if (e.PropertyName == nameof(NowTabViewModel.IsPlaying))
+            {
+                bool isPlayingNow = _viewModel.NowTab.IsPlaying;
+                bool stoppedPlaying = _wasMediaPlaying && !isPlayingNow;
+                _wasMediaPlaying = isPlayingNow;
+                if (stoppedPlaying && !IsBusyForBackgroundGc)
+                    ScheduleIdleGcIfCollapsed(_viewModel.VisualState, resetQuietClock: true);
+            }
+
             var next = _viewModel.EvaluateState();
             if (next != _lastAppliedState || next is NotchVisualState.FullPill or NotchVisualState.UltraThinStrip or NotchVisualState.AutoHidden or NotchVisualState.Expanded)
                 ApplyVisualState(next, snap: false, forceTargetUpdate: true);
@@ -1850,10 +1907,61 @@ public partial class NotchWindow : Window
         }
     }
 
+    private void OnHoldToHideStateChanged(bool hidden)
+    {
+        _isPeekHidden = hidden;
+        Dispatcher.BeginInvoke(DispatcherPriority.Send, () => ApplyPeekHideTransition(hidden));
+    }
+
+    private void ApplyPeekHideTransition(bool hidden)
+    {
+        if (_isWindowClosed || _viewModel.VisualState == NotchVisualState.Hidden)
+            return;
+
+        if (hidden != _isPeekHidden)
+            return;
+
+        WindowActivationHelper.SetClickThrough(_hwnd, hidden);
+
+        if (hidden)
+        {
+            if (_viewModel.Battery.IsOpen)
+                _viewModel.Battery.ClosePopover();
+
+            _pointerTracker.SuppressHoverUntilExit();
+            _wasInsideWhilePinned = false;
+            _viewModel.IsPinnedOpen = false;
+            _viewModel.IsPointerInsideNotch = false;
+            _isPointerInsideForGlass = false;
+            SetPointerTimerInterval(FastPointerInterval);
+
+            if (_animator.ReducedMotion)
+                _animator.SnapTo("PeekHideOpacity", 0.0);
+            else
+                _animator.AnimateTo("PeekHideOpacity", 0.0);
+
+            _liquidGlassHost?.Invalidate();
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        }
+        else
+        {
+            _pointerTracker.SuppressHoverUntilExit();
+
+            if (_animator.ReducedMotion)
+                _animator.SnapTo("PeekHideOpacity", 1.0);
+            else
+                _animator.AnimateTo("PeekHideOpacity", 1.0);
+
+            _liquidGlassHost?.Invalidate();
+            ApplyVisualState(_viewModel.EvaluateState(), snap: false);
+        }
+    }
+
     private void OnPointerTick(object? sender, EventArgs e)
     {
         if (_viewModel.VisualState == NotchVisualState.Hidden)
         {
+            _holdToHideGuard.Disarm(forceReleaseIfActive: true);
             SetPointerTimerInterval(IdlePointerInterval);
             return;
         }
@@ -1915,6 +2023,42 @@ public partial class NotchWindow : Window
                     _batteryDismissGuard.UpdateBounds(CanvasDipToScreenRegion(region));
                 }
             }
+        }
+
+        if (_isPeekHidden)
+            _holdToHideGuard.ReconcilePhysicalKeyState();
+
+        bool hasExternalTextCaret = _settings.HoldToHideEnabled &&
+            !isTypingInTextBox &&
+            !_holdToHideGuard.IsHoldActive &&
+            WindowActivationHelper.HasActiveForegroundCaret(_hwnd);
+
+        bool shouldArmHoldToHide = HoldToHidePolicy.ShouldArmHook(
+            _settings.HoldToHideEnabled,
+            _viewModel.VisualState,
+            isTypingInTextBox,
+            _holdToHideGuard.IsHoldActive,
+            dipX, dipY,
+            GetCurrentShellRect(),
+            GetCurrentSatelliteRect(),
+            batteryPopoverRect,
+            topTriggerStrip,
+            hasExternalTextCaret: hasExternalTextCaret);
+        if (shouldArmHoldToHide)
+            _holdToHideGuard.Arm();
+        else
+            _holdToHideGuard.Disarm();
+
+        if (_isPeekHidden)
+        {
+            _isPointerInsideForGlass = false;
+            if (_viewModel.IsPointerInsideNotch)
+                _viewModel.IsPointerInsideNotch = false;
+            SetPointerTimerInterval(FastPointerInterval);
+            var hiddenNext = _viewModel.EvaluateState();
+            if (hiddenNext != _lastAppliedState)
+                ApplyVisualState(hiddenNext, snap: false);
+            return;
         }
 
         bool isInside = _pointerTracker.Evaluate(
@@ -2083,6 +2227,12 @@ public partial class NotchWindow : Window
 
         if (state == NotchVisualState.Hidden)
         {
+            _isPeekHidden = false;
+            WindowActivationHelper.SetClickThrough(_hwnd, false);
+            _holdToHideGuard.Disarm(forceReleaseIfActive: true);
+            _curPeekHideOpacity = 1.0;
+            _animator.SnapTo("PeekHideOpacity", 1.0);
+            RootGrid.Opacity = 1.0;
             SetPointerTimerInterval(IdlePointerInterval);
             ClearTemporaryMorphCaches();
             _wasInsideWhilePinned = false;
@@ -2871,6 +3021,12 @@ public partial class NotchWindow : Window
 
     private void Window_DragEnter(object sender, DragEventArgs e)
     {
+        if (_isPeekHidden)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
         WakePointerTimerFast();
         if (_viewModel.IsGameModeActive || _viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
             return;
@@ -2890,7 +3046,7 @@ public partial class NotchWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        if (_viewModel.IsGameModeActive || _viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
+        if (_isPeekHidden || _viewModel.IsGameModeActive || _viewModel.IsWindowMovingOrResizing || IsInternalDragActive)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -3588,12 +3744,28 @@ public partial class NotchWindow : Window
         e.Handled = true;
     }
 
+    private NowTabView BuildOrGetNowTabView()
+    {
+        if (_nowTabView is null)
+        {
+            _nowTabView = new NowTabView { DataContext = _viewModel.NowTab };
+            _nowTabView.LyricsCacheReleased += OnLyricsCacheReleased;
+        }
+        return _nowTabView;
+    }
+
+    private void OnLyricsCacheReleased()
+    {
+        if (!IsBusyForBackgroundGc)
+            ScheduleIdleGcIfCollapsed(_viewModel.VisualState, resetQuietClock: true);
+    }
+
     private FrameworkElement GetOrCreateTabView(NotchTabKind tab)
     {
         switch (tab)
         {
             case NotchTabKind.Now:
-                return _nowTabView ??= new NowTabView { DataContext = _viewModel.NowTab };
+                return BuildOrGetNowTabView();
 
             case NotchTabKind.FileTray:
                 if (_fileTrayTabView is null)
@@ -3658,17 +3830,21 @@ public partial class NotchWindow : Window
                 return _captureTabView;
 
             default:
-                return _nowTabView ??= new NowTabView { DataContext = _viewModel.NowTab };
+                return BuildOrGetNowTabView();
         }
     }
 
-    private void ScheduleIdleGcIfCollapsed(NotchVisualState state)
+    private void ScheduleIdleGcIfCollapsed(NotchVisualState state, bool resetQuietClock = false)
     {
         if (state is NotchVisualState.Expanded or NotchVisualState.DropToSend or NotchVisualState.IncomingApproval or NotchVisualState.QrShare or NotchVisualState.CaptureResult)
         {
+            _idleQuietSinceElapsed = null;
             _idleGcTimer?.Stop();
             return;
         }
+
+        var now = _glassClock.Elapsed;
+        _idleQuietSinceElapsed = resetQuietClock ? now : (_idleQuietSinceElapsed ?? now);
 
         _idleGcTimer ??= CreateIdleGcTimer();
         _idleGcTimer.Stop();
@@ -3679,13 +3855,32 @@ public partial class NotchWindow : Window
     {
         var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
-            Interval = TimeSpan.FromSeconds(30)
+            Interval = IdleCompactingGcPolicy.IdleQuietThreshold
         };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (_viewModel.VisualState != NotchVisualState.Expanded &&
-                ShouldTriggerOptimizedGc(GC.GetTotalMemory(forceFullCollection: false)))
+            var now = _glassClock.Elapsed;
+            var quietDuration = _idleQuietSinceElapsed.HasValue
+                ? now - _idleQuietSinceElapsed.Value
+                : TimeSpan.Zero;
+            var action = IdleCompactingGcPolicy.Evaluate(
+                isShuttingDown: _isWindowClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished,
+                isBusy: IsBusyForBackgroundGc,
+                isRecording: _viewModel.CaptureTab?.IsRecordingActive == true,
+                quietDuration: quietDuration,
+                totalMemoryBytes: GC.GetTotalMemory(forceFullCollection: false),
+                now: now,
+                lastCompactingGcElapsed: _lastIdleCompactingGcElapsed);
+
+            if (action == IdleGcAction.CompactingFull)
+            {
+                _lastIdleCompactingGcElapsed = now;
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                    System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            }
+            else if (action == IdleGcAction.OptimizedNonCompacting)
             {
                 GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
             }
@@ -3786,6 +3981,7 @@ public partial class NotchWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _isWindowClosed = true;
         if (_themeService is not null)
         {
             _themeService.EnvironmentStateChanged -= OnThemeEnvironmentStateChanged;
@@ -3819,6 +4015,8 @@ public partial class NotchWindow : Window
         _viewModel.Battery.PropertyChanged -= OnBatteryViewModelPropertyChanged;
         MainIslandLayer.PreviewMouseDown -= MainIslandLayer_PreviewMouseDown;
         _batteryDismissGuard.Dispose();
+        _holdToHideGuard.HoldStateChanged -= OnHoldToHideStateChanged;
+        _holdToHideGuard.Dispose();
         _animator.FrameStepped -= OnAnimatorFrameStepped;
         _animator.Settled -= OnAnimatorSettled;
         IsVisibleChanged -= OnNotchWindowIsVisibleChanged;
@@ -3828,6 +4026,8 @@ public partial class NotchWindow : Window
         _pointerTimer.Stop();
         _clockTimer.Stop();
         _idleGcTimer?.Stop();
+        if (_nowTabView is not null)
+            _nowTabView.LyricsCacheReleased -= OnLyricsCacheReleased;
         _displaySettleTimer.Stop();
         _displaySettleTimer.Tick -= OnDisplaySettleTick;
         _animator.Dispose();

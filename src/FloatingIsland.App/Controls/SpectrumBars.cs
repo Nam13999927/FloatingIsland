@@ -6,28 +6,40 @@ namespace FloatingIsland.App.Controls;
 
 public sealed class SpectrumBars : FrameworkElement
 {
-    private const double AttackTauSeconds = 0.025;
-    private const double ReleaseTauSeconds = 0.085;
-    private const float SettleEpsilon = 0.004f;
     // Slight headroom (1/65s = 15.38ms) prevents 60Hz VSync jitter from dropping to 30Hz while capping 120/144/165Hz displays to ~60Hz
     internal const double MinRenderIntervalSeconds = 1.0 / 65.0;
     private const double DefaultPixelThreshold = 0.25;
+    private const double ArtworkCrossfadeDurationSeconds = 0.5;
+    private const double ColorLerpFactor = 0.14; // ~250ms smooth settle at 60Hz
+
+    private static readonly float[] DefaultPreviewLevels = { 0.30f, 0.68f, 0.92f, 0.56f, 0.78f, 0.38f };
 
     public static readonly DependencyProperty LevelsProperty =
         DependencyProperty.Register(nameof(Levels), typeof(float[]), typeof(SpectrumBars),
-            new FrameworkPropertyMetadata(new[] { 0.22f, 0.55f, 0.72f, 0.35f }, OnLevelsChanged));
+            new FrameworkPropertyMetadata((float[])DefaultPreviewLevels.Clone(), OnLevelsChanged));
 
     public static readonly DependencyProperty BarBrushProperty =
         DependencyProperty.Register(nameof(BarBrush), typeof(Brush), typeof(SpectrumBars),
-            new FrameworkPropertyMetadata(CreateFrozenBrush(Color.FromRgb(0x60, 0xA5, 0xFA)), FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(CreateFrozenBrush(Color.FromRgb(0x60, 0xA5, 0xFA)),
+                FrameworkPropertyMetadataOptions.AffectsRender, OnBarBrushChanged));
 
     public static readonly DependencyProperty BarColorsProperty =
         DependencyProperty.Register(nameof(BarColors), typeof(IReadOnlyList<Color>), typeof(SpectrumBars),
             new FrameworkPropertyMetadata(null, OnBarColorsChanged));
 
-    private float[] _displayLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
-    private float[] _targetLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
-    private float[] _lastRenderedLevels = { 0.22f, 0.55f, 0.72f, 0.35f };
+    public static readonly DependencyProperty IsPlayingProperty =
+        DependencyProperty.Register(nameof(IsPlaying), typeof(bool), typeof(SpectrumBars),
+            new FrameworkPropertyMetadata(true, OnIsPlayingChanged));
+
+    public static readonly DependencyProperty ArtworkSourceProperty =
+        DependencyProperty.Register(nameof(ArtworkSource), typeof(ImageSource), typeof(SpectrumBars),
+            new FrameworkPropertyMetadata(null, OnArtworkSourceChanged));
+
+    private readonly CapsuleSpringFollower _spring = new(AppleWaveformAnalyzer.BandCount, CapsuleSpringParams.Playing);
+    private float[] _displayLevels = (float[])DefaultPreviewLevels.Clone();
+    private float[] _targetLevels = (float[])DefaultPreviewLevels.Clone();
+    private float[] _lastRenderedLevels = (float[])DefaultPreviewLevels.Clone();
+    private float[] _zeroTargets = new float[AppleWaveformAnalyzer.BandCount];
 
     private Color[] _currentColors =
     {
@@ -43,13 +55,42 @@ public sealed class SpectrumBars : FrameworkElement
         Color.FromRgb(0xA7, 0x8B, 0xFA),
         Color.FromRgb(0x34, 0xD3, 0x99)
     };
-    private SolidColorBrush[] _barBrushes;
+
+    private ImageSource? _previousArtwork;
+    private ImageSource? _currentArtwork;
+    private double _artworkCrossfadeProgress = 1.0;
+
+    private Brush? _cachedFallbackBrush;
+    private double _cachedFallbackWidth;
+    private double _cachedFallbackHeight;
+    private bool _fallbackBrushDirty = true;
+
+    private ImageBrush? _cachedCurrentArtworkBrush;
+    private ImageSource? _cachedCurrentArtworkSource;
+    private double _cachedCurrentArtworkWidth;
+    private double _cachedCurrentArtworkHeight;
+
+    private ImageBrush? _cachedPreviousArtworkBrush;
+    private ImageSource? _cachedPreviousArtworkSource;
+    private double _cachedPreviousArtworkWidth;
+    private double _cachedPreviousArtworkHeight;
+
     private bool _renderLoopActive;
     private TimeSpan _lastRenderTime = TimeSpan.Zero;
 
     public SpectrumBars()
     {
-        _barBrushes = _currentColors.Select(CreateFrozenBrush).ToArray();
+        // Keep floating-point vector geometry crisp for smooth +14.5% capsule width expansion
+        SnapsToDevicePixels = false;
+        UseLayoutRounding = false;
+        for (int i = 0; i < _displayLevels.Length; i++)
+        {
+            _displayLevels[i] = DefaultPreviewLevels[i];
+            _targetLevels[i] = DefaultPreviewLevels[i];
+            _lastRenderedLevels[i] = DefaultPreviewLevels[i];
+        }
+        _spring.SnapTo(_displayLevels);
+
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         IsVisibleChanged += OnIsVisibleChanged;
@@ -73,6 +114,24 @@ public sealed class SpectrumBars : FrameworkElement
         set => SetValue(BarColorsProperty, value);
     }
 
+    public bool IsPlaying
+    {
+        get => (bool)GetValue(IsPlayingProperty);
+        set => SetValue(IsPlayingProperty, value);
+    }
+
+    public ImageSource? ArtworkSource
+    {
+        get => (ImageSource?)GetValue(ArtworkSourceProperty);
+        set => SetValue(ArtworkSourceProperty, value);
+    }
+
+    private static void OnBarBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SpectrumBars bars)
+            bars._fallbackBrushDirty = true;
+    }
+
     private static void OnLevelsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not SpectrumBars bars)
@@ -84,8 +143,9 @@ public sealed class SpectrumBars : FrameworkElement
             if (bars._targetLevels.Length != incoming.Length)
             {
                 bars._targetLevels = new float[incoming.Length];
-                bars._displayLevels = incoming.ToArray();
-                bars._lastRenderedLevels = incoming.ToArray();
+                bars._displayLevels = new float[incoming.Length];
+                bars._lastRenderedLevels = new float[incoming.Length];
+                bars._spring.SetCount(incoming.Length);
                 sizeChanged = true;
             }
 
@@ -101,7 +161,17 @@ public sealed class SpectrumBars : FrameworkElement
             }
             else
             {
-                Array.Copy(bars._targetLevels, bars._displayLevels, incoming.Length);
+                if (bars.IsPlaying)
+                {
+                    Array.Copy(bars._targetLevels, bars._displayLevels, incoming.Length);
+                    bars._spring.SnapTo(bars._displayLevels);
+                }
+                else
+                {
+                    bars._spring.Reset(0.0);
+                    Array.Clear(bars._displayLevels);
+                }
+                Array.Copy(bars._displayLevels, bars._lastRenderedLevels, incoming.Length);
                 bars.InvalidateVisual();
             }
             return;
@@ -121,26 +191,97 @@ public sealed class SpectrumBars : FrameworkElement
             {
                 bars._targetColors = new Color[incoming.Count];
                 bars._currentColors = incoming.ToArray();
-                bars.RebuildBrushes();
             }
             for (int i = 0; i < incoming.Count; i++)
                 bars._targetColors[i] = incoming[i];
 
+            bars._fallbackBrushDirty = true;
+
             if (bars.IsLoaded && bars.IsVisible)
                 bars.StartRenderLoop();
+        }
+        else
+        {
+            bars._fallbackBrushDirty = true;
         }
         bars.InvalidateVisual();
     }
 
-    private void RebuildBrushes()
+    private static void OnIsPlayingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        _barBrushes = _currentColors.Select(CreateFrozenBrush).ToArray();
+        if (d is not SpectrumBars bars)
+            return;
+
+        bool playing = e.NewValue is true;
+        bars._spring.Parameters = playing ? CapsuleSpringParams.Playing : CapsuleSpringParams.Paused;
+
+        if (bars.IsLoaded && bars.IsVisible)
+        {
+            bars.StartRenderLoop();
+        }
+        else if (playing)
+        {
+            Array.Copy(bars._targetLevels, bars._displayLevels, bars._targetLevels.Length);
+            bars._spring.SnapTo(bars._displayLevels);
+            Array.Copy(bars._displayLevels, bars._lastRenderedLevels, bars._displayLevels.Length);
+            bars.InvalidateVisual();
+        }
+        else
+        {
+            bars._spring.Reset(0.0);
+            Array.Clear(bars._displayLevels);
+            Array.Clear(bars._lastRenderedLevels);
+            bars.InvalidateVisual();
+        }
+    }
+
+    private static void OnArtworkSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not SpectrumBars bars)
+            return;
+
+        var incoming = e.NewValue as ImageSource;
+        if (ReferenceEquals(bars._currentArtwork, incoming))
+            return;
+
+        bars._previousArtwork = bars._currentArtwork;
+        bars._cachedPreviousArtworkBrush = bars._cachedCurrentArtworkBrush;
+        bars._cachedPreviousArtworkSource = bars._cachedCurrentArtworkSource;
+        bars._cachedPreviousArtworkWidth = bars._cachedCurrentArtworkWidth;
+        bars._cachedPreviousArtworkHeight = bars._cachedCurrentArtworkHeight;
+
+        bars._currentArtwork = incoming;
+        bars._cachedCurrentArtworkBrush = null;
+        bars._cachedCurrentArtworkSource = null;
+
+        if (bars.IsLoaded && bars.IsVisible)
+        {
+            bars._artworkCrossfadeProgress = 0.0;
+            bars.StartRenderLoop();
+            bars.InvalidateVisual();
+        }
+        else
+        {
+            bars._previousArtwork = null;
+            bars._cachedPreviousArtworkBrush = null;
+            bars._cachedPreviousArtworkSource = null;
+            bars._artworkCrossfadeProgress = 1.0;
+            bars.InvalidateVisual();
+        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _spring.Parameters = IsPlaying ? CapsuleSpringParams.Playing : CapsuleSpringParams.Paused;
         if (IsVisible && HasPendingAnimation())
             StartRenderLoop();
+        else if (IsVisible && !IsPlaying)
+        {
+            _spring.Reset(0.0);
+            Array.Clear(_displayLevels);
+            Array.Clear(_lastRenderedLevels);
+            InvalidateVisual();
+        }
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -161,13 +302,24 @@ public sealed class SpectrumBars : FrameworkElement
         }
     }
 
+    private ReadOnlySpan<float> GetEffectiveTargets()
+    {
+        if (IsPlaying)
+            return _targetLevels;
+
+        if (_zeroTargets.Length != _targetLevels.Length)
+            _zeroTargets = new float[_targetLevels.Length];
+        return _zeroTargets;
+    }
+
     private bool HasPendingAnimation()
     {
-        for (int i = 0; i < _displayLevels.Length && i < _targetLevels.Length; i++)
-        {
-            if (Math.Abs(_targetLevels[i] - _displayLevels[i]) > SettleEpsilon)
-                return true;
-        }
+        if (_artworkCrossfadeProgress < 1.0)
+            return true;
+
+        if (!_spring.IsSettled(GetEffectiveTargets()))
+            return true;
+
         for (int i = 0; i < _currentColors.Length && i < _targetColors.Length; i++)
         {
             if (_currentColors[i] != _targetColors[i])
@@ -216,8 +368,8 @@ public sealed class SpectrumBars : FrameworkElement
         double height = Math.Max(1.0, barMaxHeightPx);
         for (int i = 0; i < count; i++)
         {
-            double curNorm = Math.Clamp(currentLevels[i], 0.14f, 1.0f);
-            double prevNorm = Math.Clamp(lastRenderedLevels[i], 0.14f, 1.0f);
+            double curNorm = Math.Clamp(currentLevels[i], 0.0f, 1.0f);
+            double prevNorm = Math.Clamp(lastRenderedLevels[i], 0.0f, 1.0f);
             if (Math.Abs(curNorm - prevNorm) * height >= pixelThreshold)
                 return true;
         }
@@ -239,28 +391,28 @@ public sealed class SpectrumBars : FrameworkElement
             _lastRenderTime = rea.RenderingTime;
         }
 
-        double alphaAttack = 1.0 - Math.Exp(-dt / AttackTauSeconds);
-        double alphaRelease = 1.0 - Math.Exp(-dt / ReleaseTauSeconds);
-        bool anyMoving = false;
+        ReadOnlySpan<float> effectiveTargets = GetEffectiveTargets();
+        _spring.Step(effectiveTargets, dt);
+        _spring.CopyPositionsTo(_displayLevels);
+        bool springsMoving = !_spring.IsSettled(effectiveTargets);
 
-        for (int i = 0; i < _displayLevels.Length && i < _targetLevels.Length; i++)
+        bool crossfadeMoving = false;
+        bool crossfadeChanged = false;
+        if (_artworkCrossfadeProgress < 1.0)
         {
-            float cur = _displayLevels[i];
-            float tgt = _targetLevels[i];
-            float diff = tgt - cur;
-            if (Math.Abs(diff) <= SettleEpsilon)
+            _artworkCrossfadeProgress = Math.Min(1.0, _artworkCrossfadeProgress + dt / ArtworkCrossfadeDurationSeconds);
+            crossfadeChanged = true;
+            crossfadeMoving = _artworkCrossfadeProgress < 1.0;
+            if (!crossfadeMoving)
             {
-                _displayLevels[i] = tgt;
-                continue;
+                _previousArtwork = null;
+                _cachedPreviousArtworkBrush = null;
+                _cachedPreviousArtworkSource = null;
             }
-
-            double alpha = diff > 0 ? alphaAttack : alphaRelease;
-            _displayLevels[i] = Math.Clamp((float)(cur + diff * alpha), 0f, 1f);
-            anyMoving = true;
         }
 
         bool colorsChanged = false;
-        const double colorFactor = 0.14; // ~250ms smooth settle at 60Hz
+        bool colorsMoving = false;
         for (int i = 0; i < _currentColors.Length && i < _targetColors.Length; i++)
         {
             var cur = _currentColors[i];
@@ -268,21 +420,30 @@ public sealed class SpectrumBars : FrameworkElement
             if (cur == tgt)
                 continue;
 
-            byte nr = AlbumPaletteExtractor.LerpByte(cur.R, tgt.R, colorFactor);
-            byte ng = AlbumPaletteExtractor.LerpByte(cur.G, tgt.G, colorFactor);
-            byte nb = AlbumPaletteExtractor.LerpByte(cur.B, tgt.B, colorFactor);
+            byte nr = AlbumPaletteExtractor.LerpByte(cur.R, tgt.R, ColorLerpFactor);
+            byte ng = AlbumPaletteExtractor.LerpByte(cur.G, tgt.G, ColorLerpFactor);
+            byte nb = AlbumPaletteExtractor.LerpByte(cur.B, tgt.B, ColorLerpFactor);
             var nextColor = Color.FromRgb(nr, ng, nb);
             if (nextColor != cur)
             {
                 _currentColors[i] = nextColor;
-                _barBrushes[i] = CreateFrozenBrush(nextColor);
                 colorsChanged = true;
             }
             if (nr != tgt.R || ng != tgt.G || nb != tgt.B)
-                anyMoving = true;
+                colorsMoving = true;
         }
 
-        if (!anyMoving || ShouldInvalidateBars(_displayLevels, _lastRenderedLevels, ActualHeight, colorsChanged))
+        if (colorsChanged)
+            _fallbackBrushDirty = true;
+
+        bool anyMoving = springsMoving || crossfadeMoving || colorsMoving;
+        if (!anyMoving)
+        {
+            int copyLen = Math.Min(_displayLevels.Length, effectiveTargets.Length);
+            effectiveTargets.Slice(0, copyLen).CopyTo(_displayLevels);
+        }
+
+        if (!anyMoving || crossfadeChanged || colorsChanged || ShouldInvalidateBars(_displayLevels, _lastRenderedLevels, ActualHeight, colorsChanged))
         {
             if (_lastRenderedLevels.Length != _displayLevels.Length)
                 _lastRenderedLevels = new float[_displayLevels.Length];
@@ -300,24 +461,167 @@ public sealed class SpectrumBars : FrameworkElement
         if (levels is null || levels.Length == 0 || ActualWidth <= 0 || ActualHeight <= 0)
             return;
 
-        int count = levels.Length;
-        double gap = 2.0;
-        double barW = Math.Max(2.0, (ActualWidth - gap * (count - 1)) / count);
-        bool usePalette = BarColors is { Count: > 0 };
+        var geometry = BuildCapsulesGeometry(levels, ActualWidth, ActualHeight);
+        if (geometry is null)
+            return;
 
-        for (int i = 0; i < count; i++)
+        if (_artworkCrossfadeProgress < 1.0)
         {
-            double norm = Math.Clamp(levels[i], 0.14f, 1.0f);
-            double barH = Math.Max(2.5, ActualHeight * norm);
-            double x = i * (barW + gap);
-            double y = (ActualHeight - barH) / 2.0;
+            Brush outgoing = _previousArtwork is not null
+                ? GetOrCreatePreviousArtworkBrush(_previousArtwork, ActualWidth, ActualHeight)
+                : GetOrCreateFallbackBrush(ActualWidth, ActualHeight);
+            Brush incoming = _currentArtwork is not null
+                ? GetOrCreateCurrentArtworkBrush(_currentArtwork, ActualWidth, ActualHeight)
+                : GetOrCreateFallbackBrush(ActualWidth, ActualHeight);
 
-            Brush brush = usePalette
-                ? _barBrushes[Math.Min(i, _barBrushes.Length - 1)]
-                : BarBrush;
-
-            dc.DrawRoundedRectangle(brush, null, new Rect(x, y, barW, barH), barW / 2.0, barW / 2.0);
+            dc.DrawGeometry(outgoing, null, geometry);
+            dc.PushOpacity(_artworkCrossfadeProgress);
+            dc.DrawGeometry(incoming, null, geometry);
+            dc.Pop();
+            return;
         }
+
+        Brush activeBrush = _currentArtwork is not null
+            ? GetOrCreateCurrentArtworkBrush(_currentArtwork, ActualWidth, ActualHeight)
+            : GetOrCreateFallbackBrush(ActualWidth, ActualHeight);
+
+        dc.DrawGeometry(activeBrush, null, geometry);
+    }
+
+    private static StreamGeometry? BuildCapsulesGeometry(float[] levels, double width, double height)
+    {
+        int count = levels.Length;
+        if (count == 0 || width <= 0.0 || height <= 0.0)
+            return null;
+
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var rect = CapsuleWaveformLayout.ComputeBarRect(i, count, width, height, levels[i]);
+                if (rect.Width <= 0.0 || rect.Height <= 0.0)
+                    continue;
+                AppendCapsule(ctx, rect);
+            }
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private static void AppendCapsule(StreamGeometryContext ctx, CapsuleWaveformLayout.CapsuleRect rect)
+    {
+        double r = Math.Min(rect.CornerRadius, Math.Min(rect.Width * 0.5, rect.Height * 0.5));
+        if (rect.Height <= rect.Width + 0.05)
+        {
+            // Draw resting dot with two 180-degree arcs to avoid degenerate zero-length line segments
+            double cx = rect.X + rect.Width * 0.5;
+            double cy = rect.Y + rect.Height * 0.5;
+            var arcSize = new Size(r, r);
+            ctx.BeginFigure(new Point(cx, cy - r), isFilled: true, isClosed: true);
+            ctx.ArcTo(new Point(cx, cy + r), arcSize, 0.0, isLargeArc: false, SweepDirection.Clockwise, isStroked: false, isSmoothJoin: false);
+            ctx.ArcTo(new Point(cx, cy - r), arcSize, 0.0, isLargeArc: false, SweepDirection.Clockwise, isStroked: false, isSmoothJoin: false);
+            return;
+        }
+
+        double left = rect.X;
+        double right = rect.X + rect.Width;
+        double top = rect.Y;
+        double bottom = rect.Y + rect.Height;
+        var capSize = new Size(r, r);
+
+        ctx.BeginFigure(new Point(left, top + r), isFilled: true, isClosed: true);
+        ctx.ArcTo(new Point(right, top + r), capSize, 0.0, isLargeArc: false, SweepDirection.Clockwise, isStroked: false, isSmoothJoin: false);
+        ctx.LineTo(new Point(right, bottom - r), isStroked: false, isSmoothJoin: false);
+        ctx.ArcTo(new Point(left, bottom - r), capSize, 0.0, isLargeArc: false, SweepDirection.Clockwise, isStroked: false, isSmoothJoin: false);
+        ctx.LineTo(new Point(left, top + r), isStroked: false, isSmoothJoin: false);
+    }
+
+    private Brush GetOrCreateFallbackBrush(double width, double height)
+    {
+        if (!_fallbackBrushDirty &&
+            _cachedFallbackBrush is not null &&
+            _cachedFallbackWidth == width &&
+            _cachedFallbackHeight == height)
+        {
+            return _cachedFallbackBrush;
+        }
+
+        _cachedFallbackBrush = BuildFallbackBrush(width, height);
+        _cachedFallbackWidth = width;
+        _cachedFallbackHeight = height;
+        _fallbackBrushDirty = false;
+        return _cachedFallbackBrush;
+    }
+
+    private ImageBrush GetOrCreateCurrentArtworkBrush(ImageSource artwork, double width, double height)
+    {
+        if (_cachedCurrentArtworkBrush is not null &&
+            ReferenceEquals(_cachedCurrentArtworkSource, artwork) &&
+            _cachedCurrentArtworkWidth == width &&
+            _cachedCurrentArtworkHeight == height)
+        {
+            return _cachedCurrentArtworkBrush;
+        }
+
+        _cachedCurrentArtworkBrush = CreateArtworkBrush(artwork, width, height);
+        _cachedCurrentArtworkSource = artwork;
+        _cachedCurrentArtworkWidth = width;
+        _cachedCurrentArtworkHeight = height;
+        return _cachedCurrentArtworkBrush;
+    }
+
+    private ImageBrush GetOrCreatePreviousArtworkBrush(ImageSource artwork, double width, double height)
+    {
+        if (_cachedPreviousArtworkBrush is not null &&
+            ReferenceEquals(_cachedPreviousArtworkSource, artwork) &&
+            _cachedPreviousArtworkWidth == width &&
+            _cachedPreviousArtworkHeight == height)
+        {
+            return _cachedPreviousArtworkBrush;
+        }
+
+        _cachedPreviousArtworkBrush = CreateArtworkBrush(artwork, width, height);
+        _cachedPreviousArtworkSource = artwork;
+        _cachedPreviousArtworkWidth = width;
+        _cachedPreviousArtworkHeight = height;
+        return _cachedPreviousArtworkBrush;
+    }
+
+    private Brush BuildFallbackBrush(double width, double height)
+    {
+        if (BarColors is { Count: > 0 } && _currentColors.Length >= 2)
+        {
+            var gradient = new LinearGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                StartPoint = new Point(0.0, height * 0.5),
+                EndPoint = new Point(width, height * 0.5)
+            };
+            for (int i = 0; i < _currentColors.Length; i++)
+                gradient.GradientStops.Add(new GradientStop(_currentColors[i], (double)i / (_currentColors.Length - 1)));
+            gradient.Freeze();
+            return gradient;
+        }
+
+        return BarBrush;
+    }
+
+    private static ImageBrush CreateArtworkBrush(ImageSource artwork, double width, double height)
+    {
+        var brush = new ImageBrush(artwork)
+        {
+            Stretch = Stretch.UniformToFill,
+            AlignmentX = AlignmentX.Center,
+            AlignmentY = AlignmentY.Center,
+            Viewbox = new Rect(0.0, 0.0, 1.0, 1.0),
+            ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
+            Viewport = new Rect(0.0, 0.0, width, height),
+            ViewportUnits = BrushMappingMode.Absolute
+        };
+        RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.Linear);
+        brush.Freeze();
+        return brush;
     }
 
     private static SolidColorBrush CreateFrozenBrush(Color color)

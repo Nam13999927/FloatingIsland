@@ -971,6 +971,40 @@
                                                                  AutomationProperties.Name="Tự ẩn khi toàn màn hình"
                                                                  IsChecked="{Binding HideOnExclusiveFullscreen, Mode=TwoWay}" />
                                 </Grid>
+                                <Separator Background="{DynamicResource HairlineBrush}" />
+
+                                <Grid Margin="0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Giữ phím để tạm ẩn đảo" Style="{StaticResource SettingsRowLabelStyle}" />
+                                        <TextBlock Text="Giữ phím khi chuột ở gần vùng đảo để ẩn hoàn toàn và bấm xuyên xuống nội dung bên dưới." Style="{StaticResource SettingsRowCaptionStyle}" />
+                                    </StackPanel>
+                                    <controls:ModernToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                                                 AutomationProperties.Name="Giữ phím để tạm ẩn đảo"
+                                                                 IsChecked="{Binding HoldToHideEnabled, Mode=TwoWay}" />
+                                </Grid>
+                                <Separator Background="{DynamicResource HairlineBrush}" />
+
+                                <Grid Margin="0,12" IsEnabled="{Binding HoldToHideEnabled}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="200" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Phím giữ tạm ẩn" Style="{StaticResource SettingsRowLabelStyle}" />
+                                        <TextBlock Text="Mặc định phím Z không xung đột khi bấm chuột và tự tắt khi chuột rời vùng đảo để không ảnh hưởng gõ chữ." Style="{StaticResource SettingsRowCaptionStyle}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}"
+                                              AutomationProperties.Name="Phím giữ tạm ẩn"
+                                              ItemsSource="{Binding HoldToHideKeyOptions}"
+                                              DisplayMemberPath="Label"
+                                              SelectedValuePath="Key"
+                                              SelectedValue="{Binding SelectedHoldToHideKey, Mode=TwoWay}"
+                                              VerticalAlignment="Center" />
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -1271,7 +1305,7 @@
                         <Border Style="{StaticResource SettingsInsetCardStyle}" Padding="16">
                             <StackPanel>
                                 <TextBlock Text="• Tệp, Clipboard, Khay tệp và Ghi chú chỉ lưu trên máy tính và mạng LAN (LocalSend v2)." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,0,4" />
-                                <TextBlock Text="• Lời bài hát đồng bộ (tùy chọn) chỉ đọc từ hai nguồn mở lrc.red và LRCLIB rồi lưu đệm cục bộ." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,0,4" />
+                                <TextBlock Text="• Lời bài hát đồng bộ (tùy chọn) chỉ đọc từ các nguồn công khai (LyricsPlus, lrc.red, LRCLIB, AMLL/NetEase) rồi lưu đệm cục bộ." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,0,4" />
                                 <TextBlock Text="• Không đăng nhập, không lưu tệp lên đám mây, không thu thập dữ liệu sử dụng." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0,0,0,4" />
                                 <TextBlock Text="• Lõi đọc pin thiết bị 2.4 GHz/Bluetooth dựa trên Wireless-Device-Battery-Monitor (krisgfx9, GPL-3.0)." Style="{StaticResource SettingsRowCaptionStyle}" Margin="0" />
                             </StackPanel>
@@ -1389,7 +1423,13 @@
                                         <TextBlock Text="Wxrdie" Foreground="#99FFFFFF" FontSize="11" Margin="8,0,0,0"
                                                    FontFamily="{StaticResource AppFontFamily}" />
                                     </StackPanel>
-                                    <controls:SpectrumBars Grid.Column="4" Width="24" Height="14" VerticalAlignment="Center">
+                                    <controls:SpectrumBars Grid.Column="4" Width="24" Height="16" VerticalAlignment="Center" IsPlaying="True">
+                                        <controls:SpectrumBars.BarBrush>
+                                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                <GradientStop Color="#EC4899" Offset="0" />
+                                                <GradientStop Color="#F59E0B" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </controls:SpectrumBars.BarBrush>
                                         <controls:SpectrumBars.Style>
                                             <Style TargetType="controls:SpectrumBars">
                                                 <Setter Property="Visibility" Value="Visible" />
@@ -1695,7 +1735,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                         <TextBlock Text="Hiển thị sóng nhạc" Style="{StaticResource SettingsRowLabelStyle}" />
-                                        <TextBlock Text="Hiện 4 thanh sóng nhạc thích ứng màu ảnh bìa khi đang phát nhạc/video." Style="{StaticResource SettingsRowCaptionStyle}" />
+                                        <TextBlock Text="Hiện 6 thanh sóng nhạc thích ứng màu ảnh bìa theo phong cách Apple Music khi đang phát nhạc/video." Style="{StaticResource SettingsRowCaptionStyle}" />
                                     </StackPanel>
                                     <controls:ModernToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                                                  AutomationProperties.Name="Hiển thị sóng nhạc"
@@ -1709,8 +1749,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock Text="Đồng bộ lời bài hát (lrc.red / LRCLIB)" Style="{StaticResource SettingsRowLabelStyle}" />
-                                        <TextBlock Text="Hỗ trợ chạy từng từ khi nguồn có mốc thời gian chi tiết. Chỉ gửi tên bài, nghệ sĩ và thời lượng." Style="{StaticResource SettingsRowCaptionStyle}" />
+                                        <TextBlock Text="Đồng bộ lời bài hát (LyricsPlus / lrc.red / LRCLIB)" Style="{StaticResource SettingsRowLabelStyle}" />
+                                        <TextBlock Text="Ưu tiên lời chạy từng từ theo mốc thời gian chi tiết. Chỉ gửi tên bài, nghệ sĩ, album và thời lượng." Style="{StaticResource SettingsRowCaptionStyle}" />
                                     </StackPanel>
                                     <controls:ModernToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                                                  AutomationProperties.Name="Đồng bộ lời bài hát"

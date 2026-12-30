@@ -432,13 +432,19 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <Border Background="{DynamicResource CardHoverBgBrush}" ClipToBounds="True">
-                            <Border.Style>
-                                <Style TargetType="Border">
+                        <controls:RoundedArtwork Source="{Binding NowTab.AlbumArt}"
+                                                 Background="{DynamicResource CardHoverBgBrush}"
+                                                 RimBrush="{DynamicResource ArtworkRimBrush}"
+                                                 RimThickness="1"
+                                                 FallbackIconGeometry="{StaticResource IconMusic}"
+                                                 FallbackIconBrush="{DynamicResource TextMutedBrush}"
+                                                 FallbackIconSize="10">
+                            <controls:RoundedArtwork.Style>
+                                <Style TargetType="controls:RoundedArtwork">
                                     <Setter Property="Width" Value="20" />
                                     <Setter Property="Height" Value="20" />
-                                    <Setter Property="CornerRadius" Value="5" />
-                                    <Setter Property="Margin" Value="0,0,8,0" />
+                                    <Setter Property="CornerRadius" Value="4" />
+                                    <Setter Property="Margin" Value="0,0,6,0" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding NowTab.IsMusicSpectrumEnabled}" Value="False">
                                             <Setter Property="Margin" Value="0" />
@@ -446,24 +452,27 @@
                                         <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
                                             <Setter Property="Width" Value="16" />
                                             <Setter Property="Height" Value="16" />
-                                            <Setter Property="CornerRadius" Value="4" />
+                                            <Setter Property="CornerRadius" Value="3.5" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Border.Style>
-                            <Grid>
-                                <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="10" Height="10" Stroke="{DynamicResource TextMutedBrush}" />
-                                <Image Source="{Binding NowTab.AlbumArt}" Stretch="UniformToFill" />
-                            </Grid>
-                        </Border>
-                        <controls:SpectrumBars Width="20" Height="12" VerticalAlignment="Center"
+                            </controls:RoundedArtwork.Style>
+                        </controls:RoundedArtwork>
+                        <controls:SpectrumBars VerticalAlignment="Center"
                                                Levels="{Binding NowTab.SpectrumLevels}"
-                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}">
+                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}"
+                                               ArtworkSource="{Binding NowTab.SpectrumArtwork}"
+                                               IsPlaying="{Binding NowTab.IsPlaying}">
                             <controls:SpectrumBars.Style>
                                 <Style TargetType="controls:SpectrumBars">
+                                    <Setter Property="Width" Value="22" />
+                                    <Setter Property="Height" Value="14" />
                                     <Setter Property="Visibility" Value="Visible" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSatelliteUltraThin}" Value="True">
+                                            <Setter Property="Width" Value="20" />
+                                            <Setter Property="Height" Value="11" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding NowTab.IsMusicSpectrumEnabled}" Value="False">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
@@ -756,12 +765,14 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="False">
-                        <!-- Playing + Spectrum enabled: 4-bar adaptive spectrum centered -->
-                        <controls:SpectrumBars Width="24" Height="12"
+                        <!-- Playing + Spectrum enabled: 6-bar Apple Music waveform centered -->
+                        <controls:SpectrumBars Width="24" Height="13"
                                                VerticalAlignment="Center"
                                                HorizontalAlignment="Center"
                                                Levels="{Binding NowTab.SpectrumLevels}"
-                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}">
+                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}"
+                                               ArtworkSource="{Binding NowTab.SpectrumArtwork}"
+                                               IsPlaying="{Binding NowTab.IsPlaying}">
                             <controls:SpectrumBars.Style>
                                 <Style TargetType="controls:SpectrumBars">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -1212,16 +1223,18 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- Documented exception: 24x24 song avatar on Pill keeps CornerRadius 6 -->
-                        <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Background="{DynamicResource CardHoverBgBrush}" ClipToBounds="True">
-                            <Grid>
-                                <!-- 12px icon exception inside 24px Pill avatar -->
-                                <Path Data="{StaticResource IconMusic}" Style="{StaticResource LucideIconPathStyle}"
-                                      Width="12" Height="12" Stroke="{DynamicResource TextMutedBrush}"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <Image Source="{Binding NowTab.AlbumArt}" Stretch="UniformToFill" />
-                            </Grid>
-                        </Border>
+                        <!-- 24x24 rounded album artwork with 1px inner rim -->
+                        <controls:RoundedArtwork Grid.Column="0"
+                                                 Width="24"
+                                                 Height="24"
+                                                 CornerRadius="5"
+                                                 Source="{Binding NowTab.AlbumArt}"
+                                                 Background="{DynamicResource CardHoverBgBrush}"
+                                                 RimBrush="{DynamicResource ArtworkRimBrush}"
+                                                 RimThickness="1"
+                                                 FallbackIconGeometry="{StaticResource IconMusic}"
+                                                 FallbackIconBrush="{DynamicResource TextMutedBrush}"
+                                                 FallbackIconSize="12" />
                         <Grid Grid.Column="2" VerticalAlignment="Center" ClipToBounds="True">
                             <Grid x:Name="PillMediaTitlePanel" HorizontalAlignment="Left" VerticalAlignment="Center" ClipToBounds="True">
                                 <Grid.Style>
@@ -1282,11 +1295,13 @@
                         </Grid>
                         <controls:SpectrumBars x:Name="OuterSpectrumBars"
                                                Grid.Column="3"
-                                               Width="24" Height="14"
+                                               Width="24" Height="16"
                                                Margin="8,0,0,0"
                                                VerticalAlignment="Center"
                                                Levels="{Binding NowTab.SpectrumLevels}"
-                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}">
+                                               BarColors="{Binding NowTab.AdaptiveSpectrumColors}"
+                                               ArtworkSource="{Binding NowTab.SpectrumArtwork}"
+                                               IsPlaying="{Binding NowTab.IsPlaying}">
                             <controls:SpectrumBars.Style>
                                 <Style TargetType="controls:SpectrumBars">
                                     <Setter Property="Visibility" Value="Visible" />

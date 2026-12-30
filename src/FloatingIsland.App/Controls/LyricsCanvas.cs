@@ -10,10 +10,13 @@ namespace FloatingIsland.App.Controls;
 
 /// <summary>
 /// Custom WPF renderer for Apple Music–caliber synced lyrics.
-/// Uses cached per-word <see cref="FormattedText"/> layouts (zero TextBlock-per-word overhead),
-/// fixed Inter 13.5px SemiBold typography (no layout jitter), per-row edge fading (no OpacityMask),
-/// critically-damped <see cref="SpringScalar"/> scrolling, held-word micro-lift (>=250ms only),
-/// 3-dot interlude indicators (>4.5s gaps), manual scroll handoff, and strict idle render gating.
+/// Uses cached lightweight per-word <see cref="GlyphRun"/> arrays (zero TextBlock-per-word overhead
+/// and zero per-word OpacityMask offscreen render targets),
+/// fixed Inter 13.5px SemiBold typography (no layout jitter), per-row edge fading,
+/// direct horizontal soft-edge gradient wipes on active words, continuous word lift,
+/// staggered viewport-corridor cascade springs, <see cref="InstrumentalMotionMath"/> 3-dot
+/// interludes (>4.5s gaps), lazy layout with 15s inactive cache release, manual scroll handoff,
+/// and strict idle render gating.
 /// </summary>
 public sealed class LyricsCanvas : FrameworkElement
 {
@@ -31,7 +34,6 @@ public sealed class LyricsCanvas : FrameworkElement
     private const double InterludeRowHeight = 18.0;
     private const double InterludeDotDiameter = 6.0;
     private const double InterludeDotSpacing = 6.0;
-    private const double InterludeFadeOutMs = 250.0;
     private const double OpacityActive = 1.00;
     private const double OpacityActiveUnsung = 0.38;
     private const double OpacityEstimatedUnsungMin = 0.58;
@@ -47,9 +49,15 @@ public sealed class LyricsCanvas : FrameworkElement
     private const double OpacityTimeConstantSec = 0.080; // ~220ms settle
     private const double ScrollSpringStiffness = 280.0;
     private const double ScrollSpringDamping = SpringScalar.IslandCriticalDamping; // 33.5 -> 0% overshoot
-    private const double MinMicroLiftDurationMs = 250.0;
-    private const double FullMicroLiftDurationMs = 450.0;
-    private const double MaxMicroLiftDip = 1.0;
+    private const double MaxWordLiftDip = 1.5;
+    private const double LiftExitDecayTauSec = 0.080;
+    private const double ManualCascadeDecayTauSec = 0.040;
+    private const double JitterClampBackwardMs = 35.0;
+    private const double StaggerForwardSec = 0.05;
+    private const double StaggerBackwardOrSeekSec = 0.025;
+    private const double MaxCascadeStaggerSec = 0.45;
+    private const double ReducedMotionInterludeDotOpacity = 0.55;
+    internal static readonly TimeSpan InactiveCacheReleaseDelay = TimeSpan.FromSeconds(15);
 
     private static readonly Brush HoverFillBrush;
     private static readonly Brush DotBrush;
@@ -159,26 +167,44 @@ public sealed class LyricsCanvas : FrameworkElement
 
     public event Action<TimeSpan>? LineClicked;
     public event Action<bool>? ManualScrollStateChanged;
+    public event Action? CacheReleased;
 
     private readonly List<CachedBlock> _blocks = new();
     private readonly List<InterludeSlot> _interludes = new();
     private readonly DispatcherTimer _reducedMotionTimer;
+    private readonly DispatcherTimer _cacheReleaseTimer;
     private readonly SpringScalar _scrollSpring = new(0.0, ScrollSpringStiffness, ScrollSpringDamping);
     private double[] _blockOpacities = Array.Empty<double>();
+    private LineScrollSpring[] _lineSprings = Array.Empty<LineScrollSpring>();
+    private double[] _liftExitScales = Array.Empty<double>();
     private double _cachedWidth = -1;
     private double _cachedDpi = -1;
+    private bool _layoutDirty = true;
     private double _contentHeight;
     private double _maxScrollY;
     private double _targetScrollY;
     private bool _isManualScrolling;
     private bool _hasActiveOpacityTransitions;
+    private bool _hasActiveCascadeSprings;
+    private bool _hasActiveLiftDecays;
     private int _activeIndex = -1;
+    private int _scrollTargetIndex = -1;
     private int _hoveredIndex = -1;
     private bool _isRenderingSubscribed;
     private TimeSpan _lastRenderTime = TimeSpan.Zero;
     private bool _needsSnapToActive = true;
+    private double _lastSmoothPosMs;
+    private bool _hasSmoothPos;
+    private bool _lastTransitionFromSeek;
     private Typeface? _primaryTypeface;
     private Typeface? _secondaryTypeface;
+
+    internal int CachedBlockCount => _blocks.Count;
+    internal bool IsLayoutDirty => _layoutDirty;
+    internal bool IsCacheReleaseTimerRunning => _cacheReleaseTimer.IsEnabled;
+
+    internal void TriggerInactiveCacheReleaseForTests() => OnCacheReleaseTimerTick(this, EventArgs.Empty);
+    internal void RenderForTests(DrawingContext dc) => OnRender(dc);
 
     public LyricsCanvas()
     {
@@ -186,22 +212,35 @@ public sealed class LyricsCanvas : FrameworkElement
         Focusable = false;
         _reducedMotionTimer = new DispatcherTimer(DispatcherPriority.Normal);
         _reducedMotionTimer.Tick += OnReducedMotionTimerTick;
+        _cacheReleaseTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = InactiveCacheReleaseDelay
+        };
+        _cacheReleaseTimer.Tick += OnCacheReleaseTimerTick;
 
         SizeChanged += (_, _) =>
         {
-            if (Math.Abs(ActualWidth - _cachedWidth) > 0.5)
-                RebuildLayout();
-            else
-                UpdateScrollBounds(snap: _needsSnapToActive);
-            if (IsVisuallyActive && _blocks.Count > 0)
-                UpdateActiveState(GetPosition(), dt: 1.0, snap: _needsSnapToActive || ReducedMotion);
+            if (IsVisuallyActive)
+            {
+                if (_layoutDirty || Math.Abs(ActualWidth - _cachedWidth) > 0.5)
+                    RebuildLayout();
+                else
+                    UpdateScrollBounds(snap: _needsSnapToActive);
+                if (_blocks.Count > 0)
+                    UpdateActiveState(GetPosition(), dt: 1.0, snap: _needsSnapToActive || ReducedMotion);
+            }
+            else if (Math.Abs(ActualWidth - _cachedWidth) > 0.5)
+            {
+                _layoutDirty = true;
+            }
             UpdateRenderSubscription();
             InvalidateVisual();
         };
         Loaded += (_, _) =>
         {
             EnsureTypefaces();
-            RebuildLayout();
+            if (IsVisuallyActive && (_layoutDirty || (_blocks.Count == 0 && Lines is { Count: > 0 })))
+                RebuildLayout();
             if (IsVisuallyActive && _blocks.Count > 0)
                 UpdateActiveState(GetPosition(), dt: 1.0, snap: _needsSnapToActive || ReducedMotion);
             UpdateRenderSubscription();
@@ -211,24 +250,55 @@ public sealed class LyricsCanvas : FrameworkElement
         {
             DetachRendering();
             _reducedMotionTimer.Stop();
+            _cacheReleaseTimer.Stop();
         };
+        IsVisibleChanged += (_, _) => UpdateRenderSubscription();
     }
 
-    public void ResetForNewTrack()
+    private void ClearCachedLayout(bool markDirty)
     {
-        DetachRendering();
-        _reducedMotionTimer.Stop();
         _blocks.Clear();
         _interludes.Clear();
         _blockOpacities = Array.Empty<double>();
+        _lineSprings = Array.Empty<LineScrollSpring>();
+        _liftExitScales = Array.Empty<double>();
         _cachedWidth = -1;
         _contentHeight = 0;
         _maxScrollY = 0;
         _targetScrollY = 0;
         _scrollSpring.SnapTo(0);
         _activeIndex = -1;
+        _scrollTargetIndex = -1;
         _hoveredIndex = -1;
+        _hasActiveOpacityTransitions = false;
+        _hasActiveCascadeSprings = false;
+        _hasActiveLiftDecays = false;
         _needsSnapToActive = true;
+        _layoutDirty = markDirty;
+    }
+
+    private void OnCacheReleaseTimerTick(object? sender, EventArgs e)
+    {
+        _cacheReleaseTimer.Stop();
+        if (IsVisuallyActive)
+            return;
+
+        if (_blocks.Count == 0 && _layoutDirty)
+            return;
+
+        ClearCachedLayout(markDirty: true);
+        CacheReleased?.Invoke();
+    }
+
+    public void ResetForNewTrack()
+    {
+        DetachRendering();
+        _reducedMotionTimer.Stop();
+        _cacheReleaseTimer.Stop();
+        ClearCachedLayout(markDirty: Lines is { Count: > 0 });
+        _lastSmoothPosMs = 0.0;
+        _hasSmoothPos = false;
+        _lastTransitionFromSeek = false;
         SetManualScrolling(false);
         Cursor = Cursors.Arrow;
         InvalidateVisual();
@@ -239,6 +309,7 @@ public sealed class LyricsCanvas : FrameworkElement
         if (!_isManualScrolling)
             return;
         SetManualScrolling(false);
+        _lastTransitionFromSeek = true;
         UpdateTargetScroll(snap: ReducedMotion);
         if (ReducedMotion)
             InitializeOpacitiesToTarget();
@@ -251,6 +322,8 @@ public sealed class LyricsCanvas : FrameworkElement
     public void NotifyPositionJumped()
     {
         _needsSnapToActive = true;
+        _hasSmoothPos = false;
+        _lastTransitionFromSeek = true;
         _hasActiveOpacityTransitions = true;
         if (IsVisuallyActive)
         {
@@ -264,10 +337,15 @@ public sealed class LyricsCanvas : FrameworkElement
     {
         var self = (LyricsCanvas)d;
         self._activeIndex = -1;
+        self._scrollTargetIndex = -1;
         self._hoveredIndex = -1;
         self._needsSnapToActive = true;
+        self._hasSmoothPos = false;
         self.SetManualScrolling(false);
-        self.RebuildLayout();
+        if (self.IsVisuallyActive)
+            self.RebuildLayout();
+        else
+            self.ClearCachedLayout(markDirty: true);
         self.UpdateRenderSubscription();
         self.InvalidateVisual();
     }
@@ -275,7 +353,10 @@ public sealed class LyricsCanvas : FrameworkElement
     private static void OnVisualPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var self = (LyricsCanvas)d;
-        self.RebuildLayout();
+        if (self.IsVisuallyActive)
+            self.RebuildLayout();
+        else
+            self.ClearCachedLayout(markDirty: true);
         self.UpdateRenderSubscription();
         self.InvalidateVisual();
     }
@@ -285,9 +366,16 @@ public sealed class LyricsCanvas : FrameworkElement
         var self = (LyricsCanvas)d;
         if (self.IsVisuallyActive)
         {
-            if (self._blocks.Count == 0 && self.Lines is { Count: > 0 })
+            self._cacheReleaseTimer.Stop();
+            if (self._layoutDirty || (self._blocks.Count == 0 && self.Lines is { Count: > 0 }))
                 self.RebuildLayout();
-            self.UpdateActiveState(self.GetPosition(), dt: 1.0, snap: self._needsSnapToActive || self.ReducedMotion);
+            bool snap = self._needsSnapToActive || self.ReducedMotion;
+            self.UpdateActiveState(self.GetPosition(), dt: snap ? 1.0 : 0.0, snap: snap);
+        }
+        else if (e.Property == IsVisuallyActiveProperty && self._blocks.Count > 0)
+        {
+            self._cacheReleaseTimer.Stop();
+            self._cacheReleaseTimer.Start();
         }
         self.UpdateRenderSubscription();
         self.InvalidateVisual();
@@ -309,7 +397,10 @@ public sealed class LyricsCanvas : FrameworkElement
         base.OnDpiChanged(oldDpi, newDpi);
         if (Math.Abs(newDpi.PixelsPerDip - _cachedDpi) > 0.01)
         {
-            RebuildLayout();
+            if (IsVisuallyActive)
+                RebuildLayout();
+            else
+                ClearCachedLayout(markDirty: true);
             InvalidateVisual();
         }
     }
@@ -395,6 +486,7 @@ public sealed class LyricsCanvas : FrameworkElement
             var line = _blocks[hit].Line;
             if (_isManualScrolling)
                 SetManualScrolling(false);
+            _lastTransitionFromSeek = true;
             LineClicked?.Invoke(line.Timestamp);
             e.Handled = true;
         }
@@ -402,10 +494,12 @@ public sealed class LyricsCanvas : FrameworkElement
 
     private int HitTestLine(Point pt)
     {
-        double y = pt.Y + _scrollSpring.Value;
+        double baseScrollY = _scrollSpring.Value;
         for (int i = 0; i < _blocks.Count; i++)
         {
             var b = _blocks[i];
+            double cascadeY = i < _lineSprings.Length ? _lineSprings[i].Position : 0.0;
+            double y = pt.Y + baseScrollY - cascadeY;
             if (y >= b.Top - 3 && y <= b.Top + b.Height + 3)
                 return i;
         }
@@ -443,11 +537,16 @@ public sealed class LyricsCanvas : FrameworkElement
         if (lines is null || lines.Count == 0 || width <= 20)
         {
             _blockOpacities = Array.Empty<double>();
+            _lineSprings = Array.Empty<LineScrollSpring>();
+            _liftExitScales = Array.Empty<double>();
             _contentHeight = 0;
             _maxScrollY = 0;
             _cachedWidth = width;
+            _layoutDirty = lines is { Count: > 0 };
             return;
         }
+
+        _layoutDirty = false;
 
         EnsureTypefaces();
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -557,6 +656,16 @@ public sealed class LyricsCanvas : FrameworkElement
 
         if (_blockOpacities.Length != _blocks.Count)
             _blockOpacities = new double[_blocks.Count];
+        if (_lineSprings.Length != _blocks.Count)
+            _lineSprings = new LineScrollSpring[_blocks.Count];
+        else
+            Array.Clear(_lineSprings);
+        if (_liftExitScales.Length != _blocks.Count)
+            _liftExitScales = new double[_blocks.Count];
+        else
+            Array.Clear(_liftExitScales);
+        _hasActiveCascadeSprings = false;
+        _hasActiveLiftDecays = false;
 
         UpdateScrollBounds(snap: _needsSnapToActive);
         InitializeOpacitiesToTarget();
@@ -572,6 +681,7 @@ public sealed class LyricsCanvas : FrameworkElement
         out double totalHeight)
     {
         var tokens = new List<WordToken>(estWords.Count);
+        var precededBySpace = new List<bool>(estWords.Count);
         var spaceFt = CreateFormattedText(" ", typeface, fontSize, dpi);
         double spaceWidth = spaceFt.WidthIncludingTrailingWhitespace;
         double x = 0.0;
@@ -583,7 +693,9 @@ public sealed class LyricsCanvas : FrameworkElement
             var w = estWords[wi];
             var ft = CreateFormattedText(w.Text, typeface, fontSize, dpi);
             double wordW = ft.WidthIncludingTrailingWhitespace;
-            double leadSpace = (wi > 0 && w.PrecededBySpace && x > 0.0) ? spaceWidth : 0.0;
+            bool hasSpace = wi > 0 && w.PrecededBySpace;
+            double leadSpace = (hasSpace && x > 0.0) ? spaceWidth : 0.0;
+            double feather = LyricMotionMath.ComputeWordWipeFeatherDip(fontSize, w.Text.Length, LyricMotionMath.IsCjkText(w.Text));
 
             if (wordW > availableWidth)
             {
@@ -595,7 +707,9 @@ public sealed class LyricsCanvas : FrameworkElement
                 ft.MaxTextWidth = availableWidth;
                 ft.LineHeight = rowHeight;
                 double wrappedH = Math.Max(rowHeight, ft.Height);
-                tokens.Add(new WordToken(ft, PaddingLeft, y, availableWidth, wrappedH, w.StartMs, w.EndMs, HasTiming: true, IsEstimated: true));
+                var wrappedVisual = LyricGlyphRunHelper.Extract(ft);
+                tokens.Add(new WordToken(wrappedVisual, PaddingLeft, y, availableWidth, wrappedH, w.StartMs, w.EndMs, HasTiming: true, IsEstimated: true, feather, ConnectedLeft: false, ConnectedRight: false));
+                precededBySpace.Add(true);
                 y += wrappedH;
                 rowMaxBottom = Math.Max(rowMaxBottom, y);
                 x = 0.0;
@@ -612,12 +726,16 @@ public sealed class LyricsCanvas : FrameworkElement
             double drawX = PaddingLeft + x + leadSpace;
             double drawY = y;
             double endMs = Math.Max(w.StartMs + 40.0, w.EndMs);
-            tokens.Add(new WordToken(ft, drawX, drawY, wordW, ft.Height, w.StartMs, endMs, HasTiming: true, IsEstimated: true));
+            double wordH = ft.Height;
+            var wordVisual = LyricGlyphRunHelper.Extract(ft);
+            tokens.Add(new WordToken(wordVisual, drawX, drawY, wordW, wordH, w.StartMs, endMs, HasTiming: true, IsEstimated: true, feather, ConnectedLeft: false, ConnectedRight: false));
+            precededBySpace.Add(hasSpace);
             x += leadSpace + wordW;
             if (drawY + rowHeight > rowMaxBottom)
                 rowMaxBottom = drawY + rowHeight;
         }
 
+        ApplyTokenConnectivity(tokens, precededBySpace);
         totalHeight = rowMaxBottom;
         return tokens;
     }
@@ -643,6 +761,7 @@ public sealed class LyricsCanvas : FrameworkElement
 
         var words = line.Words!;
         var lineText = line.Text ?? string.Empty;
+        var precededBySpace = new List<bool>(words.Count);
         var spaceFt = CreateFormattedText(" ", typeface, fontSize, dpi);
         double spaceWidth = spaceFt.WidthIncludingTrailingWhitespace;
         double x = 0.0;
@@ -686,7 +805,11 @@ public sealed class LyricsCanvas : FrameworkElement
                                 y = rowMaxBottom;
                                 gapLead = 0.0;
                             }
-                            tokens.Add(new WordToken(gapFt, PaddingLeft + x + gapLead, y, gapW, gapFt.Height, w.Start.TotalMilliseconds, w.Start.TotalMilliseconds + 60.0, HasTiming: true, IsEstimated: false));
+                            double gapFeather = LyricMotionMath.ComputeWordWipeFeatherDip(fontSize, trimmedGap.Length, LyricMotionMath.IsCjkText(trimmedGap));
+                            double gapH = gapFt.Height;
+                            var gapVisual = LyricGlyphRunHelper.Extract(gapFt);
+                            tokens.Add(new WordToken(gapVisual, PaddingLeft + x + gapLead, y, gapW, gapH, w.Start.TotalMilliseconds, w.Start.TotalMilliseconds + 60.0, HasTiming: true, IsEstimated: false, gapFeather, ConnectedLeft: false, ConnectedRight: false));
+                            precededBySpace.Add(needsLeadingSpace);
                             x += gapLead + gapW;
                             if (y + rowHeight > rowMaxBottom)
                                 rowMaxBottom = y + rowHeight;
@@ -725,6 +848,7 @@ public sealed class LyricsCanvas : FrameworkElement
             var ft = CreateFormattedText(displayText, typeface, fontSize, dpi);
             double wordW = ft.WidthIncludingTrailingWhitespace;
             double leadSpace = (wi > 0 && needsLeadingSpace && x > 0.0) ? spaceWidth : 0.0;
+            double feather = LyricMotionMath.ComputeWordWipeFeatherDip(fontSize, displayText.Length, LyricMotionMath.IsCjkText(displayText));
 
             double startMs = w.Start.TotalMilliseconds;
             double endMs = LrcParser.ComputeEffectiveWordEnd(line, wi, nextLineTimestamp).TotalMilliseconds;
@@ -741,7 +865,9 @@ public sealed class LyricsCanvas : FrameworkElement
                 ft.MaxTextWidth = availableWidth;
                 ft.LineHeight = rowHeight;
                 double wrappedH = Math.Max(rowHeight, ft.Height);
-                tokens.Add(new WordToken(ft, PaddingLeft, y, availableWidth, wrappedH, startMs, endMs, HasTiming: true, IsEstimated: false));
+                var wrappedVisual = LyricGlyphRunHelper.Extract(ft);
+                tokens.Add(new WordToken(wrappedVisual, PaddingLeft, y, availableWidth, wrappedH, startMs, endMs, HasTiming: true, IsEstimated: false, feather, ConnectedLeft: false, ConnectedRight: false));
+                precededBySpace.Add(true);
                 y += wrappedH;
                 rowMaxBottom = Math.Max(rowMaxBottom, y);
                 x = 0.0;
@@ -758,14 +884,31 @@ public sealed class LyricsCanvas : FrameworkElement
             double drawX = PaddingLeft + x + leadSpace;
             double drawY = y;
 
-            tokens.Add(new WordToken(ft, drawX, drawY, wordW, ft.Height, startMs, endMs, HasTiming: true, IsEstimated: false));
+            double wordH = ft.Height;
+            var wordVisual = LyricGlyphRunHelper.Extract(ft);
+            tokens.Add(new WordToken(wordVisual, drawX, drawY, wordW, wordH, startMs, endMs, HasTiming: true, IsEstimated: false, feather, ConnectedLeft: false, ConnectedRight: false));
+            precededBySpace.Add(needsLeadingSpace);
             x += leadSpace + wordW;
             if (drawY + rowHeight > rowMaxBottom)
                 rowMaxBottom = drawY + rowHeight;
         }
 
+        ApplyTokenConnectivity(tokens, precededBySpace);
         totalHeight = rowMaxBottom;
         return tokens;
+    }
+
+    private static void ApplyTokenConnectivity(List<WordToken> tokens, List<bool> precededBySpace)
+    {
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            bool sameVisualRow = Math.Abs(tokens[i].Y - tokens[i - 1].Y) <= 0.5;
+            if (sameVisualRow && !precededBySpace[i] && tokens[i].StartMs - tokens[i - 1].EndMs <= LyricMotionMath.ContinuousWipeMaxGapMs)
+            {
+                tokens[i - 1] = tokens[i - 1] with { ConnectedRight = true };
+                tokens[i] = tokens[i] with { ConnectedLeft = true };
+            }
+        }
     }
 
     private static List<WordToken> BuildStaticWrappedTokens(
@@ -809,7 +952,8 @@ public sealed class LyricsCanvas : FrameworkElement
                 ft.MaxTextWidth = availableWidth;
                 ft.LineHeight = rowHeight;
                 double wrappedH = Math.Max(rowHeight, ft.Height);
-                tokens.Add(new WordToken(ft, PaddingLeft, y, availableWidth, wrappedH, 0, 0, HasTiming: false, IsEstimated: false));
+                var wrappedVisual = LyricGlyphRunHelper.Extract(ft);
+                tokens.Add(new WordToken(wrappedVisual, PaddingLeft, y, availableWidth, wrappedH, 0, 0, HasTiming: false, IsEstimated: false, 0, false, false));
                 y += wrappedH;
                 rowMaxBottom = Math.Max(rowMaxBottom, y);
                 x = 0.0;
@@ -823,7 +967,9 @@ public sealed class LyricsCanvas : FrameworkElement
                 leadSpace = 0.0;
             }
 
-            tokens.Add(new WordToken(ft, PaddingLeft + x + leadSpace, y, wordW, ft.Height, 0, 0, HasTiming: false, IsEstimated: false));
+            double wordH = ft.Height;
+            var wordVisual = LyricGlyphRunHelper.Extract(ft);
+            tokens.Add(new WordToken(wordVisual, PaddingLeft + x + leadSpace, y, wordW, wordH, 0, 0, HasTiming: false, IsEstimated: false, 0, false, false));
             x += leadSpace + wordW;
             if (y + rowHeight > rowMaxBottom)
                 rowMaxBottom = y + rowHeight;
@@ -879,7 +1025,11 @@ public sealed class LyricsCanvas : FrameworkElement
             _targetScrollY = Math.Clamp(_targetScrollY, 0, _maxScrollY);
             _scrollSpring.Target = _targetScrollY;
             if (snap)
+            {
                 _scrollSpring.SnapTo(_targetScrollY);
+                Array.Clear(_lineSprings);
+                _hasActiveCascadeSprings = false;
+            }
             return;
         }
 
@@ -888,20 +1038,149 @@ public sealed class LyricsCanvas : FrameworkElement
         {
             _targetScrollY = 0;
             _scrollSpring.SnapTo(0);
+            Array.Clear(_lineSprings);
+            _hasActiveCascadeSprings = false;
             return;
         }
 
+        int refIdx = _scrollTargetIndex >= 0 && _scrollTargetIndex < _blocks.Count
+            ? _scrollTargetIndex
+            : (_activeIndex >= 0 && _activeIndex < _blocks.Count ? _activeIndex : -1);
+
         double focalY = vh * FocalAnchorRatio;
         double centerY = _blocks[0].CenterY;
-        if (_activeIndex >= 0 && _activeIndex < _blocks.Count)
-            centerY = _blocks[_activeIndex].CenterY;
+        if (refIdx >= 0)
+            centerY = _blocks[refIdx].CenterY;
         else if (_interludes.Count > 0 && _interludes[0].BeforeLineIndex == 0 && GetPosition().TotalMilliseconds < _interludes[0].EndMs)
             centerY = _interludes[0].CenterY;
 
-        _targetScrollY = Math.Clamp(centerY - focalY, 0.0, _maxScrollY);
-        _scrollSpring.Target = _targetScrollY;
+        double newTargetScrollY = Math.Clamp(centerY - focalY, 0.0, _maxScrollY);
         if (snap || ReducedMotion)
-            _scrollSpring.SnapTo(_targetScrollY);
+        {
+            _targetScrollY = newTargetScrollY;
+            _scrollSpring.SnapTo(newTargetScrollY);
+            Array.Clear(_lineSprings);
+            _hasActiveCascadeSprings = false;
+            return;
+        }
+
+        double oldVisualScrollY = _scrollSpring.Value;
+        double scrollShift = newTargetScrollY - oldVisualScrollY;
+        _targetScrollY = newTargetScrollY;
+        _scrollSpring.SnapTo(newTargetScrollY);
+
+        if (Math.Abs(scrollShift) < 0.1)
+            return;
+
+        double corridorTop = Math.Min(oldVisualScrollY, newTargetScrollY) - vh;
+        double corridorBottom = Math.Max(oldVisualScrollY, newTargetScrollY) + 2.0 * vh;
+
+        bool retargeting = false;
+        for (int i = 0; i < _lineSprings.Length; i++)
+        {
+            var b = _blocks[i];
+            if (b.Top + b.Height < corridorTop || b.Top > corridorBottom)
+                continue;
+            if (_lineSprings[i].Active && (Math.Abs(_lineSprings[i].Position) > 1.5 || Math.Abs(_lineSprings[i].Velocity) > 25.0))
+            {
+                retargeting = true;
+                break;
+            }
+        }
+
+        int targetRef = refIdx >= 0 ? refIdx : 0;
+        var targetBlock = _blocks[targetRef];
+        bool targetOffscreen = targetBlock.Top + targetBlock.Height < oldVisualScrollY || targetBlock.Top > oldVisualScrollY + vh;
+        if (!retargeting && targetOffscreen && Math.Abs(scrollShift) > vh)
+        {
+            Array.Clear(_lineSprings);
+            _hasActiveCascadeSprings = false;
+            return;
+        }
+
+        double gapSec = 0.4;
+        if (targetRef > 0)
+        {
+            var prevBlock = _blocks[targetRef - 1];
+            double prevEndMs = GetEffectiveLineEndMs(prevBlock.Line, targetBlock.Line.Timestamp);
+            gapSec = Math.Max(0.0, (targetBlock.Line.Timestamp.TotalMilliseconds - prevEndMs) / 1000.0);
+        }
+
+        var (freq, damp) = IsWordSynced
+            ? LyricMotionMath.GetSbsLineSpringParams(gapSec)
+            : (10.0, 9.0);
+        bool movingForward = scrollShift > 0.0;
+        double staggerStep = (!movingForward || _lastTransitionFromSeek) ? StaggerBackwardOrSeekSec : StaggerForwardSec;
+        _lastTransitionFromSeek = false;
+
+        bool anyCascade = false;
+        for (int i = 0; i < _lineSprings.Length; i++)
+        {
+            ref var s = ref _lineSprings[i];
+            var b = _blocks[i];
+            if (b.Top + b.Height < corridorTop || b.Top > corridorBottom)
+            {
+                s.Position = 0.0;
+                s.Velocity = 0.0;
+                s.DelaySec = 0.0;
+                s.ElapsedSec = 0.0;
+                s.Active = false;
+                continue;
+            }
+
+            double currentPos = s.Active ? s.Position : 0.0;
+            double currentVel = s.Active ? s.Velocity : 0.0;
+            double remainingDelay = (retargeting && s.Active) ? Math.Max(0.0, s.DelaySec - s.ElapsedSec) : 0.0;
+            if (!retargeting)
+            {
+                int steps = movingForward ? i - targetRef : targetRef - i;
+                remainingDelay = Math.Min(MaxCascadeStaggerSec, Math.Max(0, steps) * staggerStep);
+            }
+
+            s.Position = currentPos + scrollShift;
+            s.Velocity = currentVel;
+            s.Frequency = freq;
+            s.Damping = damp;
+            s.DelaySec = remainingDelay;
+            s.ElapsedSec = 0.0;
+            s.Active = Math.Abs(s.Position) > 0.1 || Math.Abs(s.Velocity) > 0.5;
+            if (s.Active)
+                anyCascade = true;
+        }
+        _hasActiveCascadeSprings = anyCascade;
+    }
+
+    private int FindScrollTargetIndex(IReadOnlyList<LyricLine> lines, int activeIdx, double posMs)
+    {
+        if (activeIdx < 0)
+        {
+            if (lines.Count > 0)
+            {
+                double firstGapSec = Math.Max(0.0, lines[0].Timestamp.TotalMilliseconds / 1000.0);
+                int firstLookAhead = LyricMotionMath.GetLineChangeLookAheadMs(firstGapSec, IsWordSynced);
+                if (lines[0].Timestamp.TotalMilliseconds - posMs <= firstLookAhead)
+                    return 0;
+            }
+            return -1;
+        }
+
+        int nextIdx = activeIdx + 1;
+        if (nextIdx >= lines.Count)
+            return activeIdx;
+
+        // Gate 2 hold: do not pre-scroll away from active line while > min(280ms, 45% of line duration) remains.
+        double curEndMs = GetEffectiveLineEndMs(lines[activeIdx], lines[nextIdx].Timestamp);
+        double curDurMs = Math.Max(0.0, curEndMs - lines[activeIdx].Timestamp.TotalMilliseconds);
+        double holdMs = Math.Min(LyricMotionMath.LineHoldMaxEndOffsetMs, curDurMs * 0.45);
+        if (curEndMs > posMs + holdMs)
+            return activeIdx;
+
+        double gapSec = Math.Max(0.0, (lines[nextIdx].Timestamp.TotalMilliseconds - curEndMs) / 1000.0);
+        int lookAheadMs = LyricMotionMath.GetLineChangeLookAheadMs(gapSec, IsWordSynced);
+        if (lines[nextIdx].Timestamp.TotalMilliseconds - posMs <= lookAheadMs)
+            return nextIdx;
+
+        return activeIdx;
     }
 
     private void InitializeOpacitiesToTarget()
@@ -932,23 +1211,40 @@ public sealed class LyricsCanvas : FrameworkElement
 
     private TimeSpan GetPosition() => PositionProvider?.Invoke() ?? TimeSpan.Zero;
 
+    private double GetSmoothPositionMs(TimeSpan rawPosition, bool snap)
+    {
+        double rawMs = Math.Max(0.0, rawPosition.TotalMilliseconds);
+        if (IsPlaying && !snap && !_needsSnapToActive && _hasSmoothPos)
+        {
+            if (rawMs < _lastSmoothPosMs && (_lastSmoothPosMs - rawMs) <= JitterClampBackwardMs)
+                return _lastSmoothPosMs;
+        }
+        _lastSmoothPosMs = rawMs;
+        _hasSmoothPos = IsPlaying;
+        return rawMs;
+    }
+
     private void UpdateActiveState(TimeSpan position, double dt, bool snap)
     {
         var lines = Lines;
         if (lines is null || lines.Count == 0 || _blocks.Count == 0)
             return;
 
-        int idx = LrcParser.FindActiveIndex(lines, position);
+        double smoothPosMs = GetSmoothPositionMs(position, snap);
+        var smoothPos = TimeSpan.FromMilliseconds(smoothPosMs);
+
+        int idx = LrcParser.FindActiveIndex(lines, smoothPos);
+        int scrollIdx = FindScrollTargetIndex(lines, idx, smoothPosMs);
         bool indexChanged = idx != _activeIndex;
+        bool scrollTargetChanged = scrollIdx != _scrollTargetIndex;
+
         if (indexChanged)
-        {
             _activeIndex = idx;
-            UpdateTargetScroll(snap || _needsSnapToActive || ReducedMotion);
-            _needsSnapToActive = false;
-        }
-        else if (_needsSnapToActive)
+
+        if (scrollTargetChanged || _needsSnapToActive)
         {
-            UpdateTargetScroll(snap: true);
+            _scrollTargetIndex = scrollIdx;
+            UpdateTargetScroll(snap || _needsSnapToActive || ReducedMotion);
             _needsSnapToActive = false;
         }
 
@@ -975,6 +1271,86 @@ public sealed class LyricsCanvas : FrameworkElement
         }
         _hasActiveOpacityTransitions = anyTransitioning;
 
+        // Per-line lift exit decay (~220ms smooth glide back to 0 when leaving active line)
+        bool anyLiftDecaying = false;
+        for (int i = 0; i < _liftExitScales.Length; i++)
+        {
+            bool hasRealWordTiming = i < _blocks.Count &&
+                                     _blocks[i].PrimaryTokens.Count > 0 &&
+                                     _blocks[i].PrimaryTokens[0].HasTiming &&
+                                     !_blocks[i].PrimaryTokens[0].IsEstimated;
+            if (i == _activeIndex && !ReducedMotion && hasRealWordTiming)
+            {
+                _liftExitScales[i] = 1.0;
+            }
+            else if (snap || ReducedMotion)
+            {
+                _liftExitScales[i] = 0.0;
+            }
+            else if (_liftExitScales[i] > 0.0)
+            {
+                double next = _liftExitScales[i] * Math.Exp(-dt / LiftExitDecayTauSec);
+                if (next < 0.005)
+                    _liftExitScales[i] = 0.0;
+                else
+                {
+                    _liftExitScales[i] = next;
+                    anyLiftDecaying = true;
+                }
+            }
+        }
+        _hasActiveLiftDecays = anyLiftDecaying;
+
+        // Step per-line cascade springs (or quick decay during manual wheel scroll)
+        bool anyCascadeActive = false;
+        if (!ReducedMotion && !_isManualScrolling)
+        {
+            for (int i = 0; i < _lineSprings.Length; i++)
+            {
+                ref var s = ref _lineSprings[i];
+                if (!s.Active)
+                    continue;
+                s.ElapsedSec += dt;
+                if (s.ElapsedSec > s.DelaySec)
+                {
+                    double stepDt = Math.Min(dt, s.ElapsedSec - s.DelaySec);
+                    var (nextPos, nextVel) = LyricMotionMath.SampleSpring(s.Position, s.Velocity, stepDt, s.Frequency, s.Damping);
+                    s.Position = nextPos;
+                    s.Velocity = nextVel;
+                    if (Math.Abs(s.Position) < 0.15 && Math.Abs(s.Velocity) < 1.0)
+                    {
+                        s.Position = 0.0;
+                        s.Velocity = 0.0;
+                        s.Active = false;
+                        continue;
+                    }
+                }
+                anyCascadeActive = true;
+            }
+        }
+        else if (!ReducedMotion && _isManualScrolling)
+        {
+            double decay = Math.Exp(-dt / ManualCascadeDecayTauSec);
+            for (int i = 0; i < _lineSprings.Length; i++)
+            {
+                ref var s = ref _lineSprings[i];
+                if (!s.Active)
+                    continue;
+                s.Position *= decay;
+                s.Velocity = 0.0;
+                if (Math.Abs(s.Position) < 0.2)
+                {
+                    s.Position = 0.0;
+                    s.Active = false;
+                }
+                else
+                {
+                    anyCascadeActive = true;
+                }
+            }
+        }
+        _hasActiveCascadeSprings = anyCascadeActive;
+
         if (!ReducedMotion && !_scrollSpring.IsSettled)
         {
             _scrollSpring.Target = _targetScrollY;
@@ -988,10 +1364,11 @@ public sealed class LyricsCanvas : FrameworkElement
     {
         bool shouldAnimate =
             IsLoaded &&
+            IsVisible &&
             IsVisuallyActive &&
             !ReducedMotion &&
             _blocks.Count > 0 &&
-            (IsPlaying || !_scrollSpring.IsSettled || _hasActiveOpacityTransitions);
+            (IsPlaying || !_scrollSpring.IsSettled || _hasActiveOpacityTransitions || _hasActiveCascadeSprings || _hasActiveLiftDecays);
 
         if (shouldAnimate)
         {
@@ -1006,7 +1383,7 @@ public sealed class LyricsCanvas : FrameworkElement
         else
         {
             DetachRendering();
-            if (IsLoaded && IsVisuallyActive && ReducedMotion && IsPlaying && _blocks.Count > 0)
+            if (IsLoaded && IsVisible && IsVisuallyActive && ReducedMotion && IsPlaying && _blocks.Count > 0)
                 ScheduleReducedMotionNextTick();
             else
                 _reducedMotionTimer.Stop();
@@ -1033,6 +1410,8 @@ public sealed class LyricsCanvas : FrameworkElement
         double dt = 1.0 / 60.0;
         if (e is RenderingEventArgs rea)
         {
+            if (rea.RenderingTime == _lastRenderTime)
+                return;
             if (_lastRenderTime != TimeSpan.Zero)
                 dt = Math.Clamp((rea.RenderingTime - _lastRenderTime).TotalSeconds, 0.001, 0.05);
             _lastRenderTime = rea.RenderingTime;
@@ -1041,7 +1420,7 @@ public sealed class LyricsCanvas : FrameworkElement
         UpdateActiveState(GetPosition(), dt, snap: false);
         InvalidateVisual();
 
-        if (!IsPlaying && _scrollSpring.IsSettled && !_hasActiveOpacityTransitions)
+        if (!IsPlaying && _scrollSpring.IsSettled && !_hasActiveOpacityTransitions && !_hasActiveCascadeSprings && !_hasActiveLiftDecays)
             DetachRendering();
     }
 
@@ -1055,10 +1434,23 @@ public sealed class LyricsCanvas : FrameworkElement
         }
 
         var pos = GetPosition();
+        double posMs = pos.TotalMilliseconds;
         TimeSpan? nextBoundary = null;
         int idx = LrcParser.FindActiveIndex(lines, pos);
         if (idx + 1 < lines.Count)
             nextBoundary = lines[idx + 1].Timestamp;
+
+        for (int i = 0; i < _interludes.Count; i++)
+        {
+            var slot = _interludes[i];
+            if (slot.StartMs > posMs)
+            {
+                var slotStart = TimeSpan.FromMilliseconds(slot.StartMs);
+                if (nextBoundary is null || slotStart < nextBoundary.Value)
+                    nextBoundary = slotStart;
+                break;
+            }
+        }
 
         if (nextBoundary is null)
         {
@@ -1102,41 +1494,61 @@ public sealed class LyricsCanvas : FrameworkElement
             return;
 
         double scrollY = _scrollSpring.Value;
-        double posMs = GetPosition().TotalMilliseconds;
-        double dpi = _cachedDpi > 0 ? _cachedDpi : 1.0;
+        double posMs = _hasSmoothPos ? _lastSmoothPosMs : Math.Max(0.0, GetPosition().TotalMilliseconds);
         double cullTop = scrollY - 24.0;
         double cullBottom = scrollY + vh + 24.0;
 
-        // Draw 3-dot interlude indicators when visible and active
+        // Draw 3-dot interlude indicators using InstrumentalMotionMath
         for (int i = 0; i < _interludes.Count; i++)
         {
             var slot = _interludes[i];
-            if (slot.Top + slot.Height < cullTop || slot.Top > cullBottom)
+            double cascadeY = 0.0;
+            if (_lineSprings.Length > 0)
+            {
+                int anchorIdx = Math.Clamp(slot.BeforeLineIndex, 0, _lineSprings.Length - 1);
+                cascadeY = _lineSprings[anchorIdx].Position;
+            }
+
+            double slotRenderTop = slot.Top + cascadeY;
+            if (slotRenderTop + slot.Height < cullTop || slotRenderTop > cullBottom)
                 continue;
             if (posMs < slot.StartMs || posMs >= slot.EndMs)
                 continue;
 
-            double edgeAlpha = ComputeEdgeFade(slot.CenterY - scrollY, vh);
+            double drawY = slot.CenterY + cascadeY - scrollY;
+            double edgeAlpha = ComputeEdgeFade(drawY, vh);
             if (edgeAlpha <= 0.01)
                 continue;
 
-            double span = slot.EndMs - slot.StartMs;
-            double progress = Math.Clamp((posMs - slot.StartMs) / span, 0.0, 1.0);
-            double remainingMs = slot.EndMs - posMs;
-            double slotFade = remainingMs < InterludeFadeOutMs
-                ? Math.Clamp(remainingMs / InterludeFadeOutMs, 0.0, 1.0)
-                : 1.0;
+            double baseRadius = InterludeDotDiameter * 0.5;
+            if (ReducedMotion)
+            {
+                double staticAlpha = ReducedMotionInterludeDotOpacity * edgeAlpha;
+                if (staticAlpha <= 0.005)
+                    continue;
+                for (int d = 0; d < 3; d++)
+                {
+                    double cx = PaddingLeft + baseRadius + d * (InterludeDotDiameter + InterludeDotSpacing);
+                    dc.PushOpacity(staticAlpha);
+                    dc.DrawEllipse(DotBrush, null, new Point(cx, drawY), baseRadius, baseRadius);
+                    dc.Pop();
+                }
+                continue;
+            }
 
-            double drawY = slot.CenterY - scrollY;
+            double span = Math.Max(1.0, slot.EndMs - slot.StartMs);
+            var frame = InstrumentalMotionMath.EvaluateInstrumentalDots(posMs - slot.StartMs, span, ReducedMotion);
+            if (frame.LayerOpacity <= 0.005)
+                continue;
+
+            ReadOnlySpan<InstrumentalDotState> dots = [frame.Dot0, frame.Dot1, frame.Dot2];
             for (int d = 0; d < 3; d++)
             {
-                double segStart = d / 3.0;
-                double segProgress = Math.Clamp((progress - segStart) * 3.0, 0.0, 1.0);
-                double dotAlpha = (0.25 + 0.70 * segProgress) * edgeAlpha * slotFade;
-                double cx = PaddingLeft + InterludeDotDiameter * 0.5 + d * (InterludeDotDiameter + InterludeDotSpacing);
-                double r = InterludeDotDiameter * 0.5;
-                if (!ReducedMotion && segProgress > 0 && segProgress < 1)
-                    r *= 1.0 + 0.14 * Math.Sin(segProgress * Math.PI);
+                double dotAlpha = frame.LayerOpacity * dots[d].Opacity * edgeAlpha;
+                if (dotAlpha <= 0.005)
+                    continue;
+                double cx = PaddingLeft + baseRadius + d * (InterludeDotDiameter + InterludeDotSpacing);
+                double r = baseRadius * dots[d].Scale;
 
                 dc.PushOpacity(dotAlpha);
                 dc.DrawEllipse(DotBrush, null, new Point(cx, drawY), r, r);
@@ -1144,11 +1556,13 @@ public sealed class LyricsCanvas : FrameworkElement
             }
         }
 
-        // Draw visible lyric blocks (viewport-culled, no OpacityMask)
+        // Draw visible lyric blocks (viewport-culled, no OpacityMask for idle rows)
         for (int i = 0; i < _blocks.Count; i++)
         {
             var block = _blocks[i];
-            if (block.Top + block.Height < cullTop || block.Top > cullBottom)
+            double cascadeOffsetY = i < _lineSprings.Length ? _lineSprings[i].Position : 0.0;
+            double blockRenderTop = block.Top + cascadeOffsetY;
+            if (blockRenderTop + block.Height < cullTop || blockRenderTop > cullBottom)
                 continue;
 
             double blockAlpha = i < _blockOpacities.Length ? _blockOpacities[i] : ComputeTargetBlockOpacity(i);
@@ -1157,55 +1571,82 @@ public sealed class LyricsCanvas : FrameworkElement
 
             if (i == _hoveredIndex && CanSeek)
             {
-                var hoverRect = new Rect(0, block.Top - scrollY - 2, Math.Max(0, vw - 2), block.Height + 4);
+                var hoverRect = new Rect(0, blockRenderTop - scrollY - 2, Math.Max(0, vw - 2), block.Height + 4);
                 dc.DrawRoundedRectangle(HoverFillBrush, null, hoverRect, 6, 6);
             }
 
             bool isActiveWordSweep = i == _activeIndex && !ReducedMotion && block.PrimaryTokens.Count > 0 && block.PrimaryTokens[0].HasTiming;
+            double liftExitScale = i < _liftExitScales.Length ? _liftExitScales[i] : 0.0;
+            double backingScale = block.IsBackingVocal ? OpacitySecondaryCap : 1.0;
 
             for (int t = 0; t < block.PrimaryTokens.Count; t++)
             {
                 var tok = block.PrimaryTokens[t];
-                double localY = block.Top + tok.Y - scrollY;
+                double localY = blockRenderTop + tok.Y - scrollY;
                 double rowMidY = localY + tok.Height * 0.5;
                 double edgeAlpha = ComputeEdgeFade(rowMidY, vh);
                 if (edgeAlpha <= 0.008)
                     continue;
 
-                double tokenAlpha = blockAlpha * edgeAlpha;
                 double liftY = 0.0;
+                if (!tok.IsEstimated && tok.HasTiming && !ReducedMotion && liftExitScale > 0.005)
+                {
+                    double elapsedSec = (posMs - tok.StartMs) / 1000.0;
+                    if (elapsedSec > 0.0)
+                        liftY = -MaxWordLiftDip * LyricMotionMath.EvaluateNormalWordLiftProgress(elapsedSec) * liftExitScale;
+                }
 
                 if (isActiveWordSweep && tok.HasTiming)
                 {
-                    double wordDur = tok.EndMs - tok.StartMs;
-                    double wordProg;
-                    if (posMs <= tok.StartMs)
-                        wordProg = 0.0;
-                    else if (posMs >= tok.EndMs)
-                        wordProg = 1.0;
-                    else
-                        wordProg = (posMs - tok.StartMs) / Math.Max(1.0, wordDur);
-
-                    double litFactor = SmoothStep01(wordProg);
                     double unsungFloor = tok.IsEstimated ? block.EstimatedUnsungOpacity : OpacityActiveUnsung;
-                    double wordOpacity = unsungFloor + (OpacityActive - unsungFloor) * litFactor;
-                    tokenAlpha = wordOpacity * (block.IsBackingVocal ? OpacitySecondaryCap : 1.0) * edgeAlpha;
+                    double outerAlpha = backingScale * edgeAlpha;
+                    var wipe = LyricWordWipeMath.EvaluateWordWipe(
+                        posMs,
+                        tok.StartMs,
+                        tok.EndMs,
+                        tok.Width,
+                        tok.FeatherDip,
+                        tok.ConnectedLeft,
+                        tok.ConnectedRight);
 
-                    // Held-word micro-lift: ONLY for REAL word-synced words >= 250ms (never estimated).
-                    if (!tok.IsEstimated && wordDur >= MinMicroLiftDurationMs && wordProg > 0.0 && wordProg < 1.0)
+                    if (wipe.Phase == WordWipePhase.Sung)
                     {
-                        double strength = Math.Clamp((wordDur - MinMicroLiftDurationMs) / (FullMicroLiftDurationMs - MinMicroLiftDurationMs), 0.0, 1.0);
-                        double rawLift = MaxMicroLiftDip * strength * Math.Sin(wordProg * Math.PI);
-                        liftY = -Math.Round(rawLift * dpi) / dpi; // snap to physical pixel to keep glyph crisp
+                        if (outerAlpha <= 0.008)
+                            continue;
+                        LyricGlyphRunHelper.DrawToken(dc, tok.Visual, tok.X, localY + liftY, outerAlpha);
+                    }
+                    else if (wipe.Phase == WordWipePhase.Unsung)
+                    {
+                        double tokenAlpha = unsungFloor * outerAlpha;
+                        if (tokenAlpha <= 0.008)
+                            continue;
+                        LyricGlyphRunHelper.DrawToken(dc, tok.Visual, tok.X, localY + liftY, tokenAlpha);
+                    }
+                    else
+                    {
+                        double p = Math.Clamp((posMs - tok.StartMs) / Math.Max(1.0, tok.EndMs - tok.StartMs), 0.0, 1.0);
+                        double fallbackAlpha = (unsungFloor + (OpacityActive - unsungFloor) * SmoothStep01(p)) * outerAlpha;
+                        if (outerAlpha <= 0.008 && fallbackAlpha <= 0.008)
+                            continue;
+                        LyricGlyphRunHelper.DrawWipingToken(
+                            dc,
+                            tok.Visual,
+                            tok.X,
+                            localY + liftY,
+                            wipe.LitEdgeDip,
+                            wipe.DimEdgeDip,
+                            outerAlpha,
+                            unsungFloor * outerAlpha,
+                            fallbackAlpha);
                     }
                 }
-
-                if (tokenAlpha <= 0.008)
-                    continue;
-
-                dc.PushOpacity(tokenAlpha);
-                dc.DrawText(tok.FormattedText, new Point(tok.X, localY + liftY));
-                dc.Pop();
+                else
+                {
+                    double tokenAlpha = blockAlpha * edgeAlpha;
+                    if (tokenAlpha <= 0.008)
+                        continue;
+                    LyricGlyphRunHelper.DrawToken(dc, tok.Visual, tok.X, localY + liftY, tokenAlpha);
+                }
             }
 
             if (block.SecondaryTokens is { Count: > 0 })
@@ -1214,15 +1655,13 @@ public sealed class LyricsCanvas : FrameworkElement
                 for (int t = 0; t < block.SecondaryTokens.Count; t++)
                 {
                     var tok = block.SecondaryTokens[t];
-                    double localY = block.Top + tok.Y - scrollY;
+                    double localY = blockRenderTop + tok.Y - scrollY;
                     double edgeAlpha = ComputeEdgeFade(localY + tok.Height * 0.5, vh);
                     double tokenAlpha = secBaseAlpha * edgeAlpha;
                     if (tokenAlpha <= 0.008)
                         continue;
 
-                    dc.PushOpacity(tokenAlpha);
-                    dc.DrawText(tok.FormattedText, new Point(tok.X, localY));
-                    dc.Pop();
+                    LyricGlyphRunHelper.DrawToken(dc, tok.Visual, tok.X, localY, tokenAlpha);
                 }
             }
         }
@@ -1248,8 +1687,19 @@ public sealed class LyricsCanvas : FrameworkElement
         return t * t * (3.0 - 2.0 * t);
     }
 
+    private struct LineScrollSpring
+    {
+        public double Position;
+        public double Velocity;
+        public double Frequency;
+        public double Damping;
+        public double DelaySec;
+        public double ElapsedSec;
+        public bool Active;
+    }
+
     private sealed record WordToken(
-        FormattedText FormattedText,
+        LyricTokenVisual Visual,
         double X,
         double Y,
         double Width,
@@ -1257,7 +1707,10 @@ public sealed class LyricsCanvas : FrameworkElement
         double StartMs,
         double EndMs,
         bool HasTiming,
-        bool IsEstimated);
+        bool IsEstimated,
+        double FeatherDip,
+        bool ConnectedLeft,
+        bool ConnectedRight);
 
     private sealed record CachedBlock(
         int Index,

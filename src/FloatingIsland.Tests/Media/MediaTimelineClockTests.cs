@@ -24,15 +24,84 @@ public sealed class MediaTimelineClockTests
         var a = clock.Reconcile(Sample(false, true, 10000, 180000, 1000, 1000, 1000));
         Assert.Equal(Ms(10000), a.PositionTicks);
 
-        // +80ms jitter inside <= 100ms deadband
-        var b = clock.Reconcile(Sample(true, true, 11580, 180000, 2500, 2500, 2500));
+        // +60ms jitter inside <= 80ms deadband
+        var b = clock.Reconcile(Sample(true, true, 11560, 180000, 2500, 2500, 2500));
         Assert.Equal(a.PositionTicks, b.PositionTicks);
         Assert.Equal(0, b.SlewTargetTicks);
 
-        // -100ms boundary still ignored
-        var c = clock.Reconcile(Sample(true, true, 12900, 180000, 4000, 4000, 4000));
+        // -80ms boundary still ignored
+        var c = clock.Reconcile(Sample(true, true, 12920, 180000, 4000, 4000, 4000));
         Assert.Equal(a.PositionTicks, c.PositionTicks);
         Assert.Equal(0, c.SlewTargetTicks);
+
+        // +95ms exceeds tightened 80ms deadband -> initiates slew
+        var d = clock.Reconcile(Sample(true, true, 14595, 180000, 5500, 5500, 5500));
+        Assert.NotEqual(0, d.SlewTargetTicks);
+        Assert.True(d.SlewDurationMs >= MediaTimelineClock.MinSlewDurationMs);
+    }
+
+    [Fact]
+    public void Reconcile_ForwardDriftOver850Ms_SnapsImmediately()
+    {
+        var clock = new MediaTimelineClock();
+        clock.Reconcile(Sample(false, true, 10000, 180000, 1000, 1000, 1000));
+
+        // +900ms forward drift > 850ms ForwardSnapThresholdTicks -> snaps immediately
+        var snapped = clock.Reconcile(Sample(true, true, 12400, 180000, 2500, 2500, 2500));
+        Assert.Equal(0, snapped.SlewTargetTicks);
+        Assert.Equal(Ms(12400), clock.EvaluatePositionTicks(2500));
+    }
+
+    [Fact]
+    public void Reconcile_InFlightSlewWithSmallJitter_DoesNotResetSmoothStepAnchor()
+    {
+        var clock = new MediaTimelineClock();
+        clock.Reconcile(Sample(false, true, 10000, 180000, 1000, 1000, 1000));
+
+        // Start a +300ms slew at t=2000 (committed target at t=2000 is 11300ms)
+        var slewAnchor = clock.Reconcile(Sample(true, true, 11300, 180000, 2000, 2000, 2000));
+        Assert.True(slewAnchor.SlewTargetTicks > 0);
+        Assert.True(slewAnchor.SlewDurationMs > 500);
+
+        // At t=2500, committed target is 11800ms; feed +90ms jitter (11890ms <= 120ms hysteresis band)
+        var afterJitter = clock.Reconcile(Sample(true, true, 11890, 180000, 2500, 2500, 2500));
+        Assert.Equal(2000, afterJitter.AnchorMonotonicMs);
+        Assert.Equal(slewAnchor.SlewTargetTicks, afterJitter.SlewTargetTicks);
+    }
+
+    [Fact]
+    public void Reconcile_DriftOver1200Ms_SnapsImmediately()
+    {
+        var clock = new MediaTimelineClock();
+        clock.Reconcile(Sample(false, true, 10000, 180000, 1000, 1000, 1000));
+
+        // +1500ms forward drift > tightened 1200ms SlewMaxTicks -> snaps immediately
+        var snapped = clock.Reconcile(Sample(true, true, 13000, 180000, 2500, 2500, 2500));
+        Assert.Equal(0, snapped.SlewTargetTicks);
+        Assert.Equal(Ms(13000), clock.EvaluatePositionTicks(2500));
+    }
+
+    [Fact]
+    public void Reconcile_SlowPlaybackRateWithLargeNegativeSlew_RemainsStrictlyMonotonic()
+    {
+        var clock = new MediaTimelineClock();
+        long nowMs = 10000;
+        clock.Reconcile(Sample(false, true, 30000, 240000, nowMs, nowMs, nowMs, rate: 0.5));
+        long lastRendered = clock.EvaluatePositionTicks(nowMs);
+
+        nowMs += 2000;
+        long expectedPosMs = clock.EvaluatePositionTicks(nowMs) / MediaTimelineClock.TicksPerMs;
+        var anchor = clock.Reconcile(Sample(true, true, expectedPosMs - 1150, 240000, nowMs, nowMs, nowMs, rate: 0.5));
+        Assert.True(anchor.SlewTargetTicks < 0);
+        Assert.True(anchor.SlewDurationMs >= MediaTimelineClock.MinSlewDurationMs);
+
+        long slewEnd = nowMs + anchor.SlewDurationMs;
+        for (long t = nowMs; t <= slewEnd + 50; t += 10)
+        {
+            long cur = clock.EvaluatePositionTicks(t);
+            Assert.True(cur >= lastRendered, $"Clock moved backward at rate=0.5, t={t}: {cur} < {lastRendered}");
+            lastRendered = cur;
+        }
     }
 
     [Fact]

@@ -205,4 +205,84 @@ public sealed class ClipboardHistoryStoreTests : IDisposable
         Assert.Empty(reloaded.Query(ClipboardHistoryStore.FilterAll));
         Assert.Contains("Design", reloaded.GetFolders());
     }
+
+    [Fact]
+    public void AddImage_RamOnly_Enforces16MbCapEvenWhenMaxDiskSizeIs50Mb()
+    {
+        var settings = new AppSettings
+        {
+            ClipboardPersistToDisk = false,
+            ClipboardMaxItems = 100,
+            ClipboardMaxDiskSizeMb = 50
+        };
+        var store = new ClipboardHistoryStore(settings, _tempDir);
+
+        for (byte i = 1; i <= 4; i++)
+        {
+            var payload = new byte[5 * 1024 * 1024];
+            payload[0] = i;
+            store.AddImage(payload, null, $"App{i}");
+        }
+
+        var items = store.Query(ClipboardHistoryStore.FilterAll);
+        long totalBytes = items.Sum(e => (long)(e.ImagePngBytes?.Length ?? 0));
+        Assert.True(totalBytes <= ClipboardHistoryStore.DefaultRamOnlyMaxBytes);
+        Assert.Equal(3, items.Count);
+        Assert.DoesNotContain(items, e => e.SourceAppName == "App1");
+        Assert.False(Directory.Exists(_tempDir));
+    }
+
+    [Fact]
+    public void AddImage_RamOnly_RespectsSmallerConfiguredMaxAndPreservesPinned()
+    {
+        var settings = new AppSettings
+        {
+            ClipboardPersistToDisk = false,
+            ClipboardMaxItems = 100,
+            ClipboardMaxDiskSizeMb = 8
+        };
+        var store = new ClipboardHistoryStore(settings, _tempDir);
+
+        var p1 = new byte[4 * 1024 * 1024];
+        p1[0] = 1;
+        var e1 = store.AddImage(p1, null, "PinnedApp")!;
+        store.TogglePin(e1.Id);
+
+        var p2 = new byte[4 * 1024 * 1024];
+        p2[0] = 2;
+        store.AddImage(p2, null, "OldUnpinned");
+
+        var p3 = new byte[4 * 1024 * 1024];
+        p3[0] = 3;
+        store.AddImage(p3, null, "NewUnpinned");
+
+        var items = store.Query(ClipboardHistoryStore.FilterAll);
+        long totalBytes = items.Sum(e => (long)(e.ImagePngBytes?.Length ?? 0));
+        Assert.True(totalBytes <= 8L * 1024L * 1024L);
+        Assert.Contains(items, e => e.Id == e1.Id);
+        Assert.DoesNotContain(items, e => e.SourceAppName == "OldUnpinned");
+        Assert.Contains(items, e => e.SourceAppName == "NewUnpinned");
+    }
+
+    [Fact]
+    public void AddImage_PersistToDisk_StillAllowsUpToConfigured50Mb()
+    {
+        var settings = new AppSettings
+        {
+            ClipboardPersistToDisk = true,
+            ClipboardMaxItems = 100,
+            ClipboardMaxDiskSizeMb = 50
+        };
+        var store = new ClipboardHistoryStore(settings, _tempDir);
+
+        for (byte i = 1; i <= 4; i++)
+        {
+            var payload = new byte[5 * 1024 * 1024];
+            payload[0] = i;
+            store.AddImage(payload, null, $"DiskApp{i}");
+        }
+
+        var items = store.Query(ClipboardHistoryStore.FilterAll);
+        Assert.Equal(4, items.Count);
+    }
 }

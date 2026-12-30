@@ -94,7 +94,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         var json = """{"duration":180,"lyricsfile":"lines:\n- text: Hello world\n  start_ms: 1000\n  end_ms: 3000\n  words:\n  - text: Hello\n    start_ms: 1000\n    end_ms: 1900\n  - text: world\n    start_ms: 1900\n    end_ms: 3000\n","syncedLyrics":"[00:01.00]Hello world","plainLyrics":"Hello world"}""";
         var handler = new StubHandler(req =>
         {
-            if (req.RequestUri!.AbsoluteUri.Contains("lrc.red"))
+            if (IsKpoeUri(req.RequestUri!.AbsoluteUri) || req.RequestUri!.AbsoluteUri.Contains("lrc.red"))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             return OkJson(json);
         });
@@ -148,7 +148,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         var handler = new StubHandler(req =>
         {
             var uri = req.RequestUri!.AbsoluteUri;
-            if (uri.Contains("lrc.red") || uri.Contains("music.163.com") || uri.Contains("amll-ttml-db"))
+            if (IsKpoeUri(uri) || uri.Contains("lrc.red") || uri.Contains("music.163.com") || uri.Contains("amll-ttml-db"))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             seenUri = uri;
             return OkJson("""{"duration":160,"syncedLyrics":"[00:02.00]Cần gì nói iu","plainLyrics":"Cần gì nói iu"}""");
@@ -176,7 +176,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         var handler = new StubHandler(req =>
         {
             var uri = req.RequestUri!.AbsoluteUri;
-            if (uri.Contains("lrc.red") || uri.Contains("/api/get") || uri.Contains("music.163.com") || uri.Contains("amll-ttml-db"))
+            if (IsKpoeUri(uri) || uri.Contains("lrc.red") || uri.Contains("/api/get") || uri.Contains("music.163.com") || uri.Contains("amll-ttml-db"))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
 
             Assert.Contains("/api/search", uri);
@@ -230,7 +230,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         bool failMode = true;
         var handler = new StubHandler(req =>
         {
-            if (req.RequestUri!.AbsoluteUri.Contains("lrc.red"))
+            if (IsKpoeUri(req.RequestUri!.AbsoluteUri) || req.RequestUri!.AbsoluteUri.Contains("lrc.red"))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (failMode)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
@@ -286,7 +286,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         var handler = new StubHandler(req =>
         {
             var uri = req.RequestUri!.AbsoluteUri;
-            if (uri.Contains("lrc.red"))
+            if (IsKpoeUri(uri) || uri.Contains("lrc.red"))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (uri.Contains("lrclib.net"))
                 throw new HttpRequestException("Simulated DNS failure");
@@ -313,7 +313,7 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         var handler = new StubHandler(req =>
         {
             var uri = req.RequestUri!.AbsoluteUri;
-            if (uri.Contains("lrc.red"))
+            if (IsKpoeUri(uri) || uri.Contains("lrc.red"))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (uri.Contains("/api/get"))
                 return OkJson("""{"duration":190,"syncedLyrics":null,"plainLyrics":"Line one\nLine two"}""");
@@ -597,6 +597,254 @@ public sealed class SyncedLyricsServiceTests : IDisposable
         Assert.False(hitNetEaseLyric);
     }
 
+    [Fact]
+    public async Task GetLyricsAsync_KpoeAppleWordSynced_ReturnsImmediatelyWithoutCallingLrcRed()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        bool calledLrcRedOrLrclib = false;
+        const string kpoeJson = """
+            {
+              "type": "Word",
+              "metadata": { "source": "apple", "title": "My Song", "artist": "My Artist", "duration": 180 },
+              "lyrics": [
+                {
+                  "time": 1000,
+                  "duration": 1500,
+                  "text": "Hello world",
+                  "syllabus": [
+                    { "text": "Hello", "time": 1000, "duration": 700 },
+                    { "text": "world", "time": 1700, "duration": 800 }
+                  ]
+                }
+              ]
+            }
+            """;
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lyricsplus.binimum.org/v2/lyrics/get"))
+                return OkJson(kpoeJson);
+            if (uri.Contains("lrc.red") || uri.Contains("lrclib.net"))
+                calledLrcRedOrLrclib = true;
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("My Song", "My Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsWordSynced);
+        Assert.Equal("Apple Music", result.ProviderName);
+        Assert.False(calledLrcRedOrLrclib);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_KpoePrimaryMirrorFails_FallsBackToSecondMirror()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        const string kpoeJson = """
+            {
+              "type": "Word",
+              "metadata": { "source": "musixmatch", "title": "Mirror Song", "artist": "Artist", "duration": 180 },
+              "lyrics": [
+                {
+                  "time": 1000,
+                  "duration": 1200,
+                  "text": "From mirror",
+                  "syllabus": [
+                    { "text": "From", "time": 1000, "duration": 500 },
+                    { "text": "mirror", "time": 1500, "duration": 700 }
+                  ]
+                }
+              ]
+            }
+            """;
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lyricsplus.binimum.org"))
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            if (IsKpoeUri(uri))
+                return OkJson(kpoeJson);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Mirror Song", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsWordSynced);
+        Assert.Equal("Musixmatch", result.ProviderName);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_KpoeEmptyOrMismatchedMetadata_FallsThroughToNextMirrorAndLrcRed()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var yaml = """
+            lines:
+            - text: Real lyrics
+              start_ms: 1000
+              end_ms: 2500
+              words:
+              - text: Real
+                start_ms: 1000
+                end_ms: 1700
+              - text: lyrics
+                start_ms: 1700
+                end_ms: 2500
+            """;
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lyricsplus.binimum.org"))
+                return OkJson("""{"lyrics":[]}""");
+            if (IsKpoeUri(uri))
+                return OkJson("""{"type":"Word","metadata":{"source":"apple","title":"Wrong Track","artist":"Other","duration":180},"lyrics":[{"time":1000,"duration":1000,"text":"Wrong","syllabus":[{"text":"Wrong","time":1000,"duration":1000}]}]}""");
+            if (uri.Contains("lrc.red/match.json"))
+                return OkJson("""[{"isrc":"VNAB99999999","title":"Target Track","artist":"Real Artist","duration":180}]""");
+            if (uri.Contains("lrc.red/s/VNAB99999999.lyricsfile.yaml"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(yaml, Encoding.UTF8, "text/plain") };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Target Track", "Real Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.Equal("lrc.red", result.ProviderName);
+        Assert.Equal("Real lyrics", result.SyncedLines[0].Text);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_KpoeMissingDuration_CapsAtQuality2AndRejectsLongLastLine()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var yaml = """
+            lines:
+            - text: Verified word
+              start_ms: 1000
+              end_ms: 2000
+              words:
+              - text: Verified
+                start_ms: 1000
+                end_ms: 1500
+              - text: word
+                start_ms: 1500
+                end_ms: 2000
+            """;
+
+        var handlerA = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lyricsplus.binimum.org"))
+                return OkJson("""{"type":"Word","metadata":{"source":"apple","title":"Cap Song","artist":"Artist"},"lyrics":[{"time":1000,"duration":1000,"text":"Unverified word","syllabus":[{"text":"Unverified","time":1000,"duration":500},{"text":"word","time":1500,"duration":500}]}]}""");
+            if (uri.Contains("lrc.red/match.json"))
+                return OkJson("""[{"isrc":"VNAB11112222","title":"Cap Song","artist":"Artist","duration":180}]""");
+            if (uri.Contains("lrc.red/s/VNAB11112222.lyricsfile.yaml"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(yaml, Encoding.UTF8, "text/plain") };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var httpA = new HttpClient(handlerA);
+        var serviceA = new SyncedLyricsService(settings, _cacheDir, httpA);
+        var resA = await serviceA.GetLyricsAsync("Cap Song", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+        Assert.True(resA.Found);
+        Assert.Equal("lrc.red", resA.ProviderName);
+
+        var handlerB = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lyricsplus.binimum.org"))
+                return OkJson("""{"type":"Word","metadata":{"source":"apple","title":"Too Long","artist":"Artist"},"lyrics":[{"time":190000,"duration":2000,"text":"Way past end","syllabus":[{"text":"Way","time":190000,"duration":1000},{"text":"end","time":191000,"duration":1000}]}]}""");
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var httpB = new HttpClient(handlerB);
+        var serviceB = new SyncedLyricsService(settings, _cacheDir, httpB);
+        var resB = await serviceB.GetLyricsAsync("Too Long", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+        Assert.False(resB.Found);
+        Assert.True(resB.IsDurationMismatch);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_DurationDiff6Seconds_RejectedUnderTight5SecondTolerance()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lrclib.net/api/get"))
+                return OkJson("""{"duration":186,"syncedLyrics":"[00:01.00]Six seconds off"}""");
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Tight Song", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.False(result.Found);
+        Assert.True(result.IsDurationMismatch);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_KpoeValidWordSyncedQuality2_DoesNotQueryAdditionalMirrors()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        int kpoeCalls = 0;
+        var handler = new StubHandler(req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (IsKpoeUri(uri))
+            {
+                kpoeCalls++;
+                if (uri.Contains("lyricsplus.binimum.org"))
+                    return OkJson("""{"type":"Word","metadata":{"source":"apple","title":"One Mirror","artist":"Artist"},"lyrics":[{"time":1000,"duration":1000,"text":"Valid Q2","syllabus":[{"text":"Valid","time":1000,"duration":500},{"text":"Q2","time":1500,"duration":500}]}]}""");
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("One Mirror", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.True(result.IsWordSynced);
+        Assert.Equal("Apple Music", result.ProviderName);
+        Assert.Equal(1, kpoeCalls);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_KpoeTimeoutAfterValidQuality2Hit_PreservesBestCandidate()
+    {
+        var settings = new AppSettings { LyricsSyncEnabled = true };
+        var handler = new AsyncStubHandler(async (req, ct) =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri.Contains("lyricsplus.binimum.org"))
+                return OkJson("""{"type":"Line","metadata":{"source":"apple","title":"Keep Me","artist":"Artist"},"lyrics":[{"time":1000,"duration":1000,"text":"Valid Q2 line"}]}""");
+            if (IsKpoeUri(uri))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), ct);
+                return new HttpResponseMessage(HttpStatusCode.RequestTimeout);
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var service = new SyncedLyricsService(settings, _cacheDir, http);
+
+        var result = await service.GetLyricsAsync("Keep Me", "Artist", TimeSpan.FromSeconds(180), CancellationToken.None);
+
+        Assert.True(result.Found);
+        Assert.False(result.IsWordSynced);
+        Assert.Equal("Apple Music", result.ProviderName);
+    }
+
+    private static bool IsKpoeUri(string uri) =>
+        uri.Contains("lyricsplus", StringComparison.OrdinalIgnoreCase) ||
+        uri.Contains("lyrics-plus-backend", StringComparison.OrdinalIgnoreCase);
+
     private static HttpResponseMessage OkJson(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
@@ -617,5 +865,11 @@ public sealed class SyncedLyricsServiceTests : IDisposable
             CallCount++;
             return Task.FromResult(responder(request));
         }
+    }
+
+    private sealed class AsyncStubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            responder(request, cancellationToken);
     }
 }

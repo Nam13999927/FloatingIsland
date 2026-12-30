@@ -68,6 +68,60 @@ public sealed class SpectrumOptimizationTests
     }
 
     [Fact]
+    public void WasapiSpectrumService_LivePipelineEmitsSixBandsAndSixZerosOnStop()
+    {
+        var session = new FakeCaptureSession();
+        using var service = new WasapiSpectrumService(() => session, reconnectDelayMs: 50, deviceSwitchDebounceMs: 10, minEmitIntervalMs: 0);
+
+        float[]? last = null;
+        service.SpectrumUpdated += arr => last = arr;
+        service.Start();
+
+        var samples = new float[512 * 2];
+        for (int i = 0; i < 512; i++)
+        {
+            float v = MathF.Sin(2f * MathF.PI * 440f * i / 48000f) * 0.4f;
+            samples[i * 2] = v;
+            samples[i * 2 + 1] = v;
+        }
+        session.Push(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+
+        Assert.NotNull(last);
+        Assert.Equal(WasapiSpectrumService.LiveBandCount, last!.Length);
+        Assert.Equal(6, last.Length);
+        Assert.Contains(last, v => v > 0.05f);
+
+        service.Stop();
+        Assert.NotNull(last);
+        Assert.Equal(6, last!.Length);
+        Assert.All(last, v => Assert.Equal(0f, v));
+    }
+
+    [Fact]
+    public void WasapiSpectrumService_Pcm16LiveCapture_EmitsSixNonZeroBands()
+    {
+        var session = new FakeCaptureSession(new WaveFormat(48000, 16, 2));
+        using var service = new WasapiSpectrumService(() => session, reconnectDelayMs: 50, deviceSwitchDebounceMs: 10, minEmitIntervalMs: 0);
+
+        float[]? last = null;
+        service.SpectrumUpdated += arr => last = arr;
+        service.Start();
+
+        var samples = new short[2048 * 2];
+        for (int i = 0; i < 2048; i++)
+        {
+            short v = (short)(MathF.Sin(2f * MathF.PI * 250f * i / 48000f) * 16000f);
+            samples[i * 2] = v;
+            samples[i * 2 + 1] = v;
+        }
+        session.Push(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+
+        Assert.NotNull(last);
+        Assert.Equal(WasapiSpectrumService.LiveBandCount, last!.Length);
+        Assert.Contains(last, v => v > 0.05f);
+    }
+
+    [Fact]
     public void NowTabViewModel_VisibilityGate_StopsAndRestartsSpectrumService()
     {
         var session = new FakeCaptureSession();
@@ -197,8 +251,13 @@ public sealed class SpectrumOptimizationTests
 
     private sealed class FakeCaptureSession : ILoopbackCaptureSession
     {
+        public FakeCaptureSession(WaveFormat? waveFormat = null)
+        {
+            WaveFormat = waveFormat ?? WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        }
+
         public string? DeviceId => "fake-device";
-        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        public WaveFormat WaveFormat { get; }
         public event EventHandler<WaveInEventArgs>? DataAvailable;
         public event EventHandler<StoppedEventArgs>? RecordingStopped { add { } remove { } }
         public void StartRecording() { }

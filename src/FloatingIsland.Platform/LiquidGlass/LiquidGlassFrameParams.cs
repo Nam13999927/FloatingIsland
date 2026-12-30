@@ -150,4 +150,5 @@ public readonly struct LiquidGlassFrameInput
     public float HoverIntensity { get; init; }
     public float ShadowOpacity { get; init; } = 1.0f;
     public float TimeSec { get; init; }
+    public bool UseTightCollapsedCache { get; init; }
 }

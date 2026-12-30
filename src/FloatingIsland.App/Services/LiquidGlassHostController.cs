@@ -137,7 +137,14 @@ public sealed class LiquidGlassHostController : IDisposable
         _paused = true;
         _staticSinceElapsed = null;
         _renderer?.HideWindow();
-        _trimState.OnPause(!_disposed && _renderer?.IsActive == true, GetMonotonicElapsed(), () => _renderer!.TrimGraphicsMemory());
+        if (!_disposed && _renderer?.IsActive == true)
+        {
+            var now = GetMonotonicElapsed();
+            if (_renderer.SuspendCaptureForPause())
+                _trimState.MarkTrimmed(now);
+            else if (!_renderer.IsCaptureSuspended)
+                _trimState.OnPause(isActive: true, now, () => _renderer.TrimGraphicsMemory());
+        }
         UnhookRendering();
         _idleTimer.Stop();
     }
@@ -233,9 +240,28 @@ public sealed class LiquidGlassHostController : IDisposable
         EnterActiveMode();
     }
 
+    internal static bool ShouldPauseForPowerMode(PowerModes mode) =>
+        mode == PowerModes.Suspend;
+
+    internal static bool ShouldPauseForSessionSwitch(SessionSwitchReason reason) =>
+        reason == SessionSwitchReason.SessionLock;
+
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (_disposed || e.Mode != PowerModes.Resume)
+        if (_disposed)
+            return;
+
+        if (ShouldPauseForPowerMode(e.Mode))
+        {
+            _dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                    Pause();
+            });
+            return;
+        }
+
+        if (e.Mode != PowerModes.Resume)
             return;
 
         _dispatcher.BeginInvoke(() =>
@@ -247,7 +273,20 @@ public sealed class LiquidGlassHostController : IDisposable
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        if (_disposed || e.Reason != SessionSwitchReason.SessionUnlock)
+        if (_disposed)
+            return;
+
+        if (ShouldPauseForSessionSwitch(e.Reason))
+        {
+            _dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                    Pause();
+            });
+            return;
+        }
+
+        if (e.Reason != SessionSwitchReason.SessionUnlock)
             return;
 
         _dispatcher.BeginInvoke(() =>
@@ -316,6 +355,12 @@ public sealed class LiquidGlassHostController : IDisposable
         public void OnFrameRendered()
         {
             TrimmedSinceLastRender = false;
+        }
+
+        public void MarkTrimmed(TimeSpan now)
+        {
+            LastTrimElapsed = now;
+            TrimmedSinceLastRender = true;
         }
 
         public bool OnPause(bool isActive, TimeSpan now, Func<bool> trimAction)

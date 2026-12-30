@@ -7,6 +7,7 @@
     <!-- Obsidian Palette & Elevation (unified across Island, Settings, and secondary windows) -->
     <Color x:Key="NotchBgColor">#0C0C0F</Color>
     <Color x:Key="ShellRimColor">#14FFFFFF</Color>
+    <Color x:Key="ArtworkRimColor">#2EFFFFFF</Color>
     <Color x:Key="SidebarBgColor">#131318</Color>
     <Color x:Key="CardBgColor">#1A1A21</Color>
     <Color x:Key="MediaCardBgColor">#1A1A21</Color>
@@ -60,6 +61,7 @@
     <!-- Brushes -->
     <SolidColorBrush x:Key="NotchBgBrush" Color="{StaticResource NotchBgColor}" />
     <SolidColorBrush x:Key="ShellRimBrush" Color="{StaticResource ShellRimColor}" />
+    <SolidColorBrush x:Key="ArtworkRimBrush" Color="{StaticResource ArtworkRimColor}" />
     <SolidColorBrush x:Key="SidebarBgBrush" Color="{StaticResource SidebarBgColor}" />
     <SolidColorBrush x:Key="CardBgBrush" Color="{StaticResource CardBgColor}" />
     <SolidColorBrush x:Key="MediaCardBgBrush" Color="{StaticResource MediaCardBgColor}" />

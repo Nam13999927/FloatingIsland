@@ -31,8 +31,10 @@ public readonly record struct SmtcSample(
 public sealed class MediaTimelineClock
 {
     public const long TicksPerMs = 10_000L;
-    public const long DeadbandTicks = 100L * TicksPerMs;
-    public const long SlewMaxTicks = 2_000L * TicksPerMs;
+    public const long DeadbandTicks = 80L * TicksPerMs;
+    public const long ActiveSlewDeadbandTicks = 120L * TicksPerMs;
+    public const long ForwardSnapThresholdTicks = 850L * TicksPerMs;
+    public const long SlewMaxTicks = 1_200L * TicksPerMs;
     public const long ConfirmToleranceTicks = 500L * TicksPerMs;
     public const long MinSlewDurationMs = 350L;
     public const long BufferingStuckThresholdMs = 450L;
@@ -40,7 +42,9 @@ public sealed class MediaTimelineClock
     public const long LocalSeekGraceMs = 700L;
     public const int CoarseStabilizerWindowSize = 8;
     public const long CoarseStabilizerResetJumpTicks = 1_500L * TicksPerMs;
-    public const double MaxSlewRateDelta = 0.25;
+    public const double SmallSlewRateDelta = 0.08;
+    public const double ModerateMaxSlewRateDelta = 0.16;
+    public const double SlewRateRampSpanMs = 600.0;
     public const double MinPlaybackRate = 0.25;
     public const double MaxPlaybackRate = 4.0;
 
@@ -435,7 +439,7 @@ public sealed class MediaTimelineClock
         _lastAcceptedRawPos = sample.RawPositionTicks;
 
         // Large forward seek: snap immediately.
-        if (deltaFromTarget > SlewMaxTicks)
+        if (deltaFromTarget > ForwardSnapThresholdTicks)
         {
             _anchor = new ClockAnchor(
                 IsPlaying: true,
@@ -450,7 +454,13 @@ public sealed class MediaTimelineClock
         }
 
         // Small jitter within deadband: ignore unless playback rate changed.
-        if (Math.Abs(deltaFromTarget) <= DeadbandTicks)
+        // Use a slightly wider hysteresis band while a slew is already in flight so
+        // normal SMTC polling jitter does not repeatedly reset SmoothStep01 back to u=0.
+        bool slewInFlight = _anchor.SlewTargetTicks != 0 &&
+                            _anchor.SlewDurationMs > 0 &&
+                            sample.NowMonotonicMs < _anchor.AnchorMonotonicMs + _anchor.SlewDurationMs;
+        long effectiveDeadband = slewInFlight ? ActiveSlewDeadbandTicks : DeadbandTicks;
+        if (Math.Abs(deltaFromTarget) <= effectiveDeadband)
         {
             if (!rateChanged)
                 return _anchor;
@@ -467,7 +477,7 @@ public sealed class MediaTimelineClock
             return _anchor;
         }
 
-        // Moderate drift (100ms..2000ms): smooth monotonic SmoothStep slew (zero backward visual jump).
+        // Moderate drift (80ms..1200ms): smooth monotonic SmoothStep slew (zero backward visual jump).
         long newSlewTicks = smtcPos - renderedNow;
         _anchor = new ClockAnchor(
             IsPlaying: true,
@@ -595,7 +605,9 @@ public sealed class MediaTimelineClock
             return 0;
 
         double safeRate = SanitizePlaybackRate(rate);
-        double needed = (1.5 * absSlewMs) / (safeRate * MaxSlewRateDelta);
+        double u = Math.Clamp((absSlewMs - 80.0) / SlewRateRampSpanMs, 0.0, 1.0);
+        double rateDelta = SmallSlewRateDelta + (ModerateMaxSlewRateDelta - SmallSlewRateDelta) * u;
+        double needed = (1.5 * absSlewMs) / (safeRate * rateDelta);
         return Math.Max(MinSlewDurationMs, (long)Math.Ceiling(needed));
     }
 

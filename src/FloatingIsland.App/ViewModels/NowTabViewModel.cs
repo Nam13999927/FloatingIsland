@@ -138,6 +138,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     private byte[]? _lastThumbBytes;
     private string _lastThumbHash = string.Empty;
     private int _paletteRequestId;
+    private string? _lastSpectrumArtworkThumbHash;
     private CancellationTokenSource? _lyricsCts;
     private IReadOnlyList<LyricLine> _rawLyricLines = Array.Empty<LyricLine>();
     private bool _isPanelExpanded;
@@ -165,8 +166,9 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _mediaProgressPercent;
     [ObservableProperty] private string _elapsedTimeText = "0:00";
     [ObservableProperty] private string _durationTimeText = "--:--";
-    [ObservableProperty] private float[] _spectrumLevels = new[] { 0.2f, 0.45f, 0.65f, 0.3f };
+    [ObservableProperty] private float[] _spectrumLevels = new float[AppleWaveformAnalyzer.BandCount];
     [ObservableProperty] private IReadOnlyList<Color> _adaptiveSpectrumColors = DefaultSpectrumColors;
+    [ObservableProperty] private ImageSource? _spectrumArtwork;
     [ObservableProperty] private bool _isMusicSpectrumEnabled = true;
     [ObservableProperty] private bool _showSpectrumOnUltraThin;
 
@@ -579,12 +581,15 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
 
         if (_latestTrack.ThumbnailBytes is { Length: > 0 })
         {
-            ExtractPaletteAsync(_latestTrack.ThumbnailBytes);
+            if (SpectrumArtwork is null || !string.Equals(_lastSpectrumArtworkThumbHash, _lastThumbHash, StringComparison.Ordinal))
+                ExtractPaletteAsync(_latestTrack.ThumbnailBytes, _lastThumbHash);
         }
         else
         {
             Interlocked.Increment(ref _paletteRequestId);
             AdaptiveSpectrumColors = DefaultSpectrumColors;
+            _lastSpectrumArtworkThumbHash = null;
+            SpectrumArtwork = null;
         }
 
         if (!_settings.LyricsSyncEnabled)
@@ -955,7 +960,7 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                     {
                         _lastThumbHash = hash;
                         AlbumArt = DecodeImage(track.ThumbnailBytes);
-                        ExtractPaletteAsync(track.ThumbnailBytes);
+                        ExtractPaletteAsync(track.ThumbnailBytes, hash);
                     }
                 }
             }
@@ -966,6 +971,8 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 AlbumArt = null;
                 Interlocked.Increment(ref _paletteRequestId);
                 AdaptiveSpectrumColors = DefaultSpectrumColors;
+                _lastSpectrumArtworkThumbHash = null;
+                SpectrumArtwork = null;
             }
 
             if (track.HasSession)
@@ -1235,9 +1242,10 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
             LayoutHeightHintChanged?.Invoke();
     }
 
-    private void ExtractPaletteAsync(byte[] thumbBytes)
+    private void ExtractPaletteAsync(byte[] thumbBytes, string? thumbHash = null)
     {
         int requestId = Interlocked.Increment(ref _paletteRequestId);
+        string? capturedHash = thumbHash ?? _lastThumbHash;
         _ = Task.Run(() =>
         {
             try
@@ -1259,11 +1267,29 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                 var extracted = AlbumPaletteExtractor.ExtractFourBarGradient(pixels, converted.PixelWidth, converted.PixelHeight);
                 var wpfColors = extracted.Select(c => Color.FromRgb(c.R, c.G, c.B)).ToArray();
 
+                var blurredBytes = WaveformArtworkProcessor.ProcessBgra32(pixels, converted.PixelWidth, converted.PixelHeight);
+                BitmapSource? blurredBitmap = null;
+                if (blurredBytes.Length == pixels.Length)
+                {
+                    blurredBitmap = BitmapSource.Create(
+                        converted.PixelWidth,
+                        converted.PixelHeight,
+                        96,
+                        96,
+                        PixelFormats.Bgra32,
+                        null,
+                        blurredBytes,
+                        stride);
+                    blurredBitmap.Freeze();
+                }
+
                 Application.Current?.Dispatcher.BeginInvoke(() =>
                 {
                     if (requestId != Volatile.Read(ref _paletteRequestId))
                         return;
                     AdaptiveSpectrumColors = wpfColors;
+                    _lastSpectrumArtworkThumbHash = blurredBitmap is not null ? capturedHash : null;
+                    SpectrumArtwork = blurredBitmap;
                 });
             }
             catch
@@ -1273,6 +1299,8 @@ public sealed partial class NowTabViewModel : ObservableObject, IDisposable
                     if (requestId != Volatile.Read(ref _paletteRequestId))
                         return;
                     AdaptiveSpectrumColors = DefaultSpectrumColors;
+                    _lastSpectrumArtworkThumbHash = null;
+                    SpectrumArtwork = null;
                 });
             }
         });

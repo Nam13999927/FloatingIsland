@@ -29,6 +29,8 @@ public sealed class LiquidGlassRenderer : IDisposable
         maxFailures: 3,
         window: TimeSpan.FromSeconds(10),
         retryCooldown: TimeSpan.FromMilliseconds(500));
+    private readonly LiquidGlassCacheTierPolicy _cacheTierPolicy = new();
+    private readonly System.Diagnostics.Stopwatch _tierClock = System.Diagnostics.Stopwatch.StartNew();
 
     // Pre-allocated D3D11 binding arrays to eliminate per-frame heap allocations
     private readonly ID3D11ShaderResourceView[] _srv1 = new ID3D11ShaderResourceView[1];
@@ -96,12 +98,15 @@ public sealed class LiquidGlassRenderer : IDisposable
     private bool _hasSampledLuminanceOnce;
     private bool _lumaReadbackPending;
     private bool _hasRenderedOnce;
+    private bool _isCaptureSuspended;
+    private bool _pendingTightShrink;
     private string? _monitorDeviceName;
     private RectPx _monitorBoundsPx;
     private volatile string? _pendingDegradedReason;
     private bool _disposed;
 
     public bool IsActive { get; private set; }
+    public bool IsCaptureSuspended => _isCaptureSuspended;
     public LiquidGlassFrameOutcome LastFrameOutcome { get; private set; } = LiquidGlassFrameOutcome.UnavailableOrFailed;
     public CaptureBackendKind ActiveBackend => _capture?.BackendKind ?? CaptureBackendKind.None;
     public string? FallbackReason { get; private set; }
@@ -119,6 +124,9 @@ public sealed class LiquidGlassRenderer : IDisposable
         _monitorDeviceName = monitorDeviceName;
         _monitorBoundsPx = monitorBoundsPx;
         _recovery.Reset();
+        _cacheTierPolicy.Reset();
+        _isCaptureSuspended = false;
+        _pendingTightShrink = false;
         _pendingDegradedReason = null;
         _hasSampledLuminanceOnce = false;
         _lumaReadbackPending = false;
@@ -227,6 +235,21 @@ public sealed class LiquidGlassRenderer : IDisposable
         _backdropWindow?.Hide();
     }
 
+    public bool SuspendCaptureForPause()
+    {
+        if (_disposed || !IsActive || _isCaptureSuspended)
+            return false;
+
+        ReplaceCapture(null);
+        ReleaseBlurTargets();
+        _hasRenderedOnce = false;
+        _lastLumaRoiLocalPx = RectPx.Empty;
+        _cacheTierPolicy.Reset();
+        _pendingTightShrink = false;
+        _isCaptureSuspended = true;
+        return TrimGraphicsMemory();
+    }
+
     public bool TrimGraphicsMemory()
     {
         if (_disposed || !IsActive || _device is null)
@@ -264,6 +287,14 @@ public sealed class LiquidGlassRenderer : IDisposable
                 Fail(pendingReason);
                 return false;
             }
+        }
+
+        // Normal wake from SuspendCaptureForPause(): recreate capture without penalizing _recovery
+        if (_isCaptureSuspended)
+        {
+            _isCaptureSuspended = false;
+            if (!RebuildCaptureForResume())
+                return false;
         }
 
         // Retry capture creation on cooldown after transient ACCESS_LOST (UAC, lock screen, mode switch)
@@ -312,9 +343,22 @@ public sealed class LiquidGlassRenderer : IDisposable
             return false;
 
         var canvasScreenPx = new RectPx(input.CanvasOriginScreenX, input.CanvasOriginScreenY, cw, ch);
-        var maxCacheRegionLocalPx = LiquidGlassMath.ComputeCropRoiPx(monitorBounds, canvasScreenPx, null, input.DpiScale, LiquidGlassMath.DefaultRoiMarginDip);
-        if (maxCacheRegionLocalPx.IsEmpty)
-            maxCacheRegionLocalPx = roiLocalPx;
+        var fullCanvasCacheLocalPx = LiquidGlassMath.ComputeCropRoiPx(monitorBounds, canvasScreenPx, null, input.DpiScale, LiquidGlassMath.DefaultRoiMarginDip);
+        if (fullCanvasCacheLocalPx.IsEmpty)
+            fullCanvasCacheLocalPx = roiLocalPx;
+
+        var cacheTier = _cacheTierPolicy.Evaluate(input.UseTightCollapsedCache, _tierClock.Elapsed, out bool transitionedToTight);
+        _pendingTightShrink = UpdatePendingTightShrink(_pendingTightShrink, cacheTier, transitionedToTight, framePresented: false);
+        bool shouldShrinkThisFrame = _pendingTightShrink;
+        var maxCacheRegionLocalPx = ComputeEffectiveCacheRegion(cacheTier, roiLocalPx, fullCanvasCacheLocalPx);
+
+        bool compactedForTightTier = false;
+        if (shouldShrinkThisFrame && _capture is not null)
+        {
+            compactedForTightTier = _capture.CompactCacheRegion(maxCacheRegionLocalPx);
+            if (compactedForTightTier)
+                _blurCacheValid = false;
+        }
 
         var acquire = _capture!.AcquireFrame(roiLocalPx, maxCacheRegionLocalPx, timeoutMs: 0);
         if (acquire.ShouldFallbackToWgc)
@@ -342,7 +386,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             input.Style != _lastBlurStyle;
 
         // Zero GPU shader passes when desktop behind ROI is static and nothing is animating/settling
-        if (_hasRenderedOnce && !forceRedraw && !blurParamsChanged && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
+        if (_hasRenderedOnce && !forceRedraw && !shouldShrinkThisFrame && !blurParamsChanged && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
         {
             LastFrameOutcome = LiquidGlassFrameOutcome.StaticUnchanged;
             return false;
@@ -371,7 +415,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             int halfH = Math.Max(2, cacheH / 2);
             int qW = Math.Max(2, cacheW / 4);
             int qH = Math.Max(2, cacheH / 4);
-            EnsureBlurTargets(halfW, halfH, qW, qH);
+            EnsureBlurTargets(halfW, halfH, qW, qH, allowShrink: shouldShrinkThisFrame);
 
             if (_sharpSourceSrv is null ||
                 _blurHalfARtv is null || _blurHalfASrv is null ||
@@ -605,6 +649,12 @@ public sealed class LiquidGlassRenderer : IDisposable
             }
             _hasRenderedOnce = true;
             LastFrameOutcome = LiquidGlassFrameOutcome.Rendered;
+
+            if (shouldShrinkThisFrame)
+            {
+                _pendingTightShrink = UpdatePendingTightShrink(_pendingTightShrink, cacheTier, transitionedToTight: false, framePresented: true);
+                TrimGraphicsMemory();
+            }
 
             if (acquire.HasNewFrame)
                 _recovery.RecordFrameSuccess();
@@ -852,20 +902,66 @@ public sealed class LiquidGlassRenderer : IDisposable
         return data;
     }
 
-    private void EnsureBlurTargets(int reqHalfW, int reqHalfH, int reqQW, int reqQH)
+    internal static bool UpdatePendingTightShrink(
+        bool currentPending,
+        LiquidGlassCacheTier tier,
+        bool transitionedToTight,
+        bool framePresented)
+    {
+        if (tier != LiquidGlassCacheTier.Tight)
+            return false;
+        if (framePresented)
+            return false;
+        return currentPending || transitionedToTight;
+    }
+
+    internal static RectPx ComputeEffectiveCacheRegion(
+        LiquidGlassCacheTier tier,
+        RectPx roiLocalPx,
+        RectPx fullCanvasCacheLocalPx)
+    {
+        return tier == LiquidGlassCacheTier.Tight && !roiLocalPx.IsEmpty
+            ? roiLocalPx
+            : fullCanvasCacheLocalPx;
+    }
+
+    internal static bool ShouldReallocateBlurTargets(
+        int reqHalfW,
+        int reqHalfH,
+        int reqQW,
+        int reqQH,
+        int allocHalfW,
+        int allocHalfH,
+        int allocQW,
+        int allocQH,
+        bool allowShrink)
+    {
+        if (allocHalfW <= 0 || allocHalfH <= 0 || allocQW <= 0 || allocQH <= 0)
+            return true;
+
+        bool needsGrow = reqHalfW > allocHalfW || reqHalfH > allocHalfH || reqQW > allocQW || reqQH > allocQH;
+        if (needsGrow)
+            return true;
+
+        if (!allowShrink)
+            return false;
+
+        return reqHalfW != allocHalfW || reqHalfH != allocHalfH || reqQW != allocQW || reqQH != allocQH;
+    }
+
+    private void EnsureBlurTargets(int reqHalfW, int reqHalfH, int reqQW, int reqQH, bool allowShrink = false)
     {
         if (_device is null)
             return;
 
         if (_blurHalfA is not null &&
-            reqHalfW <= _halfAllocW && reqHalfH <= _halfAllocH &&
-            reqQW <= _qAllocW && reqQH <= _qAllocH)
+            !ShouldReallocateBlurTargets(reqHalfW, reqHalfH, reqQW, reqQH, _halfAllocW, _halfAllocH, _qAllocW, _qAllocH, allowShrink))
             return;
 
-        int halfW = Math.Max(reqHalfW, _halfAllocW);
-        int halfH = Math.Max(reqHalfH, _halfAllocH);
-        int qW = Math.Max(reqQW, _qAllocW);
-        int qH = Math.Max(reqQH, _qAllocH);
+        int halfW = allowShrink ? reqHalfW : Math.Max(reqHalfW, _halfAllocW);
+        int halfH = allowShrink ? reqHalfH : Math.Max(reqHalfH, _halfAllocH);
+        int qW = allowShrink ? reqQW : Math.Max(reqQW, _qAllocW);
+        int qH = allowShrink ? reqQH : Math.Max(reqQH, _qAllocH);
 
         ReleaseBlurTargets();
 
@@ -917,6 +1013,39 @@ public sealed class LiquidGlassRenderer : IDisposable
         }
 
         ReplaceCapture(wgc);
+        _recovery.MarkRebuildSucceeded();
+        return true;
+    }
+
+    private bool RebuildCaptureForResume()
+    {
+        if (_device is null)
+            return false;
+
+        return RebuildCaptureForResumeCore(() =>
+        {
+            var created = BackdropCaptureFactory.Create(_device, _monitorDeviceName, _monitorBoundsPx, out string? reason);
+            return (created, reason);
+        }, DateTimeOffset.UtcNow);
+    }
+
+    internal bool RebuildCaptureForResumeCore(
+        Func<(IBackdropCaptureSource? Source, string? Reason)> factory,
+        DateTimeOffset now)
+    {
+        ReplaceCapture(null);
+        var (rebuilt, reason) = factory();
+        if (rebuilt is null)
+        {
+            FallbackReason = reason;
+            // Record recovery failure without synchronously invoking BackdropCaptureFactory.Create a second time.
+            if (!_recovery.RecordRebuildAttempt(now, out bool tripped) && tripped)
+                Fail("Mất kết nối chụp nền GPU liên tục; đã chuyển sang nền kính tĩnh.");
+            return false;
+        }
+
+        ReplaceCapture(rebuilt);
+        _monitorBoundsPx = rebuilt.MonitorBoundsPx;
         _recovery.MarkRebuildSucceeded();
         return true;
     }
@@ -1016,6 +1145,9 @@ public sealed class LiquidGlassRenderer : IDisposable
     private void DisposeResources()
     {
         IsActive = false;
+        _isCaptureSuspended = false;
+        _pendingTightShrink = false;
+        _cacheTierPolicy.Reset();
         ReplaceCapture(null);
         ReleaseBlurTargets();
 

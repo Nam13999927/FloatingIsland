@@ -489,6 +489,59 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         _textureGeneration++;
     }
 
+    public bool CompactCacheRegion(RectPx targetRegionLocalPx)
+    {
+        if (_disposed || _cachedFrameTex is null || _cachedRegionLocalPx.IsEmpty)
+            return false;
+
+        int left = Math.Clamp(targetRegionLocalPx.Left, _cachedRegionLocalPx.Left, _cachedRegionLocalPx.Right);
+        int top = Math.Clamp(targetRegionLocalPx.Top, _cachedRegionLocalPx.Top, _cachedRegionLocalPx.Bottom);
+        int right = Math.Clamp(targetRegionLocalPx.Right, left, _cachedRegionLocalPx.Right);
+        int bottom = Math.Clamp(targetRegionLocalPx.Bottom, top, _cachedRegionLocalPx.Bottom);
+        int targetW = right - left;
+        int targetH = bottom - top;
+        if (targetW < 4 || targetH < 4)
+            return false;
+
+        var cur = _cachedFrameTex.Description;
+        if (targetW >= (int)cur.Width && targetH >= (int)cur.Height)
+            return false;
+
+        try
+        {
+            var copyDesc = new Texture2DDescription
+            {
+                Width = (uint)targetW,
+                Height = (uint)targetH,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.B8G8R8A8_UNorm,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.ShaderResource,
+                CPUAccessFlags = CpuAccessFlags.None,
+                MiscFlags = ResourceOptionFlags.None
+            };
+
+            var tightTex = _device.CreateTexture2D(copyDesc);
+            int srcOffsetX = left - _cachedRegionLocalPx.Left;
+            int srcOffsetY = top - _cachedRegionLocalPx.Top;
+            var srcBox = new Box(srcOffsetX, srcOffsetY, 0, srcOffsetX + targetW, srcOffsetY + targetH, 1);
+            _device.ImmediateContext.CopySubresourceRegion(tightTex, 0, 0, 0, 0, _cachedFrameTex, 0, srcBox);
+
+            var oldTex = _cachedFrameTex;
+            _cachedFrameTex = tightTex;
+            _cachedRegionLocalPx = new RectPx(left, top, targetW, targetH);
+            _textureGeneration++;
+            oldTex.Dispose();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private void ReleaseCurrentFrame()
     {
         if (!_frameAcquired || _duplication is null)

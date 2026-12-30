@@ -16,6 +16,7 @@ public readonly record struct HighContrastSystemColors(
 public sealed record IslandThemePalette(
     ArgbColor NotchBg,
     ArgbColor ShellRim,
+    ArgbColor ArtworkRim,
     ArgbColor SidebarBg,
     ArgbColor CardBg,
     ArgbColor MediaCardBg,
@@ -55,6 +56,7 @@ public static class ThemePaletteBuilder
     private static readonly IslandThemePalette ObsidianPalette = new(
         NotchBg: new(0xFF, 0x0C, 0x0C, 0x0F),
         ShellRim: new(0x14, 0xFF, 0xFF, 0xFF),
+        ArtworkRim: new(0x2E, 0xFF, 0xFF, 0xFF),
         SidebarBg: new(0xFF, 0x13, 0x13, 0x18),
         CardBg: new(0xFF, 0x1A, 0x1A, 0x21),
         MediaCardBg: new(0xFF, 0x1A, 0x1A, 0x21),
@@ -90,6 +92,7 @@ public static class ThemePaletteBuilder
     private static readonly IslandThemePalette MidnightGlassPalette = new(
         NotchBg: new(0xE0, 0x12, 0x12, 0x1A),
         ShellRim: new(0x29, 0xFF, 0xFF, 0xFF),
+        ArtworkRim: new(0x33, 0xFF, 0xFF, 0xFF),
         SidebarBg: new(0xB8, 0x18, 0x18, 0x22),
         CardBg: new(0xC4, 0x1E, 0x1E, 0x28),
         MediaCardBg: new(0xC4, 0x1E, 0x1E, 0x28),
@@ -126,6 +129,7 @@ public static class ThemePaletteBuilder
     {
         NotchBg = Opaque(MidnightGlassPalette.NotchBg),
         ShellRim = new(0xFF, 0x3A, 0x3A, 0x48),
+        ArtworkRim = new(0xFF, 0x46, 0x46, 0x56),
         SidebarBg = Opaque(MidnightGlassPalette.SidebarBg),
         CardBg = Opaque(MidnightGlassPalette.CardBg),
         MediaCardBg = Opaque(MidnightGlassPalette.MediaCardBg),
@@ -144,6 +148,7 @@ public static class ThemePaletteBuilder
     private static readonly IslandThemePalette LiquidGlassPalette = new(
         NotchBg: new(0xD8, 0x10, 0x12, 0x18),
         ShellRim: new(0x42, 0xFF, 0xFF, 0xFF),
+        ArtworkRim: new(0x38, 0xFF, 0xFF, 0xFF),
         SidebarBg: new(0x66, 0x0C, 0x10, 0x18),
         CardBg: new(0x66, 0x0E, 0x12, 0x1B),
         MediaCardBg: new(0x70, 0x10, 0x14, 0x1E),
@@ -180,6 +185,7 @@ public static class ThemePaletteBuilder
     {
         NotchBg = Opaque(LiquidGlassPalette.NotchBg),
         ShellRim = new(0xFF, 0x44, 0x4A, 0x5A),
+        ArtworkRim = new(0xFF, 0x4C, 0x52, 0x62),
         SidebarBg = new(0xFF, 0x16, 0x19, 0x22),
         CardBg = new(0xFF, 0x1D, 0x21, 0x2C),
         MediaCardBg = new(0xFF, 0x20, 0x24, 0x30),
@@ -221,6 +227,7 @@ public static class ThemePaletteBuilder
         return new IslandThemePalette(
             NotchBg: window,
             ShellRim: rim,
+            ArtworkRim: rim,
             SidebarBg: window,
             CardBg: window,
             MediaCardBg: window,

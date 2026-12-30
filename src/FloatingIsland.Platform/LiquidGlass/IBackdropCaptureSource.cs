@@ -27,5 +27,6 @@ public interface IBackdropCaptureSource : IDisposable
     CaptureBackendKind BackendKind { get; }
     RectPx MonitorBoundsPx { get; }
     BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0);
+    bool CompactCacheRegion(RectPx targetRegionLocalPx) => false;
     event Action<string>? CaptureDegraded;
 }
