@@ -67,8 +67,8 @@ public sealed class MicPrivacyService : IDisposable
         {
             if (_disposed || _cts is not null)
                 return;
-            _cts = new CancellationTokenSource();
-            var ct = _cts.Token;
+            var cts = new CancellationTokenSource();
+            _cts = cts;
 
             if (_useDefaultSnapshotReader)
             {
@@ -77,7 +77,7 @@ public sealed class MicPrivacyService : IDisposable
                 _hklmMonitor = new RegistryKeyChangeMonitor(RegistryHive.LocalMachine, ConsentStorePath, ScheduleDebouncedPoll);
             }
 
-            _pollTask = Task.Run(() => PollLoopAsync(ct), ct);
+            _pollTask = Task.Run(() => PollLoopAsync(cts));
         }
     }
 
@@ -107,7 +107,6 @@ public sealed class MicPrivacyService : IDisposable
         if (cts is not null)
         {
             try { cts.Cancel(); } catch { }
-            cts.Dispose();
         }
 
         DisposeEnumerator();
@@ -238,8 +237,9 @@ public sealed class MicPrivacyService : IDisposable
         }
     }
 
-    private async Task PollLoopAsync(CancellationToken ct)
+    private async Task PollLoopAsync(CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         try
         {
             PollOnce();
@@ -255,6 +255,14 @@ public sealed class MicPrivacyService : IDisposable
         catch (OperationCanceledException)
         {
             // Normal shutdown
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown race guard
+        }
+        finally
+        {
+            cts.Dispose();
         }
     }
 

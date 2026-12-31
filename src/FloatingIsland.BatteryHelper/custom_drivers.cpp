@@ -198,10 +198,13 @@ private:
                     }
                     if (cp >= 0xD800 && cp <= 0xDBFF && pos_ + 2 <= s_.size() &&
                         s_[pos_] == '\\' && s_[pos_ + 1] == 'u') {
+                        const size_t savedPos = pos_;
                         pos_ += 2;
                         std::uint32_t low = 0;
                         if (ParseHex4(low) && low >= 0xDC00 && low <= 0xDFFF) {
                             cp = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
+                        } else {
+                            pos_ = savedPos;
                         }
                     }
                     AppendUtf8(out, cp);
@@ -836,8 +839,9 @@ static bool ParseDriverJson(const std::string& text, std::shared_ptr<CustomDrive
     if (const auto* scEl = rEl->Get("percentScale"); scEl && scEl->type == JsonValue::Type::Object) {
         const auto* mn = scEl->Get("minRaw");
         const auto* mx = scEl->Get("maxRaw");
-        if (!mn || !mx || mn->type != JsonValue::Type::Int || mx->type != JsonValue::Type::Int || mx->intVal <= mn->intVal) {
-            error = "response.percentScale cần minRaw < maxRaw.";
+        if (!mn || !mx || mn->type != JsonValue::Type::Int || mx->type != JsonValue::Type::Int ||
+            mn->intVal < -1000000 || mx->intVal > 1000000 || mx->intVal <= mn->intVal) {
+            error = "response.percentScale cần minRaw < maxRaw trong khoảng [-1000000..1000000].";
             return false;
         }
         r.hasPercentScale = true;
@@ -1156,7 +1160,10 @@ static bool ExtractResponse(const std::vector<BYTE>& rawBuf, const ResponseRule&
         if (it == r.valueMap.end()) return false;
         pct = std::clamp(it->second, 0, 100);
     } else if (r.hasPercentScale) {
-        double frac = static_cast<double>(rawVal - r.minRaw) / static_cast<double>(r.maxRaw - r.minRaw);
+        if (r.maxRaw <= r.minRaw) return false;
+        double span = static_cast<double>(r.maxRaw) - static_cast<double>(r.minRaw);
+        double frac = (static_cast<double>(rawVal) - static_cast<double>(r.minRaw)) / span;
+        if (!std::isfinite(frac)) return false;
         pct = std::clamp(static_cast<int>(std::lround(frac * 100.0)), 0, 100);
     } else {
         // Reject unscaled garbage bytes > 100 instead of clamping to 100%.

@@ -564,8 +564,31 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
                 }
             });
         }
+        catch (OperationCanceledException)
+        {
+            CompleteActiveSend(cts, () =>
+            {
+                ActiveProgressPercent = 0;
+                ActiveTransferLabel = string.Empty;
+                ShowStatusNotice("Cancelled");
+            });
+        }
+        catch (Exception ex)
+        {
+            CompleteActiveSend(cts, () =>
+            {
+                ActiveProgressPercent = 0;
+                ActiveTransferLabel = string.Empty;
+                ShowStatusNotice($"Send failed: {ex.Message}");
+            });
+        }
         finally
         {
+            if (ReferenceEquals(_activeSendCts, cts))
+            {
+                IsSending = false;
+                _activeSendCts = null;
+            }
             cts.Dispose();
         }
     }
@@ -654,8 +677,34 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
             });
             return msg;
         }
+        catch (OperationCanceledException)
+        {
+            CompleteActiveSend(cts, () =>
+            {
+                ActiveProgressPercent = 0;
+                ActiveTransferLabel = string.Empty;
+                ShowStatusNotice("Cancelled");
+            });
+            return "Cancelled";
+        }
+        catch (Exception ex)
+        {
+            var msg = $"Error: {ex.Message}";
+            CompleteActiveSend(cts, () =>
+            {
+                ActiveProgressPercent = 0;
+                ActiveTransferLabel = string.Empty;
+                ShowStatusNotice(msg);
+            });
+            return msg;
+        }
         finally
         {
+            if (ReferenceEquals(_activeSendCts, cts))
+            {
+                IsSending = false;
+                _activeSendCts = null;
+            }
             cts.Dispose();
         }
     }
@@ -731,8 +780,34 @@ public sealed partial class LocalSendTabViewModel : ObservableObject
             });
             return outcome;
         }
+        catch (OperationCanceledException)
+        {
+            CompleteActiveSend(cts, () =>
+            {
+                ActiveProgressPercent = 0;
+                ActiveTransferLabel = string.Empty;
+                ShowStatusNotice("Cancelled");
+            });
+            return "Cancelled";
+        }
+        catch (Exception ex)
+        {
+            string outcome = $"Error: {ex.Message}";
+            CompleteActiveSend(cts, () =>
+            {
+                ActiveProgressPercent = 0;
+                ActiveTransferLabel = string.Empty;
+                ShowStatusNotice(outcome);
+            });
+            return outcome;
+        }
         finally
         {
+            if (ReferenceEquals(_activeSendCts, cts))
+            {
+                IsSending = false;
+                _activeSendCts = null;
+            }
             cts.Dispose();
         }
     }

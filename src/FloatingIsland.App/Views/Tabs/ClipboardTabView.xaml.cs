@@ -110,13 +110,20 @@ public partial class ClipboardTabView : UserControl
             return;
         }
 
-        if (vm.Peers.Count == 1)
+        try
         {
-            await vm.SendItemToPeerAsync(item, vm.Peers[0]);
+            if (vm.Peers.Count == 1)
+            {
+                await vm.SendItemToPeerAsync(item, vm.Peers[0]);
+            }
+            else if (vm.Peers.Count == 0)
+            {
+                vm.ShowBanner("No LocalSend devices");
+            }
         }
-        else if (vm.Peers.Count == 0)
+        catch (Exception ex)
         {
-            vm.ShowBanner("No LocalSend devices");
+            vm.ShowBanner($"Send failed: {ex.Message}");
         }
     }
 
@@ -183,7 +190,11 @@ public partial class ClipboardTabView : UserControl
                 {
                     var selected = peer;
                     var mi = new MenuItem { Header = $"Send to {selected.Alias} ({selected.IpAddress})", Tag = selected };
-                    mi.Click += async (_, _) => await vm.SendItemToPeerAsync(item, selected);
+                    mi.Click += async (_, _) =>
+                    {
+                        try { await vm.SendItemToPeerAsync(item, selected); }
+                        catch (Exception ex) { vm.ShowBanner($"Send failed: {ex.Message}"); }
+                    };
                     sendMenu.Items.Add(mi);
                 }
             }

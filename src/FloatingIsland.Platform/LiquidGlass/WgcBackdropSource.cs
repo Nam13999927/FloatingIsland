@@ -85,6 +85,26 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         CaptureDegraded?.Invoke("Cửa sổ/màn hình chụp WGC đã đóng.");
     }
 
+    internal static bool TryCheckGraphicsCaptureSupported(Func<bool> isSupportedProbe, out string? reason)
+    {
+        try
+        {
+            if (!isSupportedProbe())
+            {
+                reason = "Thiết bị không hỗ trợ Windows Graphics Capture.";
+                return false;
+            }
+
+            reason = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            reason = $"Không thể kiểm tra hỗ trợ Windows Graphics Capture: {ex.Message}";
+            return false;
+        }
+    }
+
     public static WgcBackdropSource? TryCreate(
         ID3D11Device device,
         RectPx monitorBoundsPx,
@@ -98,11 +118,8 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
             return null;
         }
 
-        if (!GraphicsCaptureSession.IsSupported())
-        {
-            reason = "Thiết bị không hỗ trợ Windows Graphics Capture.";
+        if (!TryCheckGraphicsCaptureSupported(GraphicsCaptureSession.IsSupported, out reason))
             return null;
-        }
 
         IDirect3DDevice? winrtDevice = null;
         Direct3D11CaptureFramePool? framePool = null;
@@ -363,7 +380,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
         _textureGeneration++;
     }
 
-    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0)
+    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0, bool forceRefresh = false)
     {
         Direct3D11CaptureFrame? frame;
         lock (_sync)
@@ -378,7 +395,7 @@ public sealed class WgcBackdropSource : IBackdropCaptureSource
             return new BackdropAcquireResult(
                 true,
                 false,
-                false,
+                forceRefresh && _uiLatestTexture is not null,
                 false,
                 false,
                 _uiLatestTexture,

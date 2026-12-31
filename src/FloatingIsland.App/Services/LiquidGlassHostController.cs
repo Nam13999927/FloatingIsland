@@ -162,6 +162,7 @@ public sealed class LiquidGlassHostController : IDisposable
         if (!_renderer.IsActive)
             return;
 
+        _renderer.RequestBackdropRefresh();
         RenderAnimationFrameNow();
         EnterActiveMode();
     }
@@ -192,6 +193,16 @@ public sealed class LiquidGlassHostController : IDisposable
         _forceNextFrame = true;
         if (!_disposed && !_paused && _renderer?.IsActive == true)
             EnterActiveMode();
+    }
+
+    public void RequestBackdropRefresh()
+    {
+        if (_disposed || _paused || _renderer is null || !_renderer.IsActive)
+            return;
+
+        _renderer.RequestBackdropRefresh();
+        _staticSinceElapsed = null;
+        SetIdleTimerInterval(ActiveIdleInterval);
     }
 
     /// <summary>

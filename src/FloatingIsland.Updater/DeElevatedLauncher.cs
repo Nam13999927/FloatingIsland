@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 
 namespace FloatingIsland.Updater;
 
@@ -77,7 +78,7 @@ internal static class DeElevatedLauncher
         IntPtr hToken,
         uint dwLogonFlags,
         string? lpApplicationName,
-        string? lpCommandLine,
+        StringBuilder? lpCommandLine,
         uint dwCreationFlags,
         IntPtr lpEnvironment,
         string? lpCurrentDirectory,
@@ -210,7 +211,7 @@ internal static class DeElevatedLauncher
                 cb = Marshal.SizeOf<STARTUPINFO>(),
                 lpDesktop = @"winsta0\default"
             };
-            string cmdLine = $"\"{exePath}\"";
+            var cmdLine = new StringBuilder($"\"{exePath}\"");
             bool ok = CreateProcessWithTokenW(
                 primaryToken,
                 LOGON_WITH_PROFILE,
@@ -249,23 +250,36 @@ internal static class DeElevatedLauncher
 
     private static bool TryLaunchViaShellCom(string exePath, string workingDir, Action<string> log)
     {
+        object? shellObj = null;
+        object? windowsObj = null;
+        object? desktopObj = null;
+        object? docObj = null;
+        object? shellAppObj = null;
         try
         {
             Type? shellWindowsType = Type.GetTypeFromProgID("Shell.Application");
             if (shellWindowsType is null)
                 return false;
 
-            dynamic shell = Activator.CreateInstance(shellWindowsType)!;
-            var windows = shell.Windows();
+            shellObj = Activator.CreateInstance(shellWindowsType);
+            if (shellObj is null)
+                return false;
+            dynamic shell = shellObj;
+            windowsObj = shell.Windows();
+            dynamic windows = windowsObj;
             // Find Desktop IShellDispatch2
-            var desktop = windows.FindWindowSW(0, Type.Missing, 8 /* SWC_DESKTOP */, out int _, 1 /* SWFO_NEEDDISPATCH */);
-            if (desktop is null)
+            desktopObj = windows.FindWindowSW(0, Type.Missing, 8 /* SWC_DESKTOP */, out int _, 1 /* SWFO_NEEDDISPATCH */);
+            if (desktopObj is null)
             {
                 log("De-elevate COM: desktop window dispatch not found.");
                 return false;
             }
 
-            dynamic shellApp = desktop.Document.Application;
+            dynamic desktop = desktopObj;
+            docObj = desktop.Document;
+            dynamic doc = docObj;
+            shellAppObj = doc.Application;
+            dynamic shellApp = shellAppObj;
             shellApp.ShellExecute(exePath, string.Empty, workingDir, "open", 1);
             log("De-elevate SUCCESS via IShellDispatch2.ShellExecute.");
             return true;
@@ -274,6 +288,22 @@ internal static class DeElevatedLauncher
         {
             log($"De-elevate exception (COM): {ex.GetType().Name}: {ex.Message}");
             return false;
+        }
+        finally
+        {
+            ReleaseComObjectSafe(shellAppObj);
+            ReleaseComObjectSafe(docObj);
+            ReleaseComObjectSafe(desktopObj);
+            ReleaseComObjectSafe(windowsObj);
+            ReleaseComObjectSafe(shellObj);
+        }
+    }
+
+    private static void ReleaseComObjectSafe(object? obj)
+    {
+        if (obj is not null && Marshal.IsComObject(obj))
+        {
+            try { Marshal.ReleaseComObject(obj); } catch { }
         }
     }
 }

@@ -116,7 +116,7 @@ public static class UpdateSupervisorLauncher
         {
             FileName = copiedHelper,
             Arguments = args,
-            WorkingDirectory = tempDir,
+            WorkingDirectory = Environment.SystemDirectory,
             UseShellExecute = true,
             WindowStyle = ProcessWindowStyle.Hidden
         };

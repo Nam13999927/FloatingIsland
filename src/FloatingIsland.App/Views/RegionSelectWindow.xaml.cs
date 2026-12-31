@@ -210,6 +210,15 @@ public partial class RegionSelectWindow : Window
         }
     }
 
+    private static readonly SolidColorBrush DefaultSelectionBorderBrush = CreateDefaultSelectionBorderBrush();
+
+    private static SolidColorBrush CreateDefaultSelectionBorderBrush()
+    {
+        var b = new SolidColorBrush(Color.FromArgb(242, 255, 255, 255));
+        b.Freeze();
+        return b;
+    }
+
     private void UpdateVisuals(PixelRect? selectionPx)
     {
         var (scaleX, scaleY) = GetDpiScale();
@@ -240,7 +249,7 @@ public partial class RegionSelectWindow : Window
         SelectionBorder.Height = hDip;
         SelectionBorder.BorderBrush = _mode == RegionSelectionMode.RecordRegion
             ? (Brush)FindResource("AccentRedBrush")
-            : new SolidColorBrush(Color.FromArgb(242, 255, 255, 255));
+            : DefaultSelectionBorderBrush;
         SelectionBorder.Visibility = Visibility.Visible;
 
         SizeText.Text = _mode == RegionSelectionMode.ScreenshotWindow && _hoveredWindow is not null && !string.IsNullOrWhiteSpace(_hoveredWindow.Title)

@@ -472,7 +472,15 @@ public sealed class HookConfigManager
             if (!File.Exists(path))
                 return false;
 
-            return File.ReadAllText(path).Contains("\\u0022", StringComparison.OrdinalIgnoreCase);
+            foreach (var line in File.ReadLines(path))
+            {
+                if (line.Contains("FloatingIsland.Hook", StringComparison.OrdinalIgnoreCase) &&
+                    line.Contains("\\u0022", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
         catch
         {

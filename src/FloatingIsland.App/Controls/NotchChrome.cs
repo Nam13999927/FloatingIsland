@@ -192,6 +192,96 @@ public sealed class NotchChrome : FrameworkElement
         return geo;
     }
 
+    private Geometry? _cachedFillGeo;
+    private double _cachedFillW = -1, _cachedFillH = -1, _cachedFillCorner = -1, _cachedFillEar = -1;
+    private StreamGeometry? _cachedStrokeGeo;
+    private double _cachedStrokeW = -1, _cachedStrokeH = -1, _cachedStrokeCorner = -1, _cachedStrokeEar = -1;
+    private Pen? _cachedPen;
+    private Brush? _cachedPenBrush;
+    private TranslateTransform? _cachedShiftTx;
+    private double _cachedShiftX = double.NaN;
+
+    private Pen? GetFrozenBorderPen(Brush? brush)
+    {
+        if (brush is null || brush is SolidColorBrush { Color.A: 0 })
+            return null;
+        if (!ReferenceEquals(brush, _cachedPenBrush) || _cachedPen is null)
+        {
+            _cachedPenBrush = brush;
+            var pen = new Pen(brush, 1.0);
+            pen.Freeze();
+            _cachedPen = pen;
+        }
+        return _cachedPen;
+    }
+
+    private TranslateTransform GetShiftTransform(double x)
+    {
+        if (_cachedShiftTx is null || Math.Abs(_cachedShiftX - x) > 0.001)
+        {
+            _cachedShiftX = x;
+            var tx = new TranslateTransform(x, 0.0);
+            tx.Freeze();
+            _cachedShiftTx = tx;
+        }
+        return _cachedShiftTx;
+    }
+
+    private Geometry GetCachedFillGeometry(double width, double height)
+    {
+        if (_cachedFillGeo is not null &&
+            Math.Abs(_cachedFillW - width) < 0.05 &&
+            Math.Abs(_cachedFillH - height) < 0.05 &&
+            Math.Abs(_cachedFillCorner - CornerRadius) < 0.05 &&
+            Math.Abs(_cachedFillEar - EarRadius) < 0.05)
+        {
+            return _cachedFillGeo;
+        }
+
+        _cachedFillGeo = CreateClipGeometry(width, height);
+        _cachedFillW = width;
+        _cachedFillH = height;
+        _cachedFillCorner = CornerRadius;
+        _cachedFillEar = EarRadius;
+        return _cachedFillGeo;
+    }
+
+    private StreamGeometry GetCachedNotchStrokeGeometry(double w, double h)
+    {
+        if (_cachedStrokeGeo is not null &&
+            Math.Abs(_cachedStrokeW - w) < 0.05 &&
+            Math.Abs(_cachedStrokeH - h) < 0.05 &&
+            Math.Abs(_cachedStrokeCorner - CornerRadius) < 0.05 &&
+            Math.Abs(_cachedStrokeEar - EarRadius) < 0.05)
+        {
+            return _cachedStrokeGeo;
+        }
+
+        double ear = Math.Clamp(EarRadius, 0, Math.Min(w * 0.15, h * 0.48));
+        double bodyWidth = Math.Max(4, w - ear * 2);
+        double maxBottomRadius = Math.Max(1.0, Math.Min(bodyWidth * 0.48, h - ear));
+        double r = Math.Clamp(CornerRadius, 1.0, maxBottomRadius);
+        double sideTopY = Math.Min(Math.Max(0.5, ear), h - r);
+
+        var strokeGeo = new StreamGeometry();
+        using (var ctx = strokeGeo.Open())
+        {
+            ctx.BeginFigure(new Point(ear + 0.5, sideTopY), isFilled: false, isClosed: false);
+            ctx.LineTo(new Point(ear + 0.5, h - r), true, false);
+            ctx.QuadraticBezierTo(new Point(ear + 0.5, h - 0.5), new Point(ear + r, h - 0.5), true, true);
+            ctx.LineTo(new Point(w - ear - r, h - 0.5), true, false);
+            ctx.QuadraticBezierTo(new Point(w - ear - 0.5, h - 0.5), new Point(w - ear - 0.5, h - r), true, true);
+            ctx.LineTo(new Point(w - ear - 0.5, sideTopY), true, false);
+        }
+        strokeGeo.Freeze();
+        _cachedStrokeGeo = strokeGeo;
+        _cachedStrokeW = w;
+        _cachedStrokeH = h;
+        _cachedStrokeCorner = CornerRadius;
+        _cachedStrokeEar = EarRadius;
+        return strokeGeo;
+    }
+
     protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters)
     {
         if (!IsHitTestVisible || (Fill is null && BorderBrush is null))
@@ -206,7 +296,7 @@ public sealed class NotchChrome : FrameworkElement
             return null;
 
         var localPoint = new Point(p.X - bounds.X, p.Y);
-        var hitGeo = CreateClipGeometry(bounds.Width, bounds.Height);
+        var hitGeo = Shape == IslandShape.Pill ? CreateClipGeometry(bounds.Width, bounds.Height) : GetCachedFillGeometry(bounds.Width, bounds.Height);
         return hitGeo.FillContains(localPoint) ? new PointHitTestResult(this, p) : null;
     }
 
@@ -221,7 +311,7 @@ public sealed class NotchChrome : FrameworkElement
         bool pushed = false;
         if (Math.Abs(bounds.X) > 0.01)
         {
-            dc.PushTransform(new TranslateTransform(bounds.X, 0.0));
+            dc.PushTransform(GetShiftTransform(bounds.X));
             pushed = true;
         }
 
@@ -230,42 +320,19 @@ public sealed class NotchChrome : FrameworkElement
             if (Shape == IslandShape.Pill)
             {
                 double r = Math.Clamp(CornerRadius, 1.0, Math.Min(w, h) / 2.0);
-                Pen? pen = null;
-                if (BorderBrush is not null && h >= 6)
-                {
-                    pen = new Pen(BorderBrush, 1.0);
-                    pen.Freeze();
-                }
+                Pen? pen = h >= 6 ? GetFrozenBorderPen(BorderBrush) : null;
                 var rect = pen is not null ? new Rect(0.5, 0.5, w - 1.0, h - 1.0) : new Rect(0, 0, w, h);
                 dc.DrawRoundedRectangle(Fill, pen, rect, r, r);
                 return;
             }
 
-            var fillGeo = CreateClipGeometry(w, h);
+            var fillGeo = GetCachedFillGeometry(w, h);
             dc.DrawGeometry(Fill, null, fillGeo);
 
-            if (BorderBrush is not null && h >= 6)
+            if (h >= 6 && GetFrozenBorderPen(BorderBrush) is { } notchPen)
             {
-                double ear = Math.Clamp(EarRadius, 0, Math.Min(w * 0.15, h * 0.48));
-                double bodyWidth = Math.Max(4, w - ear * 2);
-                double maxBottomRadius = Math.Max(1.0, Math.Min(bodyWidth * 0.48, h - ear));
-                double r = Math.Clamp(CornerRadius, 1.0, maxBottomRadius);
-                double sideTopY = Math.Min(Math.Max(0.5, ear), h - r);
-
-                var strokeGeo = new StreamGeometry();
-                using (var ctx = strokeGeo.Open())
-                {
-                    ctx.BeginFigure(new Point(ear + 0.5, sideTopY), isFilled: false, isClosed: false);
-                    ctx.LineTo(new Point(ear + 0.5, h - r), true, false);
-                    ctx.QuadraticBezierTo(new Point(ear + 0.5, h - 0.5), new Point(ear + r, h - 0.5), true, true);
-                    ctx.LineTo(new Point(w - ear - r, h - 0.5), true, false);
-                    ctx.QuadraticBezierTo(new Point(w - ear - 0.5, h - 0.5), new Point(w - ear - 0.5, h - r), true, true);
-                    ctx.LineTo(new Point(w - ear - 0.5, sideTopY), true, false);
-                }
-                strokeGeo.Freeze();
-                var pen = new Pen(BorderBrush, 1.0);
-                pen.Freeze();
-                dc.DrawGeometry(null, pen, strokeGeo);
+                var strokeGeo = GetCachedNotchStrokeGeometry(w, h);
+                dc.DrawGeometry(null, notchPen, strokeGeo);
             }
         }
         finally

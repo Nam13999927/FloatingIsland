@@ -132,4 +132,28 @@ public sealed class BatteryHelperCustomDriverSmokeTests
         using var doc = JsonDocument.Parse(output);
         Assert.True(doc.RootElement.GetProperty("ok").GetBoolean(), output);
     }
+
+    [Fact]
+    public void TestDriver_OverflowingPercentScale_IsRejectedCleanlyWithoutCrash()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "fi-custom-smoke-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "overflow_scale.json");
+            File.WriteAllText(file, """
+                {"schemaVersion":1,"id":"ov","name":"OV","kind":"mouse","match":{"vid":"0x1234","pids":["0x5678"]},
+                 "mode":"hid_query","query":{"transport":"output_input","requestHex":"00 01","response":{"percentByte":1,"percentScale":{"minRaw":0,"maxRaw":4294967296}}}}
+                """);
+            var (code, output) = RunHelper($"--test-driver \"{file}\"");
+            Assert.Equal(0, code);
+            using var doc = JsonDocument.Parse(output);
+            Assert.False(doc.RootElement.GetProperty("ok").GetBoolean(), output);
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }

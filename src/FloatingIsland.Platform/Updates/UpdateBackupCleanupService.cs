@@ -112,7 +112,13 @@ public static partial class UpdateBackupCleanupService
 
     private static void DeleteDirectorySafe(string fullBackup)
     {
-        foreach (string file in Directory.GetFiles(fullBackup, "*", SearchOption.AllDirectories))
+        var enumOpts = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false
+        };
+        foreach (string file in Directory.EnumerateFiles(fullBackup, "*", enumOpts))
         {
             try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
         }

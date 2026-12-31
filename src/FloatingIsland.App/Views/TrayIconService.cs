@@ -49,6 +49,9 @@ public sealed class TrayIconService : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern bool Shell_NotifyIconW(int dwMessage, ref NOTIFYICONDATA lpData);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string lpString);
+
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
 
@@ -249,8 +252,17 @@ public sealed class TrayIconService : IDisposable
         return CreateIconFromResourceEx(frame, bytesInRes, true, 0x00030000, cxDesired, cyDesired, LR_DEFAULTCOLOR);
     }
 
+    private readonly uint _taskbarCreatedMsg = RegisterWindowMessageW("TaskbarCreated");
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (_taskbarCreatedMsg != 0 && unchecked((uint)msg) == _taskbarCreatedMsg)
+        {
+            Shell_NotifyIconW(NIM_ADD, ref _nid);
+            handled = true;
+            return IntPtr.Zero;
+        }
+
         if (msg == WM_TRAYICON)
         {
             int mouseMsg = (int)(lParam.ToInt64() & 0xFFFF);

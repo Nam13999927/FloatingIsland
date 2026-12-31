@@ -44,10 +44,8 @@ public sealed class LocalSendClient : IDisposable
             {
                 RemoteCertificateValidationCallback = (_, cert, _, _) =>
                 {
-                    if (cert is null)
+                    if (cert is null || string.IsNullOrWhiteSpace(expectedFp))
                         return false;
-                    if (string.IsNullOrWhiteSpace(expectedFp))
-                        return true;
 
                     using var owned = cert is X509Certificate2 ? null : new X509Certificate2(cert);
                     var x509 = cert as X509Certificate2 ?? owned!;
@@ -117,6 +115,8 @@ public sealed class LocalSendClient : IDisposable
     private static string BuildBaseUrl(LocalSendPeer peer)
     {
         var protocol = string.IsNullOrWhiteSpace(peer.Protocol) ? "https" : peer.Protocol.Trim().ToLowerInvariant();
+        if (!string.Equals(protocol, "https", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Refusing insecure LocalSend protocol '{protocol}'. HTTPS is required.");
         var host = peer.IpAddress.Trim();
         if (host.Contains(':') && !host.StartsWith('['))
             host = $"[{host}]";
@@ -186,8 +186,18 @@ public sealed class LocalSendClient : IDisposable
 
         var totalBytes = entries.Sum(e => e.Size);
         var firstName = entries[0].RelativeName;
-        var baseUrl = BuildBaseUrl(peer);
         string? sessionId = null;
+        string baseUrl;
+        try
+        {
+            baseUrl = BuildBaseUrl(peer);
+        }
+        catch (Exception ex)
+        {
+            var failed = new TransferProgress(string.Empty, TransferDirection.Outgoing, peer.Alias, firstName, entries.Count, 0, totalBytes, 0, TransferStatus.Failed, ErrorMessage: FormatSendError(ex));
+            progress?.Report(failed);
+            return failed;
+        }
         using var http = CreateHttpClientForPeer(peer);
 
         try
@@ -280,8 +290,18 @@ public sealed class LocalSendClient : IDisposable
             [fileId] = new LocalSendFileMetadata(fileId, "message.txt", bytes.LongLength, "text/plain", Preview: text)
         };
 
-        var baseUrl = BuildBaseUrl(peer);
         string? sessionId = null;
+        string baseUrl;
+        try
+        {
+            baseUrl = BuildBaseUrl(peer);
+        }
+        catch (Exception ex)
+        {
+            var failed = new TransferProgress(string.Empty, TransferDirection.Outgoing, peer.Alias, "message.txt", 1, 0, bytes.Length, 0, TransferStatus.Failed, ErrorMessage: FormatSendError(ex));
+            progress?.Report(failed);
+            return failed;
+        }
         using var http = CreateHttpClientForPeer(peer);
 
         try

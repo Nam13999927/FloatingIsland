@@ -5,9 +5,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>FloatingIsland.Hook</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Must match the System.Text.Json version pulled transitively by SharpGen.Runtime (Vortice) in FloatingIsland.App
+         because Hook shares the self-contained app directory at runtime. -->
     <PackageReference Include="System.Text.Json" Version="9.0.1" />
   </ItemGroup>
 </Project>

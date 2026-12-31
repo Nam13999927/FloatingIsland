@@ -10,6 +10,8 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace FloatingIsland.Updater;
 
 internal sealed class UpdaterOptions
@@ -99,11 +101,31 @@ internal sealed class UpdaterOptions
             return false;
         }
 
+        if (!IsValidSessionId(opts.SessionId))
+        {
+            error = "Invalid --session-id (must contain only letters, digits, '.', '-', or '_').";
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(opts.SetupLogFile))
             opts.SetupLogFile = Path.Combine(Path.GetDirectoryName(opts.LogFile) ?? Path.GetTempPath(), $"setup-v{opts.ExpectedVersion}-{opts.SessionId}.log");
         if (string.IsNullOrWhiteSpace(opts.PendingCleanupFile))
             opts.PendingCleanupFile = Path.Combine(Path.GetDirectoryName(opts.LogFile) ?? Path.GetTempPath(), "pending-backup-cleanup.json");
 
+        return true;
+    }
+
+    internal static bool IsValidSessionId(string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId!.Length > 64)
+            return false;
+        if (sessionId.Contains(".."))
+            return false;
+        foreach (char c in sessionId)
+        {
+            if (!(char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_'))
+                return false;
+        }
         return true;
     }
 
@@ -141,10 +163,14 @@ internal sealed class UpdaterOptions
 internal static class Program
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800;
     private const uint MB_OK = 0x00000000;
     private const uint MB_ICONERROR = 0x00000010;
     private static string _logPath = string.Empty;
     private static readonly object _logLock = new object();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetDefaultDllDirectories(uint directoryFlags);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
@@ -161,6 +187,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        try { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); } catch { }
+
         if (!UpdaterOptions.TryParse(args, out var opts, out string parseError))
         {
             TryWriteFallbackLog(parseError);
@@ -220,10 +248,19 @@ internal static class Program
             if (isInno && isElevated)
             {
                 EnsureAdminRestrictedDirectory(backupParentDir);
+                string adminLogsDir = Path.Combine(GetAdminUpdaterRoot(), "logs");
+                EnsureAdminRestrictedDirectory(adminLogsDir);
+                opts.SetupLogFile = Path.Combine(adminLogsDir, $"setup-v{SanitizePathToken(opts.ExpectedVersion)}-{SanitizePathToken(opts.SessionId)}.log");
             }
 
             if (!isInno)
             {
+                if (IsUnsafePortableAppDirectory(opts.AppDir, out string unsafeReason))
+                {
+                    Log($"ERROR: Refusing unsafe portable self-update in '{opts.AppDir}': {unsafeReason}");
+                    WriteSignalAtomic(opts.SignalFile, "ABORT:UNSAFE_PORTABLE_DIR");
+                    return 11;
+                }
                 Log("Step 2: Preflight write probe for Portable mode...");
                 if (!CanWriteToDirectory(opts.AppDir) || !CanWriteToDirectory(backupParentDir))
                 {
@@ -476,7 +513,117 @@ internal static class Program
     private static string GetAdminBackupsRoot() =>
         Path.Combine(GetAdminUpdaterRoot(), "backups");
 
-    private static void EnsureAdminRestrictedDirectory(string dir)
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            if (File.Exists(path) || Directory.Exists(path))
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasAnyReparsePointInPath(string path)
+    {
+        try
+        {
+            string? current = Path.GetFullPath(path);
+            string? root = Path.GetPathRoot(current);
+            while (!string.IsNullOrEmpty(current))
+            {
+                if (IsReparsePoint(current))
+                    return true;
+                if (!string.IsNullOrEmpty(root) &&
+                    string.Equals(current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                  root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                  StringComparison.OrdinalIgnoreCase))
+                    break;
+                current = Path.GetDirectoryName(current);
+            }
+        }
+        catch
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsUnsafePortableAppDirectory(string appDir, out string reason)
+    {
+        reason = string.Empty;
+        if (string.IsNullOrWhiteSpace(appDir))
+        {
+            reason = "Empty directory.";
+            return true;
+        }
+
+        string norm = Path.GetFullPath(appDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string? root = Path.GetPathRoot(norm);
+        if (!string.IsNullOrEmpty(root) &&
+            string.Equals(norm, root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Drive root cannot be replaced by portable updater.";
+            return true;
+        }
+
+        var specialFolders = new[]
+        {
+            Environment.SpecialFolder.Desktop,
+            Environment.SpecialFolder.DesktopDirectory,
+            Environment.SpecialFolder.MyDocuments,
+            Environment.SpecialFolder.UserProfile,
+            Environment.SpecialFolder.CommonApplicationData,
+            Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolder.ApplicationData,
+            Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.Windows,
+            Environment.SpecialFolder.System,
+            Environment.SpecialFolder.MyPictures,
+            Environment.SpecialFolder.MyMusic,
+            Environment.SpecialFolder.MyVideos,
+            Environment.SpecialFolder.Favorites,
+            Environment.SpecialFolder.StartMenu,
+            Environment.SpecialFolder.Startup
+        };
+
+        foreach (var sf in specialFolders)
+        {
+            string p = Environment.GetFolderPath(sf);
+            if (!string.IsNullOrWhiteSpace(p) &&
+                string.Equals(norm, Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            {
+                reason = $"Directory is protected system/user folder ({sf}).";
+                return true;
+            }
+        }
+
+        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            string downloads = Path.GetFullPath(Path.Combine(userProfile, "Downloads")).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(norm, downloads, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "Directory is the Downloads folder.";
+                return true;
+            }
+        }
+
+        string tempRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(norm, tempRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Directory is the Temp root folder.";
+            return true;
+        }
+
+        return false;
+    }
+
+    private static DirectorySecurity BuildAdminOnlySecurity()
     {
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -486,11 +633,38 @@ internal static class Program
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl,
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        return security;
+    }
 
-        if (!Directory.Exists(dir))
-            Directory.CreateDirectory(dir, security);
+    private static void EnsureAdminRestrictedDirectory(string dir)
+    {
+        string adminRoot = GetAdminUpdaterRoot();
+        string fullAdminRoot = Path.GetFullPath(adminRoot);
+        string fullDir = Path.GetFullPath(dir);
+
+        if (HasAnyReparsePointInPath(fullAdminRoot))
+            throw new InvalidOperationException($"Refusing reparse point at admin updater root '{fullAdminRoot}'.");
+
+        var rootSecurity = BuildAdminOnlySecurity();
+        if (!Directory.Exists(fullAdminRoot))
+            Directory.CreateDirectory(fullAdminRoot, rootSecurity);
         else
-            Directory.SetAccessControl(dir, security);
+            Directory.SetAccessControl(fullAdminRoot, rootSecurity);
+
+        if (IsReparsePoint(fullAdminRoot))
+            throw new InvalidOperationException($"Admin updater root '{fullAdminRoot}' became a reparse point.");
+
+        if (HasAnyReparsePointInPath(fullDir))
+            throw new InvalidOperationException($"Refusing reparse point at admin directory '{fullDir}'.");
+
+        var security = BuildAdminOnlySecurity();
+        if (!Directory.Exists(fullDir))
+            Directory.CreateDirectory(fullDir, security);
+        else
+            Directory.SetAccessControl(fullDir, security);
+
+        if (IsReparsePoint(fullDir))
+            throw new InvalidOperationException($"Admin directory '{fullDir}' became a reparse point.");
     }
 
     private static void CleanupOldAdminBackups(string backupsRoot, string currentBackupDir)
@@ -526,7 +700,7 @@ internal static class Program
         string scopeFlag = string.Equals(opts.InstallScope, "AllUsers", StringComparison.OrdinalIgnoreCase)
             ? "/ALLUSERS"
             : "/CURRENTUSER";
-        string args = $"/SILENT {scopeFlag} /CLOSEAPPLICATIONS /NORESTART /SUPPRESSMSGBOXES /LOG=\"{opts.SetupLogFile}\" /DIR=\"{opts.AppDir}\"";
+        string args = $"/SILENT {scopeFlag} /CLOSEAPPLICATIONS /NORESTART /SUPPRESSMSGBOXES {QuoteWindowsSwitchPath("/LOG=", opts.SetupLogFile)} {QuoteWindowsSwitchPath("/DIR=", opts.AppDir)}";
         Log($"Starting Setup.exe after app exit and mutex clear. Args: {args}");
 
         var psi = new ProcessStartInfo
@@ -1005,9 +1179,46 @@ internal static class Program
         }
     }
 
+    private static string QuoteWindowsSwitchPath(string prefix, string value)
+    {
+        var sb = new StringBuilder(prefix.Length + value.Length + 8);
+        sb.Append(prefix).Append('"');
+        int backslashes = 0;
+        foreach (char c in value)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0)
+            sb.Append('\\', backslashes * 2);
+        sb.Append('"');
+        return sb.ToString();
+    }
+
     private static void WriteSignalAtomic(string signalFile, string content)
     {
+        if (HasAnyReparsePointInPath(signalFile))
+            throw new InvalidOperationException($"Refusing to write signal file through reparse point: '{signalFile}'");
         string tmp = signalFile + ".tmp";
+        if (IsReparsePoint(tmp))
+            throw new InvalidOperationException($"Refusing to write temp signal file through reparse point: '{tmp}'");
         File.WriteAllText(tmp, content, new UTF8Encoding(false));
         if (File.Exists(signalFile))
             File.Delete(signalFile);
@@ -1016,6 +1227,8 @@ internal static class Program
 
     private static void WritePendingCleanupMarker(string path, string backupPath, string expectedVersion, string sessionId, bool requiresElevation)
     {
+        if (HasAnyReparsePointInPath(path))
+            throw new InvalidOperationException($"Refusing to write cleanup marker through reparse point: '{path}'");
         string escapedBackup = EscapeJson(backupPath);
         string escapedVer = EscapeJson(expectedVersion);
         string escapedSid = EscapeJson(sessionId);
@@ -1041,7 +1254,7 @@ internal static class Program
     {
         try
         {
-            if (string.IsNullOrEmpty(_logPath))
+            if (string.IsNullOrEmpty(_logPath) || HasAnyReparsePointInPath(_logPath))
                 return;
             string line = $"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss.fffZ}] {message}{Environment.NewLine}";
             lock (_logLock)

@@ -98,6 +98,9 @@ public partial class NotchWindow : Window
     private double _curSatH = 36.0;
     private double _curSatScale = 0.96;
     private double _curSatOpacity;
+    private double _curSatContentOpacity;
+    private double _dropletExitTargetX;
+    private double _dropletExitTargetH;
     private bool _satHitTestable;
     private bool _satWasVisible;
     private bool _satExiting;
@@ -306,6 +309,7 @@ public partial class NotchWindow : Window
         if (_animator.ReducedMotion)
         {
             _animator.SnapTo("SatScale", 1.0);
+            SyncSatelliteContentOpacity();
             ClearTemporaryMorphCaches();
         }
     }
@@ -407,10 +411,16 @@ public partial class NotchWindow : Window
 
         _animator.Register("SatScale", 0.96, v =>
         {
-            _curSatScale = Math.Clamp(v, 0.85, 1.05);
+            _curSatScale = Math.Clamp(v, 0.65, 1.05);
             SatelliteScaleTransform.ScaleX = _curSatScale;
             SatelliteScaleTransform.ScaleY = _curSatScale;
         }, stiffness: 360.0, damping: 38.0, settleEpsilon: 0.001);
+
+        _animator.Register("SatContentOpacity", 0.0, v =>
+        {
+            _curSatContentOpacity = Math.Clamp(v, 0.0, 1.0);
+            SyncSatelliteContentOpacity();
+        }, stiffness: 650.0, damping: 51.0, settleEpsilon: 0.002, isOpacityChannel: true);
 
         _animator.Register("MainScale", _scaleProfile.CollapsedScale, v =>
         {
@@ -492,22 +502,8 @@ public partial class NotchWindow : Window
             if (Math.Abs(SatelliteShadowLayer.Height - _curSatH) > 0.05)
                 SatelliteShadowLayer.Height = _curSatH;
         }
-    }
 
-    private void LockSatelliteTargetBounds(double targetW, double targetH, double targetY)
-    {
-        double hitPad = PillLayoutMath.SatelliteHitHorizontalPad;
-        double hitW = Math.Max(4.0, targetW + hitPad * 2.0);
-        double hitH = Math.Max(PillLayoutMath.AutoHiddenSatelliteMinHitHeight, targetY + targetH);
-        if (Math.Abs(SatelliteHitStrip.Width - hitW) > 0.1)
-            SatelliteHitStrip.Width = hitW;
-        if (Math.Abs(SatelliteHitStrip.Height - hitH) > 0.1)
-            SatelliteHitStrip.Height = hitH;
-
-        if (Math.Abs(SatelliteContentHost.Width - targetW) > 0.1)
-            SatelliteContentHost.Width = targetW;
-        if (Math.Abs(SatelliteContentHost.Height - targetH) > 0.1)
-            SatelliteContentHost.Height = targetH;
+        SyncSatelliteContentOpacity();
     }
 
     private void OnAnimatorFrameStepped()
@@ -521,31 +517,93 @@ public partial class NotchWindow : Window
 
         if (_satExiting)
         {
-            if (ShouldUseDropletMorph())
+            if (ShouldUseDropletMorph() && SatelliteChrome.Opacity > 0.05)
             {
-                if (_curSatOpacity <= 0.01)
+                if (_lastAppliedState == NotchVisualState.AutoHidden)
                 {
-                    _satExiting = false;
-                    _animator.SnapTo("SatOpacity", 0.0);
-                    SatelliteContainer.Opacity = 0.0;
-                    SatelliteContainer.Visibility = Visibility.Collapsed;
+                    _animator.AnimateTo("SatOpacity", 0.0);
+                    _animator.AnimateTo("SatContentOpacity", 0.0);
+                    if (_curSatOpacity <= 0.01)
+                        FinishSatelliteExit();
+                    else
+                        SatelliteContainer.Opacity = _curSatOpacity;
                 }
                 else
                 {
-                    SatelliteContainer.Opacity = _curSatOpacity;
+                    var (mainCanvasDip, satCanvasDip) = ComputeMainAndSatCanvasRects();
+                    double satScale = Math.Max(0.5, _scaleProfile.CollapsedScale);
+                    double gapDip = (satCanvasDip.Left - mainCanvasDip.Right) / satScale;
+                    double minHeightDip = Math.Min(mainCanvasDip.Height, satCanvasDip.Height) / satScale;
+                    double morphKDip = LiquidGlassMath.ComputeMorphRadiusDip(
+                        _settings.LiquidGlassMorphingEnabled,
+                        _animator.ReducedMotion,
+                        _settings.IslandShape,
+                        _curSatOpacity * SatelliteChrome.Opacity,
+                        gapDip,
+                        minHeightDip: minHeightDip);
+
+                    var mainRaw = GetMainBoundsInSatRaw(mainCanvasDip);
+                    double targetMainHInSatRaw = (_targetH * _targetMainScale) / satScale;
+                    double liveTargetH = LiquidGlassMath.ComputeDropletExitTargetHeightDip(_dropletExitTargetH, mainRaw.Height, targetMainHInSatRaw);
+                    if (liveTargetH < _dropletExitTargetH - 0.25)
+                    {
+                        _dropletExitTargetH = liveTargetH;
+                        double shrunkDropletW = LiquidGlassMath.ComputeDropletContractedWidthDip(liveTargetH, _curSatW, mainRaw.Width);
+                        _animator.AnimateTo("SatHeight", liveTargetH);
+                        _animator.AnimateTo("SatCorner", liveTargetH / 2.0);
+                        _animator.AnimateTo("SatWidth", shrunkDropletW);
+                    }
+
+                    double desiredTop = LiquidGlassMath.ComputeDropletExitTargetTopDip(
+                        _curSatY,
+                        _curSatH,
+                        mainRaw.Top,
+                        mainRaw.Height);
+                    if (Math.Abs(_curSatY - desiredTop) > 0.1)
+                        _animator.AnimateTo("SatTop", desiredTop);
+
+                    double dropletW = LiquidGlassMath.ComputeDropletContractedWidthDip(_dropletExitTargetH, _curSatW, mainRaw.Width);
+                    double dynamicExitX = LiquidGlassMath.ComputeSatelliteMorphExitX(mainRaw.Right, dropletW, mainRaw.Width, mainRaw.Corner);
+                    if (dynamicExitX < _dropletExitTargetX - 0.25)
+                    {
+                        _dropletExitTargetX = dynamicExitX;
+                        _animator.AnimateTo("SatX", _dropletExitTargetX);
+                    }
+
+                    SyncSatelliteContentOpacity();
+
+                    bool absorbed = LiquidGlassMath.IsSatelliteAbsorbedInMain(
+                        mainCanvasDip.Left, mainCanvasDip.Top, mainCanvasDip.Right, mainCanvasDip.Bottom,
+                        satCanvasDip.Left, satCanvasDip.Top, satCanvasDip.Right, satCanvasDip.Bottom,
+                        tolerance: 0.0);
+                    if ((absorbed && morphKDip <= 0.15 && _curSatContentOpacity <= 0.03) || _curSatOpacity <= 0.01)
+                    {
+                        FinishSatelliteExit();
+                    }
+                    else
+                    {
+                        SatelliteContainer.Opacity = _curSatOpacity;
+                    }
                 }
+            }
+            else if (ShouldUseDropletMorph())
+            {
+                if (_curSatOpacity <= 0.01)
+                    FinishSatelliteExit();
+                else
+                    SatelliteContainer.Opacity = _curSatOpacity;
             }
             else
             {
+                _animator.SnapTo("SatContentOpacity", 1.0);
+                _animator.AnimateTo("SatOpacity", 0.0);
+                _animator.AnimateTo("SatScale", 0.96);
                 double clearance = IslandScaleCalculator.ComputeSatelliteClearanceDip(
                     _curW, _curMainScale, _curSatX, _scaleProfile.CollapsedScale, BaseLayoutWidth, FixedCanvasWidth);
                 double cap = IslandScaleCalculator.ComputeSatelliteExitOpacityCap(clearance, _scaleProfile.CollapsedScale);
                 if (cap <= 0.0)
                 {
-                    _satExiting = false;
-                    _animator.SnapTo("SatOpacity", 0.0);
-                    SatelliteContainer.Opacity = 0.0;
-                    SatelliteContainer.Visibility = Visibility.Collapsed;
+                    FinishSatelliteExit();
                 }
                 else
                 {
@@ -555,7 +613,7 @@ public partial class NotchWindow : Window
         }
         else if (_pendingSatelliteReveal &&
                  IslandScaleCalculator.IsCollapsedDragStripState(_lastAppliedState) &&
-                 (ShouldUseDropletMorph() ||
+                 ((ShouldUseDropletMorph() && !_pendingSatIsAutoHidden && _curW <= _targetW + 16.0) ||
                   IslandScaleCalculator.CanRevealSatelliteAfterCollapse(
                       _curW, _curMainScale, _pendingSatTargetX, _scaleProfile.CollapsedScale,
                       PillLayoutMath.SatelliteGap, BaseLayoutWidth, FixedCanvasWidth)))
@@ -581,35 +639,6 @@ public partial class NotchWindow : Window
 
         if (IsLiquidGlassLiveActive && Visibility == Visibility.Visible)
             _liquidGlassHost?.RenderAnimationFrameNow();
-    }
-
-    private void BeginSatelliteRevealAnimation()
-    {
-        SatelliteShadowLayer.Opacity = _pendingSatIsAutoHidden ? 0.0 : 1.0;
-        SatelliteChrome.Opacity = _pendingSatIsAutoHidden ? 0.0 : 1.0;
-
-        _satHitTestable = true;
-        SatelliteContainer.IsHitTestVisible = true;
-        SatelliteContainer.Visibility = Visibility.Visible;
-        LockSatelliteTargetBounds(_pendingSatTargetW, _pendingSatTargetH, _pendingSatTargetTop);
-
-        _animator.SnapTo("SatX", ShouldUseDropletMorph()
-            ? LiquidGlassMath.ComputeSatelliteMorphSpawnX(BaseLayoutWidth / 2.0 + _curW / 2.0, _pendingSatTargetW)
-            : _pendingSatTargetX - 4.0);
-        _animator.SnapTo("SatTop", _pendingSatTargetTop);
-        _animator.SnapTo("SatWidth", _pendingSatTargetW);
-        _animator.SnapTo("SatHeight", _pendingSatTargetH);
-        _animator.SnapTo("SatCorner", _pendingSatTargetCorner);
-        _animator.SnapTo("SatScale", ShouldUseDropletMorph() ? 0.88 : 0.96);
-
-        _animator.AnimateTo("SatX", _pendingSatTargetX);
-        _animator.AnimateTo("SatTop", _pendingSatTargetTop);
-        _animator.AnimateTo("SatWidth", _pendingSatTargetW);
-        _animator.AnimateTo("SatHeight", _pendingSatTargetH);
-        _animator.AnimateTo("SatCorner", _pendingSatTargetCorner);
-        _animator.AnimateTo("SatScale", 1.0);
-        _animator.AnimateTo("SatOpacity", 1.0);
-        _satWasVisible = true;
     }
 
     private void RevealContentHost(FrameworkElement host, bool snap, bool slideExpanded = true)
@@ -727,6 +756,8 @@ public partial class NotchWindow : Window
 
     private void OnAnimatorSettled()
     {
+        if (_satExiting)
+            FinishSatelliteExit();
         ClearTemporaryMorphCaches();
         _liquidGlassHost?.Invalidate();
     }
@@ -1223,30 +1254,21 @@ public partial class NotchWindow : Window
             FixedCanvasWidth,
             FixedCanvasHeight);
 
-        double mainRawLeft = (BaseLayoutWidth - _curW) / 2.0;
-        var mainRawRect = new LogicalRect(mainRawLeft, _curTopOffset, _curW, _curH);
-        var mainCanvasDip = IslandScaleCalculator.ScaleRectAroundTopCenter(
-            mainRawRect, _curMainScale, BaseLayoutWidth, FixedCanvasWidth);
-
+        var (mainCanvasDip, satCanvasDip) = ComputeMainAndSatCanvasRects();
         double satScale = _scaleProfile.CollapsedScale;
-        double satScaledW = _curSatW * _curSatScale;
-        double satScaledH = _curSatH * _curSatScale;
-        double satRawLeft = _curSatX + (_curSatW - satScaledW) / 2.0;
-        double satRawTop = _curSatY + (_curSatH - satScaledH) / 2.0;
-        var satCanvasDip = IslandScaleCalculator.ScaleRectAroundTopCenter(
-            new LogicalRect(satRawLeft, satRawTop, satScaledW, satScaledH),
-            satScale, BaseLayoutWidth, FixedCanvasWidth);
 
         double satOpacity = SatelliteContainer.Visibility == Visibility.Visible
             ? SatelliteContainer.Opacity * SatelliteChrome.Opacity
             : 0.0;
         double gapDip = (satCanvasDip.Left - (mainCanvasDip.Left + mainCanvasDip.Width)) / Math.Max(0.5, satScale);
+        double minHeightDip = Math.Min(mainCanvasDip.Height, satCanvasDip.Height) / Math.Max(0.5, satScale);
         double morphKDip = LiquidGlassMath.ComputeMorphRadiusDip(
             _settings.LiquidGlassMorphingEnabled,
             _animator.ReducedMotion,
             _settings.IslandShape,
             satOpacity,
-            gapDip);
+            gapDip,
+            minHeightDip: minHeightDip);
 
         var hoverNow = _glassClock.Elapsed;
         double hoverDt = !_lastHoverStepElapsed.HasValue
@@ -1742,68 +1764,15 @@ public partial class NotchWindow : Window
         }
     }
 
-    private Border CreateDropTile(string label, string iconResourceKey, string strokeResourceKey, object? tag, DragEventHandler dropHandler)
+    public void NotifyDesktopWindowChanged()
     {
-        var border = new Border
+        if (_isWindowClosed)
+            return;
+        Dispatcher.BeginInvoke(() =>
         {
-            Width = 138,
-            Height = 102,
-            Margin = new Thickness(4),
-            BorderBrush = (Brush)FindResource("DashedBorderBrush"),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(12),
-            AllowDrop = true,
-            Tag = tag
-        };
-        border.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        border.Drop += dropHandler;
-        border.DragOver += DropTarget_DragOver;
-        border.DragEnter += DropTile_DragEnter;
-        border.DragLeave += DropTile_DragLeave;
-
-        var grid = new Grid();
-        var dashedRect = new System.Windows.Shapes.Rectangle
-        {
-            RadiusX = 12,
-            RadiusY = 12,
-            StrokeThickness = 1.5,
-            StrokeDashArray = new DoubleCollection { 4, 3 },
-            IsHitTestVisible = false
-        };
-        dashedRect.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding("BorderBrush") { Source = border });
-
-        var stack = new StackPanel
-        {
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(8)
-        };
-        var icon = new System.Windows.Shapes.Path
-        {
-            Data = (Geometry)FindResource(iconResourceKey),
-            Style = (Style)FindResource("LucideIconPathStyle"),
-            Width = 20,
-            Height = 20,
-            Stroke = (Brush)FindResource(strokeResourceKey),
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        var text = new TextBlock
-        {
-            Text = label,
-            Style = (Style)FindResource("BaseTextStyle"),
-            FontSize = 12,
-            FontWeight = FontWeights.Medium,
-            Margin = new Thickness(0, 8, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-
-        stack.Children.Add(icon);
-        stack.Children.Add(text);
-        grid.Children.Add(dashedRect);
-        grid.Children.Add(stack);
-        border.Child = grid;
-        return border;
+            if (!_isWindowClosed)
+                _liquidGlassHost?.RequestBackdropRefresh();
+        });
     }
 
     public void ApplyWindowStateReading(WindowStateReading reading)
@@ -2242,9 +2211,12 @@ public partial class NotchWindow : Window
             IsHitTestVisible = false;
             TopDragCatchStrip.IsHitTestVisible = false;
             _satHitTestable = false;
+            _satExiting = false;
+            _satWasVisible = false;
             SatelliteContainer.IsHitTestVisible = false;
             SatelliteContainer.Visibility = Visibility.Collapsed;
             _animator.SnapTo("SatOpacity", 0.0);
+            _animator.SnapTo("SatContentOpacity", 0.0);
             Visibility = Visibility.Hidden;
             _liquidGlassHost?.Pause();
             _viewModel.NowTab.SetPanelVisibility(isExpanded: false, isNowTabActive: _viewModel.ActiveTab == NotchTabKind.Now);
@@ -2530,21 +2502,23 @@ public partial class NotchWindow : Window
             {
                 _satExiting = false;
                 _animator.SnapTo("SatOpacity", 0.0);
+                _animator.SnapTo("SatContentOpacity", 0.0);
                 _animator.SnapTo("SatScale", 0.96);
+                SyncSatelliteContentOpacity();
                 SatelliteContainer.Visibility = Visibility.Collapsed;
             }
             else if (_satWasVisible)
             {
-                _satExiting = true;
-                _animator.AnimateTo("SatOpacity", 0.0);
-                _animator.AnimateTo("SatScale", ShouldUseDropletMorph() ? 0.88 : 0.96);
-                if (ShouldUseDropletMorph())
+                if (ShouldUseDropletMorph() && SatelliteChrome.Opacity > 0.05 && state != NotchVisualState.AutoHidden)
                 {
-                    double mainRight = BaseLayoutWidth / 2.0 + _curW / 2.0;
-                    _animator.AnimateTo("SatX", LiquidGlassMath.ComputeSatelliteMorphExitX(mainRight, _curSatW));
+                    BeginDropletExit();
                 }
                 else
                 {
+                    _satExiting = true;
+                    _animator.SnapTo("SatContentOpacity", 1.0);
+                    _animator.AnimateTo("SatOpacity", 0.0);
+                    _animator.AnimateTo("SatScale", 0.96);
                     _animator.AnimateTo("SatX", _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip);
                     double clearance = IslandScaleCalculator.ComputeSatelliteClearanceDip(
                         _curW, _curMainScale, _curSatX, _scaleProfile.CollapsedScale, BaseLayoutWidth, FixedCanvasWidth);
@@ -2591,21 +2565,27 @@ public partial class NotchWindow : Window
             {
                 _satExiting = false;
                 _animator.SnapTo("SatOpacity", 0.0);
+                _animator.SnapTo("SatContentOpacity", 0.0);
                 _animator.SnapTo("SatScale", 0.96);
+                SyncSatelliteContentOpacity();
                 SatelliteContainer.Visibility = Visibility.Collapsed;
             }
             else if (_satWasVisible)
             {
-                _satExiting = true;
-                using (_animator.BeginBatch())
+                if (ShouldUseDropletMorph() && SatelliteChrome.Opacity > 0.05 && state != NotchVisualState.AutoHidden)
                 {
-                    _animator.AnimateTo("SatOpacity", 0.0);
-                    bool useDropletMorph = ShouldUseDropletMorph();
-                    _animator.AnimateTo("SatScale", useDropletMorph ? 0.88 : 0.96);
-                    double exitX = useDropletMorph
-                        ? LiquidGlassMath.ComputeSatelliteMorphExitX(BaseLayoutWidth / 2.0 + _curW / 2.0, _curSatW)
-                        : _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip;
-                    _animator.AnimateTo("SatX", exitX);
+                    BeginDropletExit();
+                }
+                else
+                {
+                    _satExiting = true;
+                    _animator.SnapTo("SatContentOpacity", 1.0);
+                    using (_animator.BeginBatch())
+                    {
+                        _animator.AnimateTo("SatOpacity", 0.0);
+                        _animator.AnimateTo("SatScale", 0.96);
+                        _animator.AnimateTo("SatX", _curSatX + IslandScaleCalculator.SatelliteExitOffsetDip);
+                    }
                 }
             }
             _satWasVisible = false;
@@ -2614,7 +2594,9 @@ public partial class NotchWindow : Window
 
         _satExiting = false;
 
-        bool canRevealNow = snap || _animator.ReducedMotion || _satWasVisible || ShouldUseDropletMorph() ||
+        bool mainStillCollapsingWide = _curW > _targetW + 16.0;
+        bool canRevealNow = snap || _animator.ReducedMotion || _satWasVisible ||
+            (ShouldUseDropletMorph() && !isAutoHidden && !mainStillCollapsingWide) ||
             IslandScaleCalculator.CanRevealSatelliteAfterCollapse(
                 _curW, _curMainScale, layout.VisualRect.Left, _scaleProfile.CollapsedScale,
                 PillLayoutMath.SatelliteGap, BaseLayoutWidth, FixedCanvasWidth);
@@ -2651,7 +2633,9 @@ public partial class NotchWindow : Window
             _animator.SnapTo("SatCorner", layout.CornerRadius);
             _animator.SnapTo("SatScale", 1.0);
             _animator.SnapTo("SatOpacity", 1.0);
+            _animator.SnapTo("SatContentOpacity", 1.0);
             _satelliteGeometryCoalescer.FlushIfDirty(SyncSatelliteVisualGeometry);
+            SyncSatelliteContentOpacity();
             MorphCacheHelper.ResetShadowCache(SatelliteShadowLayer, SatelliteShadowScaleTransform, _curSatW, _curSatH);
             SatelliteShadowLayer.CornerRadius = SatelliteChrome.CornerRadius;
         }
@@ -2662,15 +2646,31 @@ public partial class NotchWindow : Window
 
             if (!_satWasVisible && _curSatOpacity < 0.05)
             {
-                double startX = ShouldUseDropletMorph()
-                    ? LiquidGlassMath.ComputeSatelliteMorphSpawnX(BaseLayoutWidth / 2.0 + _curW / 2.0, layout.VisualRect.Width)
-                    : layout.VisualRect.Left - 4.0;
-                _animator.SnapTo("SatX", startX);
-                _animator.SnapTo("SatTop", layout.VisualRect.Top);
-                _animator.SnapTo("SatWidth", layout.VisualRect.Width);
-                _animator.SnapTo("SatHeight", layout.VisualRect.Height);
-                _animator.SnapTo("SatCorner", layout.CornerRadius);
-                _animator.SnapTo("SatScale", ShouldUseDropletMorph() ? 0.88 : 0.96);
+                if (ShouldUseDropletMorph() && !isAutoHidden)
+                {
+                    var (mainCanvasDip, _) = ComputeMainAndSatCanvasRects();
+                    var mainRaw = GetMainBoundsInSatRaw(mainCanvasDip);
+                    double dropletW = LiquidGlassMath.ComputeDropletContractedWidthDip(layout.VisualRect.Height, layout.VisualRect.Width, mainRaw.Width);
+                    double startX = LiquidGlassMath.ComputeSatelliteMorphSpawnX(mainRaw.Right, dropletW, mainRaw.Width, mainRaw.Corner);
+                    _animator.SnapTo("SatX", startX);
+                    _animator.SnapTo("SatTop", layout.VisualRect.Top);
+                    _animator.SnapTo("SatWidth", dropletW);
+                    _animator.SnapTo("SatHeight", layout.VisualRect.Height);
+                    _animator.SnapTo("SatCorner", layout.CornerRadius);
+                    _animator.SnapTo("SatScale", 0.80);
+                    _animator.SnapTo("SatOpacity", 1.0);
+                    _animator.SnapTo("SatContentOpacity", 0.0);
+                }
+                else
+                {
+                    _animator.SnapTo("SatX", layout.VisualRect.Left - 4.0);
+                    _animator.SnapTo("SatTop", layout.VisualRect.Top);
+                    _animator.SnapTo("SatWidth", layout.VisualRect.Width);
+                    _animator.SnapTo("SatHeight", layout.VisualRect.Height);
+                    _animator.SnapTo("SatCorner", layout.CornerRadius);
+                    _animator.SnapTo("SatScale", 0.96);
+                    _animator.SnapTo("SatContentOpacity", 1.0);
+                }
             }
             using (_animator.BeginBatch())
             {
@@ -2681,6 +2681,7 @@ public partial class NotchWindow : Window
                 _animator.AnimateTo("SatCorner", layout.CornerRadius);
                 _animator.AnimateTo("SatScale", 1.0);
                 _animator.AnimateTo("SatOpacity", 1.0);
+                _animator.AnimateTo("SatContentOpacity", 1.0);
             }
         }
         _satWasVisible = true;
@@ -3073,145 +3074,6 @@ public partial class NotchWindow : Window
     {
         _viewModel.IsDragOverDropZone = false;
         ApplyVisualState(_viewModel.EvaluateState(), snap: false);
-    }
-
-    private void DropTarget_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText))
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void DropTile_DragEnter(object sender, DragEventArgs e)
-    {
-        if (sender is Border bd)
-        {
-            bd.BorderBrush = (Brush)FindResource("DashedHoverBrush");
-            bd.SetResourceReference(Border.BackgroundProperty, "CardHoverBgBrush");
-        }
-    }
-
-    private void DropTile_DragLeave(object sender, DragEventArgs e)
-    {
-        if (sender is Border bd)
-        {
-            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
-            bd.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        }
-    }
-
-    private void DropToTray_Drop(object sender, DragEventArgs e)
-    {
-        if (sender is Border bd)
-        {
-            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
-            bd.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        }
-        if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
-        {
-            _viewModel.LocalSendTab.AddPathsToTray(files);
-            _viewModel.SelectTabCommand.Execute(NotchTabKind.FileTray);
-        }
-        _viewModel.IsDragOverDropZone = false;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
-        e.Handled = true;
-    }
-
-    private async void DropToLocalSendTile_Drop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is Border bd)
-        {
-            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
-            bd.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        }
-        _viewModel.IsDragOverDropZone = false;
-
-        if (_viewModel.LocalSendTab.Peers.Count == 1)
-        {
-            var peer = _viewModel.LocalSendTab.Peers[0];
-            _viewModel.SelectTabCommand.Execute(NotchTabKind.LocalSend);
-            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
-            await SendDropDataToPeerAsync(peer, e);
-        }
-        else
-        {
-            _wasInsideWhilePinned = false;
-            _viewModel.IsPinnedOpen = false;
-            _viewModel.IsPointerInsideNotch = false;
-            _pointerTracker.SuppressHoverUntilExit();
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
-            {
-                _viewModel.LocalSendTab.AddPathsToTray(files);
-                _viewModel.ShowTransientToast("No LAN devices", "Saved to File Tray", "Check", TimeSpan.FromMilliseconds(2500));
-            }
-            else if (e.Data.GetDataPresent(DataFormats.UnicodeText))
-            {
-                _viewModel.ShowTransientToast("No LAN devices", "Can't send text right now", "Copy", TimeSpan.FromMilliseconds(2500));
-            }
-            ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
-        }
-    }
-
-    private async void DropToQr_Drop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is Border bd)
-        {
-            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
-            bd.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        }
-        _viewModel.IsDragOverDropZone = false;
-        _wasInsideWhilePinned = false;
-        _viewModel.IsPinnedOpen = false;
-        _viewModel.IsPointerInsideNotch = false;
-        _pointerTracker.SuppressHoverUntilExit();
-
-        if (_viewModel.QrShare is not null)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-            {
-                await _viewModel.QrShare.StartFilesAsync(files);
-            }
-            else if (e.Data.GetDataPresent(DataFormats.UnicodeText) && e.Data.GetData(DataFormats.UnicodeText) is string text && !string.IsNullOrWhiteSpace(text))
-            {
-                await _viewModel.QrShare.StartTextOrUrlAsync(text);
-            }
-        }
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false, forceTargetUpdate: true);
-    }
-
-    private async void DropToPeer_Drop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is Border bd)
-        {
-            bd.BorderBrush = (Brush)FindResource("DashedBorderBrush");
-            bd.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        }
-        _viewModel.IsDragOverDropZone = false;
-        ApplyVisualState(_viewModel.EvaluateState(), snap: false);
-
-        if (sender is FrameworkElement fe && fe.Tag is LocalSendPeer peer)
-        {
-            _viewModel.SelectTabCommand.Execute(NotchTabKind.LocalSend);
-            ApplyVisualState(_viewModel.VisualState, snap: false, forceTargetUpdate: true);
-            await SendDropDataToPeerAsync(peer, e);
-        }
-    }
-
-    private async Task SendDropDataToPeerAsync(LocalSendPeer peer, DragEventArgs e)
-    {
-        if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
-        {
-            await _viewModel.LocalSendTab.SendPathsInternalAsync(peer, files);
-        }
-        else if (e.Data.GetDataPresent(DataFormats.UnicodeText) && e.Data.GetData(DataFormats.UnicodeText) is string text)
-        {
-            _viewModel.LocalSendTab.TextToSend = text;
-            await _viewModel.LocalSendTab.SendTextToPeerCommand.ExecuteAsync(peer);
-        }
     }
 
     private void PillAgentHost_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -4022,6 +3884,7 @@ public partial class NotchWindow : Window
         IsVisibleChanged -= OnNotchWindowIsVisibleChanged;
         PreviewMouseMove -= OnNotchWindowPreviewMouseMove;
         _hwndSource?.RemoveHook(WndProc);
+        _globalHotkeyService?.Attach(IntPtr.Zero);
         _clipboardMonitor?.Dispose();
         _pointerTimer.Stop();
         _clockTimer.Stop();

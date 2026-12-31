@@ -68,6 +68,9 @@ public sealed class SettingsStore
             settings.BatteryDefaultLowThresholdPercent = Math.Clamp(settings.BatteryDefaultLowThresholdPercent, 5, 50);
             settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(settings.BatteryDefaultCriticalThresholdPercent, 5, 30);
             settings.BatteryDevicePreferences ??= new();
+            settings.TrustedFingerprints ??= new();
+            settings.TrustedDevices ??= new();
+            NormalizeCoreSettings(settings);
             LiquidGlassSettingsClamp.Normalize(settings);
             ClockFaceSettingsClamp.Normalize(settings);
             HoldToHideSettingsClamp.Normalize(settings);
@@ -79,20 +82,50 @@ public sealed class SettingsStore
         }
     }
 
+    private readonly object _gate = new();
+
+    private static void NormalizeCoreSettings(AppSettings settings)
+    {
+        settings.TrustedFingerprints ??= new();
+        settings.TrustedDevices ??= new();
+        settings.BatteryDevicePreferences ??= new();
+        settings.IslandScale = double.IsFinite(settings.IslandScale) ? Math.Clamp(settings.IslandScale, 0.7, 1.6) : 1.0;
+        settings.AnimationSpeed = double.IsFinite(settings.AnimationSpeed) ? Math.Clamp(settings.AnimationSpeed, 0.25, 3.0) : 1.0;
+        settings.FocusDefaultMinutes = Math.Clamp(settings.FocusDefaultMinutes, 1, 240);
+        settings.ClipboardMaxItems = Math.Clamp(settings.ClipboardMaxItems, 10, 5000);
+        settings.ClipboardMaxDiskSizeMb = Math.Clamp(settings.ClipboardMaxDiskSizeMb, 5, 2048);
+        settings.LocalSendPort = settings.LocalSendPort is >= 1024 and <= 65535 ? settings.LocalSendPort : 53317;
+        settings.RecordingFps = Math.Clamp(settings.RecordingFps, 10, 120);
+        settings.BatteryDefaultLowThresholdPercent = Math.Clamp(settings.BatteryDefaultLowThresholdPercent, 5, 50);
+        settings.BatteryDefaultCriticalThresholdPercent = Math.Clamp(settings.BatteryDefaultCriticalThresholdPercent, 5, 30);
+    }
+
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        LiquidGlassSettingsClamp.Normalize(settings);
-        ClockFaceSettingsClamp.Normalize(settings);
-        HoldToHideSettingsClamp.Normalize(settings);
+        lock (_gate)
+        {
+            NormalizeCoreSettings(settings);
+            LiquidGlassSettingsClamp.Normalize(settings);
+            ClockFaceSettingsClamp.Normalize(settings);
+            HoldToHideSettingsClamp.Normalize(settings);
 
-        var dir = Path.GetDirectoryName(SettingsPath);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
+            var dir = Path.GetDirectoryName(SettingsPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
 
-        var json = JsonSerializer.Serialize(settings, JsonOptions);
-        var tempPath = SettingsPath + ".tmp";
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, SettingsPath, overwrite: true);
+            var json = JsonSerializer.Serialize(settings, JsonOptions);
+            var tempPath = $"{SettingsPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, SettingsPath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                throw;
+            }
+        }
     }
 }

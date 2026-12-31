@@ -199,7 +199,6 @@ public sealed class BatteryHelperClient : IDisposable
                 var psi = new ProcessStartInfo
                 {
                     FileName = _helperPath,
-                    Arguments = $"--test-driver \"{driverPath}\"",
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
@@ -207,6 +206,8 @@ public sealed class BatteryHelperClient : IDisposable
                     StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8
                 };
+                psi.ArgumentList.Add("--test-driver");
+                psi.ArgumentList.Add(driverPath);
 
                 proc = Process.Start(psi);
                 if (proc is null)
@@ -373,13 +374,9 @@ public sealed class BatteryHelperClient : IDisposable
 
             try
             {
-                var args = string.IsNullOrWhiteSpace(_customDriversDir)
-                    ? "--stream"
-                    : $"--stream --custom-drivers-dir \"{_customDriversDir}\"";
                 var psi = new ProcessStartInfo
                 {
                     FileName = _helperPath,
-                    Arguments = args,
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     RedirectStandardInput = true,
@@ -389,6 +386,12 @@ public sealed class BatteryHelperClient : IDisposable
                     StandardOutputEncoding = Encoding.UTF8,
                     StandardErrorEncoding = Encoding.UTF8
                 };
+                psi.ArgumentList.Add("--stream");
+                if (!string.IsNullOrWhiteSpace(_customDriversDir))
+                {
+                    psi.ArgumentList.Add("--custom-drivers-dir");
+                    psi.ArgumentList.Add(_customDriversDir);
+                }
 
                 proc = Process.Start(psi);
                 if (proc is null)
@@ -419,7 +422,7 @@ public sealed class BatteryHelperClient : IDisposable
                     SetStatus("Đang chạy");
 
                     // Drain stderr quietly so buffer never deadlocks.
-                    _ = Task.Run(async () =>
+                    var stderrDrainTask = Task.Run(async () =>
                     {
                         try
                         {
@@ -440,6 +443,7 @@ public sealed class BatteryHelperClient : IDisposable
                     }
 
                     await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+                    try { await stderrDrainTask.WaitAsync(TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false); } catch { }
                 }
             }
             catch (OperationCanceledException)

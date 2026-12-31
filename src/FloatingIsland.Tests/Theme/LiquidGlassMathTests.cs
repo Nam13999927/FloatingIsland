@@ -120,10 +120,125 @@ public sealed class LiquidGlassMathTests
         Assert.False(LiquidGlassMath.ShouldUseDropletMorphTrajectory(IslandTheme.LiquidGlass, true, true, IslandShape.Pill));
         Assert.False(LiquidGlassMath.ShouldUseDropletMorphTrajectory(IslandTheme.LiquidGlass, true, false, IslandShape.Notch));
 
-        double spawnX = LiquidGlassMath.ComputeSatelliteMorphSpawnX(mainRightDip: 400, satWidthDip: 96);
-        double exitX = LiquidGlassMath.ComputeSatelliteMorphExitX(mainRightDip: 400, satWidthDip: 96);
+        double spawnX = LiquidGlassMath.ComputeSatelliteMorphSpawnX(mainRightDip: 400, dropletWidthDip: 96);
+        double exitX = LiquidGlassMath.ComputeSatelliteMorphExitX(mainRightDip: 400, dropletWidthDip: 96);
         Assert.True(spawnX < 400.0);
         Assert.True(exitX < 400.0);
+    }
+
+    [Fact]
+    public void ComputeMorphRadiusDip_TapersToZeroOnDeepOverlap_AndScalesWithHeight()
+    {
+        double kPeak = LiquidGlassMath.ComputeMorphRadiusDip(true, false, IslandShape.Pill, satOpacity: 1.0, gapDip: 0.0, minHeightDip: 36.0);
+        double kMidOverlap = LiquidGlassMath.ComputeMorphRadiusDip(true, false, IslandShape.Pill, satOpacity: 1.0, gapDip: -12.0, minHeightDip: 36.0);
+        double kDeepOverlap = LiquidGlassMath.ComputeMorphRadiusDip(true, false, IslandShape.Pill, satOpacity: 1.0, gapDip: -26.0, minHeightDip: 36.0);
+
+        Assert.True(kPeak > 14.0 && kPeak <= LiquidGlassMath.MaxMorphRadiusDip);
+        Assert.True(kMidOverlap < kPeak && kMidOverlap > 0.0);
+        Assert.Equal(0.0, kDeepOverlap);
+
+        double kThinPeak = LiquidGlassMath.ComputeMorphRadiusDip(true, false, IslandShape.Pill, satOpacity: 1.0, gapDip: 0.0, minHeightDip: 20.0);
+        Assert.True(kThinPeak < kPeak);
+        Assert.True(kThinPeak <= 11.0);
+    }
+
+    [Fact]
+    public void ComputeSatelliteMorphExitAndSpawnX_TucksDropletInsideMainBounds()
+    {
+        double mainRight = 440.0;
+        double mainWidth = 180.0;
+        double mainLeft = mainRight - mainWidth;
+        double dropletW = 36.0;
+        double satScale = 0.80;
+
+        double exitX = LiquidGlassMath.ComputeSatelliteMorphExitX(mainRight, dropletW, mainWidth, mainCornerDip: 18.0);
+        double spawnX = LiquidGlassMath.ComputeSatelliteMorphSpawnX(mainRight, dropletW, mainWidth, mainCornerDip: 18.0);
+        double exitCenter = exitX + dropletW * 0.5;
+        double spawnCenter = spawnX + dropletW * 0.5;
+        double halfScaled = dropletW * satScale * 0.5;
+
+        Assert.True(exitCenter + halfScaled < mainRight);
+        Assert.True(exitCenter - halfScaled > mainLeft);
+        Assert.True(spawnCenter + halfScaled < mainRight);
+        Assert.True(spawnCenter - halfScaled > mainLeft);
+
+        double narrowExitX = LiquidGlassMath.ComputeSatelliteMorphExitX(mainRightDip: 400.0, dropletWidthDip: 36.0, mainWidthDip: 40.0, mainCornerDip: 18.0);
+        Assert.True(narrowExitX >= 360.0);
+    }
+
+    [Fact]
+    public void ComputeDropletContentVisibility_HidesInsideMainAndRevealsOnDetach()
+    {
+        Assert.Equal(0.0, LiquidGlassMath.ComputeDropletContentVisibility(gapDip: -20.0, satScaledWidthDip: 36.0));
+        double mid = LiquidGlassMath.ComputeDropletContentVisibility(gapDip: -4.0, satScaledWidthDip: 36.0);
+        Assert.True(mid > 0.0 && mid < 1.0);
+        Assert.Equal(1.0, LiquidGlassMath.ComputeDropletContentVisibility(gapDip: 2.0, satScaledWidthDip: 36.0));
+        Assert.Equal(1.0, LiquidGlassMath.ComputeDropletContentVisibility(gapDip: 8.0, satScaledWidthDip: 36.0));
+    }
+
+    [Fact]
+    public void IsSatelliteAbsorbedInMain_ChecksFullContainmentWithTolerance()
+    {
+        Assert.True(LiquidGlassMath.IsSatelliteAbsorbedInMain(100, 8, 280, 44, 220, 8, 256, 44));
+        Assert.True(LiquidGlassMath.IsSatelliteAbsorbedInMain(100, 8, 280, 44, 244, 7.5, 280.5, 44.5));
+        Assert.False(LiquidGlassMath.IsSatelliteAbsorbedInMain(100, 8, 280, 44, 246, 8, 282, 44));
+        Assert.False(LiquidGlassMath.IsSatelliteAbsorbedInMain(100, 8, 280, 44, 220, 6, 256, 42));
+    }
+
+    [Fact]
+    public void ComputeDropletContractedWidthDip_ContractsToCircleAndRespectsMainWidthCapAndFloor()
+    {
+        Assert.Equal(36.0, LiquidGlassMath.ComputeDropletContractedWidthDip(satHeightDip: 36.0, satWidthDip: 96.0, mainWidthDip: 180.0));
+        Assert.Equal(28.0, LiquidGlassMath.ComputeDropletContractedWidthDip(satHeightDip: 36.0, satWidthDip: 28.0, mainWidthDip: 180.0));
+        Assert.Equal(26.0, LiquidGlassMath.ComputeDropletContractedWidthDip(satHeightDip: 36.0, satWidthDip: 96.0, mainWidthDip: 40.0));
+        Assert.Equal(12.0, LiquidGlassMath.ComputeDropletContractedWidthDip(satHeightDip: 6.0, satWidthDip: 96.0, mainWidthDip: 180.0));
+        Assert.Equal(12.0, LiquidGlassMath.ComputeDropletContractedWidthDip(satHeightDip: 36.0, satWidthDip: 96.0, mainWidthDip: 10.0));
+
+        double nonFinite = LiquidGlassMath.ComputeDropletContractedWidthDip(double.NaN, double.PositiveInfinity, double.NegativeInfinity);
+        Assert.True(double.IsFinite(nonFinite) && nonFinite >= 12.0);
+    }
+
+    [Fact]
+    public void ComputeDropletExitTargetHeightDip_ClampsOnVerticalShrinkAndPreservesOnExpand()
+    {
+        // FullPill (36) -> UltraThinStrip (24)
+        Assert.Equal(24.0, LiquidGlassMath.ComputeDropletExitTargetHeightDip(currentSatHeightDip: 36.0, mainRawHeightDip: 36.0, targetMainHeightDip: 24.0));
+        Assert.Equal(24.0, LiquidGlassMath.ComputeDropletExitTargetHeightDip(currentSatHeightDip: 36.0, mainRawHeightDip: 24.0, targetMainHeightDip: 24.0));
+
+        // FullPill (36) -> Expanded (240)
+        Assert.Equal(36.0, LiquidGlassMath.ComputeDropletExitTargetHeightDip(currentSatHeightDip: 36.0, mainRawHeightDip: 36.0, targetMainHeightDip: 240.0));
+        Assert.Equal(36.0, LiquidGlassMath.ComputeDropletExitTargetHeightDip(currentSatHeightDip: 36.0, mainRawHeightDip: 120.0, targetMainHeightDip: 240.0));
+
+        // Floor and non-finite guards
+        Assert.Equal(4.0, LiquidGlassMath.ComputeDropletExitTargetHeightDip(currentSatHeightDip: 36.0, mainRawHeightDip: 4.0, targetMainHeightDip: 4.0));
+        double nonFinite = LiquidGlassMath.ComputeDropletExitTargetHeightDip(double.NaN, double.PositiveInfinity, double.NaN);
+        Assert.True(double.IsFinite(nonFinite) && nonFinite >= 4.0);
+    }
+
+    [Fact]
+    public void ComputeDropletExitTargetTopDip_HandlesFloatingPointRoundingAndBounds()
+    {
+        // Previously threw ArgumentException: '7.9987005519816' cannot be greater than 7.9987005519815995
+        const double mainTop = 7.9987005519816;
+        const double mainHeight = 36.0;
+        double equalHeight = LiquidGlassMath.ComputeDropletExitTargetTopDip(
+            currentSatTopDip: 7.9987005519816,
+            satHeightDip: mainHeight,
+            mainTopDip: mainTop,
+            mainHeightDip: mainHeight);
+        Assert.Equal(mainTop, equalHeight);
+
+        // Smaller satellite clamps within [mainTop, mainTop + mainHeight - satHeight]
+        Assert.Equal(10.0, LiquidGlassMath.ComputeDropletExitTargetTopDip(currentSatTopDip: 2.0, satHeightDip: 24.0, mainTopDip: 10.0, mainHeightDip: 36.0));
+        Assert.Equal(22.0, LiquidGlassMath.ComputeDropletExitTargetTopDip(currentSatTopDip: 30.0, satHeightDip: 24.0, mainTopDip: 10.0, mainHeightDip: 36.0));
+        Assert.Equal(15.0, LiquidGlassMath.ComputeDropletExitTargetTopDip(currentSatTopDip: 15.0, satHeightDip: 24.0, mainTopDip: 10.0, mainHeightDip: 36.0));
+
+        // Larger satellite centers vertically on main pill
+        Assert.Equal(4.0, LiquidGlassMath.ComputeDropletExitTargetTopDip(currentSatTopDip: 20.0, satHeightDip: 40.0, mainTopDip: 10.0, mainHeightDip: 28.0));
+
+        // Non-finite inputs sanitize safely without throwing
+        double nonFinite = LiquidGlassMath.ComputeDropletExitTargetTopDip(double.NaN, double.PositiveInfinity, double.NaN, double.NegativeInfinity);
+        Assert.True(double.IsFinite(nonFinite));
     }
 
     [Fact]

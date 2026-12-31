@@ -261,14 +261,18 @@ public sealed partial class CaptureTabViewModel : ObservableObject, IDisposable
 
         if (_settings.AutoSaveScreenshotPng)
         {
-            try
+            string saveDir = _settings.CaptureSaveDir;
+            _ = Task.Run(() =>
             {
-                CapturedImageHelper.SavePng(bmp, _settings.CaptureSaveDir, "Screenshot");
-            }
-            catch
-            {
-                // Do not block clipboard toast if disk save fails
-            }
+                try
+                {
+                    CapturedImageHelper.SavePng(bmp, saveDir, "Screenshot");
+                }
+                catch
+                {
+                    // Do not block clipboard toast if disk save fails
+                }
+            });
         }
 
         var toast = FloatingIsland.Core.Notch.PrivacyMaskFormatter.FormatClipboardImageToast(

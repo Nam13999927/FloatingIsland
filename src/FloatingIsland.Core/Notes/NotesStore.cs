@@ -30,6 +30,15 @@ public sealed class NotesStore
             return _notes
                 .OrderByDescending(n => n.IsPinned)
                 .ThenByDescending(n => n.UpdatedAt)
+                .Select(n => new NoteItem
+                {
+                    Id = n.Id,
+                    Title = n.Title,
+                    Content = n.Content,
+                    IsPinned = n.IsPinned,
+                    CreatedAt = n.CreatedAt,
+                    UpdatedAt = n.UpdatedAt
+                })
                 .ToList();
         }
     }
@@ -150,20 +159,24 @@ public sealed class NotesStore
 
     private void SaveLocked()
     {
+        string? tmp = null;
         try
         {
             var dir = Path.GetDirectoryName(_filePath);
             if (!string.IsNullOrWhiteSpace(dir))
                 Directory.CreateDirectory(dir);
 
-            var tmp = _filePath + ".tmp";
+            tmp = $"{_filePath}.{Guid.NewGuid():N}.tmp";
             var json = JsonSerializer.Serialize(_notes, JsonOptions);
             File.WriteAllText(tmp, json);
             File.Move(tmp, _filePath, overwrite: true);
         }
         catch
         {
-            // Best-effort persistence
+            if (tmp is not null)
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
         }
     }
 }

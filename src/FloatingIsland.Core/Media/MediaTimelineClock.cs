@@ -142,6 +142,7 @@ public sealed class MediaTimelineClock
 
         if (!sameTrackPlaying)
         {
+            bool wasBufferingFrozen = _isBufferingFrozen;
             if (!sample.SameTrack)
             {
                 _lastAcceptedStamp = 0;
@@ -161,7 +162,9 @@ public sealed class MediaTimelineClock
                 sample.TimelineLastUpdatedUtcTicks == _lastAcceptedStamp &&
                 sample.RawPositionTicks == _lastAcceptedRawPos)
             {
-                long frozenPos = EvaluatePositionTicks(sample.NowMonotonicMs);
+                long frozenPos = wasBufferingFrozen
+                    ? ClampTicks(_anchor.PositionTicks, sample.EndTicks)
+                    : EvaluatePositionTicks(sample.NowMonotonicMs);
                 _anchor = new ClockAnchor(
                     IsPlaying: false,
                     PositionTicks: frozenPos,

@@ -13,6 +13,8 @@ public sealed class LocalSendServer : IAsyncDisposable
 {
     private const int BufferSize = 64 * 1024;
     private const int MaxTextBytes = 10 * 1024 * 1024;
+    private const int MaxRegisterJsonBytes = 64 * 1024;
+    private const int MaxPrepareUploadJsonBytes = 2 * 1024 * 1024;
     private const long ProgressThrottleMs = 50;
     private static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromMinutes(10);
 
@@ -37,7 +39,10 @@ public sealed class LocalSendServer : IAsyncDisposable
         public readonly ConcurrentBag<string> SavedPaths = new();
         public readonly ConcurrentBag<string> ActivePartFiles = new();
         public readonly ConcurrentDictionary<string, bool> CompletedFiles = new();
+        public readonly ConcurrentDictionary<string, byte> ClaimedFiles = new();
         public readonly CancellationTokenSource Cts = new();
+        public int ActiveUploads;
+        public int Disposed;
     }
 
     private readonly AppSettings _settings;
@@ -182,20 +187,74 @@ public sealed class LocalSendServer : IAsyncDisposable
         return ctx.WriteStatusAsync(404);
     }
 
+    private static async Task<(bool Ok, bool TooLarge, T? Value)> DeserializeJsonBoundedAsync<T>(
+        Stream body,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[Math.Min(8192, maxBytes)];
+        int read;
+        while ((read = await body.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            if (ms.Length + read > maxBytes)
+                return (false, true, default);
+            ms.Write(buffer, 0, read);
+        }
+
+        if (ms.Length == 0)
+            return (false, false, default);
+
+        ms.Position = 0;
+        try
+        {
+            var value = await JsonSerializer.DeserializeAsync<T>(ms, JsonOptions, ct).ConfigureAwait(false);
+            return (value is not null, false, value);
+        }
+        catch (JsonException)
+        {
+            return (false, false, default);
+        }
+    }
+
     private async Task HandleRegisterAsync(MiniHttpContext ctx)
     {
-        var info = await JsonSerializer.DeserializeAsync<LocalSendDeviceInfo>(ctx.RequestBody, JsonOptions, ctx.RequestAborted);
-        if (info is null)
+        if (ctx.RequestHeaders.TryGetValue("Content-Length", out var regClRaw) &&
+            long.TryParse(regClRaw.Trim(), out long regCl) &&
+            regCl > MaxRegisterJsonBytes)
+        {
+            await ctx.WriteStatusAsync(413);
+            return;
+        }
+
+        var (ok, tooLarge, info) = await DeserializeJsonBoundedAsync<LocalSendDeviceInfo>(ctx.RequestBody, MaxRegisterJsonBytes, ctx.RequestAborted);
+        if (tooLarge)
+        {
+            await ctx.WriteStatusAsync(413);
+            return;
+        }
+        if (!ok || info is null || string.IsNullOrWhiteSpace(info.Alias))
         {
             await ctx.WriteStatusAsync(400);
             return;
         }
 
         var remoteIp = FormatRemoteIp(ctx.RemoteIpAddress);
+        string protocol = string.IsNullOrWhiteSpace(info.Protocol) ? "https" : info.Protocol.Trim().ToLowerInvariant();
+        if (protocol is not ("https" or "http"))
+        {
+            await ctx.WriteStatusAsync(400);
+            return;
+        }
+
+        bool isTlsVerified = ctx.ClientCertificate is not null &&
+                             !string.IsNullOrWhiteSpace(info.Fingerprint) &&
+                             LocalSendClient.MatchesCertificateFingerprint(ctx.ClientCertificate, info.Fingerprint);
+
         var peer = new LocalSendPeer(
             remoteIp,
             info.Port,
-            string.IsNullOrWhiteSpace(info.Protocol) ? "https" : info.Protocol,
+            protocol,
             info.Alias,
             info.Version,
             info.DeviceModel,
@@ -203,15 +262,49 @@ public sealed class LocalSendServer : IAsyncDisposable
             info.Fingerprint,
             DateTimeOffset.UtcNow);
 
-        _peerRegistry.Upsert(peer);
+        _peerRegistry.Upsert(peer, isTlsVerified: isTlsVerified);
         PeerRegistered?.Invoke(peer);
         await ctx.WriteJsonAsync(BuildSelfInfo(), JsonOptions);
     }
 
     private async Task HandlePrepareUploadAsync(MiniHttpContext ctx)
     {
-        var req = await JsonSerializer.DeserializeAsync<PrepareUploadRequest>(ctx.RequestBody, JsonOptions, ctx.RequestAborted);
-        if (req is null || req.Info is null || req.Files is null || req.Files.Count == 0)
+        if (ctx.RequestHeaders.TryGetValue("Content-Length", out var prepClRaw) &&
+            long.TryParse(prepClRaw.Trim(), out long prepCl) &&
+            prepCl > MaxPrepareUploadJsonBytes)
+        {
+            await ctx.WriteStatusAsync(413);
+            return;
+        }
+
+        var (ok, tooLarge, req) = await DeserializeJsonBoundedAsync<PrepareUploadRequest>(ctx.RequestBody, MaxPrepareUploadJsonBytes, ctx.RequestAborted);
+        if (tooLarge)
+        {
+            await ctx.WriteStatusAsync(413);
+            return;
+        }
+        if (!ok || req is null || req.Info is null || req.Files is null || req.Files.Count == 0 || string.IsNullOrWhiteSpace(req.Info.Alias))
+        {
+            await ctx.WriteStatusAsync(400);
+            return;
+        }
+
+        var fileList = new List<LocalSendFileMetadata>(req.Files.Count);
+        long totalSize = 0;
+        try
+        {
+            foreach (var kv in req.Files)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key) || kv.Value is null || string.IsNullOrWhiteSpace(kv.Value.FileName) || kv.Value.Size < 0)
+                {
+                    await ctx.WriteStatusAsync(400);
+                    return;
+                }
+                checked { totalSize += kv.Value.Size; }
+                fileList.Add(kv.Value);
+            }
+        }
+        catch (OverflowException)
         {
             await ctx.WriteStatusAsync(400);
             return;
@@ -220,8 +313,6 @@ public sealed class LocalSendServer : IAsyncDisposable
         PruneExpiredSessions();
 
         var sessionId = Guid.NewGuid().ToString("N");
-        var fileList = req.Files.Values.ToList();
-        long totalSize = fileList.Sum(f => Math.Max(0, f.Size));
         bool isTextOnly = fileList.Count == 1 &&
                           string.Equals(fileList[0].FileType, "text/plain", StringComparison.OrdinalIgnoreCase) &&
                           fileList[0].Preview is not null;
@@ -375,8 +466,29 @@ public sealed class LocalSendServer : IAsyncDisposable
             return;
         }
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, session.Cts.Token);
+        if (session.CompletedFiles.ContainsKey(fileId) || !session.ClaimedFiles.TryAdd(fileId, 1))
+        {
+            await ctx.WriteStatusAsync(409);
+            return;
+        }
 
+        Interlocked.Increment(ref session.ActiveUploads);
+        CancellationTokenSource linkedCts;
+        try
+        {
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, session.Cts.Token);
+        }
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Decrement(ref session.ActiveUploads);
+            await ctx.WriteStatusAsync(499);
+            return;
+        }
+
+        try
+        {
+        using (linkedCts)
+        {
         if (session.IsTextOnly)
         {
             using var ms = new MemoryStream();
@@ -409,16 +521,19 @@ public sealed class LocalSendServer : IAsyncDisposable
                 IsAutoAccepted: session.IsAutoAccepted,
                 SenderFingerprint: session.Sender.Fingerprint));
 
-            if (_sessions.TryRemove(sessionId, out var completedTextSession))
-                completedTextSession.Cts.Dispose();
+            _sessions.TryRemove(sessionId, out _);
             await ctx.WriteStatusAsync(200);
             return;
         }
 
+        string targetRoot = session.IsAutoAccepted
+            ? Path.Combine(_settings.LocalSendDownloadDir, "MyDevices")
+            : _settings.LocalSendDownloadDir;
+
         string finalPath;
         try
         {
-            finalPath = UniqueFilePathResolver.ResolveSafeFilePath(_settings.LocalSendDownloadDir, meta.FileName);
+            finalPath = UniqueFilePathResolver.ResolveSafeFilePath(targetRoot, meta.FileName);
         }
         catch (InvalidOperationException)
         {
@@ -434,12 +549,22 @@ public sealed class LocalSendServer : IAsyncDisposable
 
         try
         {
+            long fileBytesWritten = 0;
             await using (var fs = new FileStream(partPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true))
             {
                 var buffer = new byte[BufferSize];
                 int read;
                 while ((read = await ctx.RequestBody.ReadAsync(buffer, linkedCts.Token)) > 0)
                 {
+                    if (fileBytesWritten + read > meta.Size)
+                    {
+                        fs.Close();
+                        TryDeleteFile(partPath);
+                        await ctx.WriteStatusAsync(413, "Uploaded file exceeded declared size.");
+                        return;
+                    }
+
+                    fileBytesWritten += read;
                     await fs.WriteAsync(buffer.AsMemory(0, read), linkedCts.Token);
                     var nowTick = Environment.TickCount64;
                     Interlocked.Exchange(ref session.LastActivityTickMs, nowTick);
@@ -470,11 +595,9 @@ public sealed class LocalSendServer : IAsyncDisposable
             // Quarantine auto-accepted MyDevice files into a dedicated subfolder.
             lock (_fileMoveGate)
             {
-                var targetDir = session.IsAutoAccepted
-                    ? Path.Combine(_settings.LocalSendDownloadDir, "MyDevices")
-                    : _settings.LocalSendDownloadDir;
-                Directory.CreateDirectory(targetDir);
-                finalPath = UniqueFilePathResolver.ResolveSafeFilePath(targetDir, meta.FileName);
+                Directory.CreateDirectory(targetRoot);
+                finalPath = UniqueFilePathResolver.ResolveSafeFilePath(targetRoot, meta.FileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
                 File.Move(partPath, finalPath, overwrite: false);
             }
             session.SavedPaths.Add(finalPath);
@@ -499,8 +622,7 @@ public sealed class LocalSendServer : IAsyncDisposable
                     IsAutoAccepted: session.IsAutoAccepted,
                     SenderFingerprint: session.Sender.Fingerprint,
                     HasDangerousFile: hasDangerous));
-                if (_sessions.TryRemove(sessionId, out var completedSession))
-                    completedSession.Cts.Dispose();
+                _sessions.TryRemove(sessionId, out _);
             }
 
             await ctx.WriteStatusAsync(200);
@@ -526,6 +648,17 @@ public sealed class LocalSendServer : IAsyncDisposable
                 ErrorMessage: ex.Message));
             await ctx.WriteStatusAsync(500);
         }
+        }
+        }
+        finally
+        {
+            if (Interlocked.Decrement(ref session.ActiveUploads) == 0 &&
+                !_sessions.ContainsKey(sessionId) &&
+                Interlocked.CompareExchange(ref session.Disposed, 1, 0) == 0)
+            {
+                session.Cts.Dispose();
+            }
+        }
     }
 
     private Task HandleCancelAsync(MiniHttpContext ctx)
@@ -533,7 +666,7 @@ public sealed class LocalSendServer : IAsyncDisposable
         var sessionId = ctx.Query.TryGetValue("sessionId", out var sid) ? sid : string.Empty;
         if (_sessions.TryRemove(sessionId, out var session))
         {
-            session.Cts.Cancel();
+            try { session.Cts.Cancel(); } catch (ObjectDisposedException) { }
             CleanupPartFiles(session);
             TransferProgressChanged?.Invoke(new TransferProgress(
                 sessionId,
@@ -545,7 +678,11 @@ public sealed class LocalSendServer : IAsyncDisposable
                 session.TotalBytes,
                 0,
                 TransferStatus.Cancelled));
-            session.Cts.Dispose();
+            if (Volatile.Read(ref session.ActiveUploads) == 0 &&
+                Interlocked.CompareExchange(ref session.Disposed, 1, 0) == 0)
+            {
+                session.Cts.Dispose();
+            }
         }
         return ctx.WriteStatusAsync(200);
     }
@@ -561,7 +698,11 @@ public sealed class LocalSendServer : IAsyncDisposable
             {
                 try { expired.Cts.Cancel(); } catch { }
                 CleanupPartFiles(expired);
-                expired.Cts.Dispose();
+                if (Volatile.Read(ref expired.ActiveUploads) == 0 &&
+                    Interlocked.CompareExchange(ref expired.Disposed, 1, 0) == 0)
+                {
+                    expired.Cts.Dispose();
+                }
             }
         }
     }

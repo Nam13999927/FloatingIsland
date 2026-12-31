@@ -28,7 +28,6 @@ public sealed class NotesStoreTests : IDisposable
     {
         var store = new NotesStore(_notesPath);
         var n1 = store.CreateNote("First", "Body 1");
-        Thread.Sleep(10);
         var n2 = store.CreateNote("Second", "Body 2");
 
         Assert.True(store.UpdateNote(n1.Id, "First Updated", "Updated body"));

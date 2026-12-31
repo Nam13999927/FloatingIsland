@@ -10,7 +10,7 @@ A Windows 10/11 Dynamic Island overlay built with **WPF** and **.NET 8** featuri
 
 ## Download (Windows 10/11)
 
-1. Tải **`FloatingIsland-v2.4.2-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.4.2-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
+1. Tải **`FloatingIsland-v2.4.3-Setup.exe`** (khuyên dùng — tự cài và hỗ trợ tự cập nhật trong app) hoặc **`FloatingIsland-v2.4.3-win-x64.zip`** (portable) từ mục [Releases](https://github.com/Nam13999927/FloatingIsland/releases/latest).
 2. Chạy bộ cài hoặc giải nén rồi mở **`FloatingIsland.exe`** (**không cần cài đặt .NET 8**, đã đóng gói sẵn self-contained).
 3. Từ bản **v2.0.0** trở đi, FloatingIsland hỗ trợ **tự kiểm tra và cập nhật ngay trong app** (kèm kiểm tra bắt buộc `SHA256SUMS.txt` và helper giám sát `FloatingIsland.Updater.exe`).
 

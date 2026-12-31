@@ -152,11 +152,19 @@ public sealed class CodexSessionWatcher : IDisposable
         if (!_isRunning || _disposed)
             return;
 
-        ProcessSessionFileDelta(e.FullPath);
+        string path = e.FullPath;
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            if (!_isRunning || _disposed)
+                return;
+            ProcessSessionFileDelta(path);
+        });
     }
 
     private void ProcessSessionFileDelta(string filePath)
     {
+        const int readChunkSize = 64 * 1024;
+        const int maxLineBytes = 2 * 1024 * 1024;
         List<AgentHookEvent> pendingEvents = new();
         try
         {
@@ -183,41 +191,65 @@ public sealed class CodexSessionWatcher : IDisposable
                 if (fs.Length < state.Offset)
                     state.Offset = 0;
 
-                long remaining = fs.Length - state.Offset;
-                if (remaining <= 0)
+                if (fs.Length <= state.Offset)
                     return;
 
                 fs.Seek(state.Offset, SeekOrigin.Begin);
-                var buffer = new byte[remaining];
-                int totalRead = 0;
-                while (totalRead < buffer.Length)
+                var readBuffer = new byte[readChunkSize];
+                using var lineBuffer = new MemoryStream(4096);
+                bool skippingOversizedLine = false;
+                long lineStartOffset = state.Offset;
+                long cursorOffset = state.Offset;
+                long committedOffset = state.Offset;
+
+                int read;
+                while ((read = fs.Read(readBuffer, 0, readBuffer.Length)) > 0)
                 {
-                    int read = fs.Read(buffer, totalRead, buffer.Length - totalRead);
-                    if (read <= 0)
-                        break;
-                    totalRead += read;
+                    for (int i = 0; i < read; i++)
+                    {
+                        byte b = readBuffer[i];
+                        cursorOffset++;
+                        if (b == (byte)'\n')
+                        {
+                            if (!skippingOversizedLine && lineBuffer.Length > 0)
+                            {
+                                int len = (int)lineBuffer.Length;
+                                var seg = lineBuffer.GetBuffer();
+                                if (len > 0 && seg[len - 1] == (byte)'\r')
+                                    len--;
+                                if (len > 0)
+                                {
+                                    var line = System.Text.Encoding.UTF8.GetString(seg, 0, len);
+                                    if (!string.IsNullOrWhiteSpace(line))
+                                    {
+                                        var ev = ParseJsonlLine(line, state);
+                                        if (ev is not null)
+                                            pendingEvents.Add(ev);
+                                    }
+                                }
+                            }
+                            lineBuffer.SetLength(0);
+                            skippingOversizedLine = false;
+                            lineStartOffset = cursorOffset;
+                            committedOffset = cursorOffset;
+                        }
+                        else if (!skippingOversizedLine)
+                        {
+                            if (lineBuffer.Length < maxLineBytes)
+                            {
+                                lineBuffer.WriteByte(b);
+                            }
+                            else
+                            {
+                                skippingOversizedLine = true;
+                                lineBuffer.SetLength(0);
+                            }
+                        }
+                    }
                 }
 
-                if (totalRead <= 0)
-                    return;
-
-                int lastNl = Array.LastIndexOf(buffer, (byte)'\n', totalRead - 1);
-                if (lastNl < 0)
-                    return; // Wait until the partial JSONL line finishes with '\n'
-
-                var text = System.Text.Encoding.UTF8.GetString(buffer, 0, lastNl);
-                foreach (var rawLine in text.Split('\n'))
-                {
-                    var line = rawLine.TrimEnd('\r');
-                    if (string.IsNullOrWhiteSpace(line))
-                        continue;
-
-                    var ev = ParseJsonlLine(line, state);
-                    if (ev is not null)
-                        pendingEvents.Add(ev);
-                }
-
-                state.Offset += lastNl + 1;
+                // Wait for trailing partial line unless it already exceeded maxLineBytes (then advance past it).
+                state.Offset = skippingOversizedLine ? cursorOffset : committedOffset;
             }
         }
         catch

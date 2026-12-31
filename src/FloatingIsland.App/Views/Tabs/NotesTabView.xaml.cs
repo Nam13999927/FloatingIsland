@@ -19,9 +19,17 @@ public partial class NotesTabView : UserControl
         if (DataContext is not NotesTabViewModel vm || sender is not Button btn)
             return;
 
-        if (vm.Peers.Count == 1)
+        try
         {
-            await vm.SendNoteToPeerAsync(vm.Peers[0]);
+            if (vm.Peers.Count == 1)
+            {
+                await vm.SendNoteToPeerAsync(vm.Peers[0]);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            vm.SaveStatusText = $"Send failed: {ex.Message}";
             return;
         }
 
@@ -39,8 +47,15 @@ public partial class NotesTabView : UserControl
             var mi = new MenuItem { Header = $"Send to {peer.Alias} ({peer.IpAddress})", Tag = peer };
             mi.Click += async (_, _) =>
             {
-                if (mi.Tag is LocalSendPeer selected)
-                    await vm.SendNoteToPeerAsync(selected);
+                try
+                {
+                    if (mi.Tag is LocalSendPeer selected)
+                        await vm.SendNoteToPeerAsync(selected);
+                }
+                catch (Exception ex)
+                {
+                    vm.SaveStatusText = $"Send failed: {ex.Message}";
+                }
             };
             menu.Items.Add(mi);
         }

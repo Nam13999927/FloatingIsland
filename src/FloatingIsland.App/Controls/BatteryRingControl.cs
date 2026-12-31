@@ -142,6 +142,76 @@ public sealed class BatteryRingControl : FrameworkElement
         ctrl.AnimatedPercent = target;
     }
 
+    private static readonly Pen CachedTrackPen = CreateFrozenPen(TrackBrush, StrokeThickness, roundCap: false);
+    private static readonly Pen CachedNormalArcPen = CreateFrozenPen(NormalGreenBrush, StrokeThickness, roundCap: true);
+    private static readonly Pen CachedLowArcPen = CreateFrozenPen(LowRedBrush, StrokeThickness, roundCap: true);
+    private static readonly Transform CachedIconTranslate = CreateFrozenTranslate((RingDiameter / 2.0) - 11.5, (RingDiameter / 2.0) - 11.5);
+    private static readonly Transform CachedIconScale = CreateFrozenScale(23.0 / 24.0, 23.0 / 24.0);
+    private static readonly StreamGeometry CachedBoltGeometry = CreateBoltGeometry(new Point(RingDiameter - 11.0, RingDiameter - 11.0));
+
+    private Pen? _cachedIconPen;
+    private Brush? _cachedIconBrush;
+
+    private static Pen CreateFrozenPen(Brush brush, double thickness, bool roundCap)
+    {
+        var pen = new Pen(brush, thickness);
+        if (roundCap)
+        {
+            pen.StartLineCap = PenLineCap.Round;
+            pen.EndLineCap = PenLineCap.Round;
+        }
+        pen.Freeze();
+        return pen;
+    }
+
+    private static Transform CreateFrozenTranslate(double dx, double dy)
+    {
+        var t = new TranslateTransform(dx, dy);
+        t.Freeze();
+        return t;
+    }
+
+    private static Transform CreateFrozenScale(double sx, double sy)
+    {
+        var s = new ScaleTransform(sx, sy);
+        s.Freeze();
+        return s;
+    }
+
+    private static StreamGeometry CreateBoltGeometry(Point badgeCenter)
+    {
+        var bolt = new StreamGeometry();
+        using (var ctx = bolt.Open())
+        {
+            ctx.BeginFigure(new Point(badgeCenter.X + 1.0, badgeCenter.Y - 5.2), true, true);
+            ctx.LineTo(new Point(badgeCenter.X - 3.2, badgeCenter.Y + 0.6), true, false);
+            ctx.LineTo(new Point(badgeCenter.X - 0.1, badgeCenter.Y + 0.6), true, false);
+            ctx.LineTo(new Point(badgeCenter.X - 1.1, badgeCenter.Y + 5.2), true, false);
+            ctx.LineTo(new Point(badgeCenter.X + 3.2, badgeCenter.Y - 0.6), true, false);
+            ctx.LineTo(new Point(badgeCenter.X + 0.1, badgeCenter.Y - 0.6), true, false);
+        }
+        bolt.Freeze();
+        return bolt;
+    }
+
+    private Pen GetIconPen()
+    {
+        var brush = IconBrush ?? Brushes.White;
+        if (_cachedIconPen is null || !ReferenceEquals(_cachedIconBrush, brush))
+        {
+            _cachedIconBrush = brush;
+            var pen = new Pen(brush, 1.8)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+                LineJoin = PenLineJoin.Round
+            };
+            pen.Freeze();
+            _cachedIconPen = pen;
+        }
+        return _cachedIconPen;
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
@@ -150,21 +220,13 @@ public sealed class BatteryRingControl : FrameworkElement
         double radius = (RingDiameter - StrokeThickness) / 2.0;
 
         // Subtle track ring
-        var trackPen = new Pen(TrackBrush, StrokeThickness);
-        trackPen.Freeze();
-        dc.DrawEllipse(null, trackPen, center, radius, radius);
+        dc.DrawEllipse(null, CachedTrackPen, center, radius, radius);
 
         // Progress arc starting from 12 o'clock clockwise
         double pct = Math.Clamp(AnimatedPercent, 0.0, 100.0);
         if (pct > 0.01)
         {
-            var arcBrush = IsLow ? LowRedBrush : NormalGreenBrush;
-            var arcPen = new Pen(arcBrush, StrokeThickness)
-            {
-                StartLineCap = PenLineCap.Round,
-                EndLineCap = PenLineCap.Round
-            };
-            arcPen.Freeze();
+            var arcPen = IsLow ? CachedLowArcPen : CachedNormalArcPen;
 
             if (pct >= 99.9)
             {
@@ -200,17 +262,9 @@ public sealed class BatteryRingControl : FrameworkElement
         // Centered monochrome device icon (~24 DIP box scaled smoothly from 24x24 viewBox)
         if (IconData is not null)
         {
-            var iconPen = new Pen(IconBrush ?? Brushes.White, 1.8)
-            {
-                StartLineCap = PenLineCap.Round,
-                EndLineCap = PenLineCap.Round,
-                LineJoin = PenLineJoin.Round
-            };
-            iconPen.Freeze();
-
-            dc.PushTransform(new TranslateTransform(center.X - 11.5, center.Y - 11.5));
-            dc.PushTransform(new ScaleTransform(23.0 / 24.0, 23.0 / 24.0));
-            dc.DrawGeometry(null, iconPen, IconData);
+            dc.PushTransform(CachedIconTranslate);
+            dc.PushTransform(CachedIconScale);
+            dc.DrawGeometry(null, GetIconPen(), IconData);
             dc.Pop();
             dc.Pop();
         }
@@ -220,19 +274,7 @@ public sealed class BatteryRingControl : FrameworkElement
         {
             var badgeCenter = new Point(RingDiameter - 11.0, RingDiameter - 11.0);
             dc.DrawEllipse(BoltBgBrush, BoltBorderPen, badgeCenter, 9.5, 9.5);
-
-            var bolt = new StreamGeometry();
-            using (var ctx = bolt.Open())
-            {
-                ctx.BeginFigure(new Point(badgeCenter.X + 1.0, badgeCenter.Y - 5.2), true, true);
-                ctx.LineTo(new Point(badgeCenter.X - 3.2, badgeCenter.Y + 0.6), true, false);
-                ctx.LineTo(new Point(badgeCenter.X - 0.1, badgeCenter.Y + 0.6), true, false);
-                ctx.LineTo(new Point(badgeCenter.X - 1.1, badgeCenter.Y + 5.2), true, false);
-                ctx.LineTo(new Point(badgeCenter.X + 3.2, badgeCenter.Y - 0.6), true, false);
-                ctx.LineTo(new Point(badgeCenter.X + 0.1, badgeCenter.Y - 0.6), true, false);
-            }
-            bolt.Freeze();
-            dc.DrawGeometry(NormalGreenBrush, null, bolt);
+            dc.DrawGeometry(NormalGreenBrush, null, CachedBoltGeometry);
         }
     }
 

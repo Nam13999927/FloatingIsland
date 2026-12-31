@@ -72,8 +72,12 @@ public sealed class UpdateCoordinator : IDisposable
         _initialCheckTimer.Tick += async (_, _) =>
         {
             _initialCheckTimer.Stop();
-            if (_settings.AutoCheckUpdates)
-                await CheckForUpdatesAsync(isManual: false);
+            try
+            {
+                if (_settings.AutoCheckUpdates)
+                    await CheckForUpdatesAsync(isManual: false);
+            }
+            catch { }
         };
 
         _periodicCheckTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
@@ -82,8 +86,12 @@ public sealed class UpdateCoordinator : IDisposable
         };
         _periodicCheckTimer.Tick += async (_, _) =>
         {
-            if (_settings.AutoCheckUpdates)
-                await CheckForUpdatesAsync(isManual: false);
+            try
+            {
+                if (_settings.AutoCheckUpdates)
+                    await CheckForUpdatesAsync(isManual: false);
+            }
+            catch { }
         };
     }
 
@@ -276,7 +284,10 @@ public sealed class UpdateCoordinator : IDisposable
 
     public void OpenReleasePageInBrowser()
     {
-        string url = AvailableRelease?.HtmlUrl ?? $"https://github.com/{GitHubUpdateService.DefaultRepoOwner}/{GitHubUpdateService.DefaultRepoName}/releases/latest";
+        string fallback = $"https://github.com/{GitHubUpdateService.DefaultRepoOwner}/{GitHubUpdateService.DefaultRepoName}/releases/latest";
+        string url = GitHubUpdateService.IsSafeReleasePageUrl(AvailableRelease?.HtmlUrl)
+            ? AvailableRelease!.HtmlUrl
+            : fallback;
         try
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -308,6 +319,16 @@ public sealed class UpdateCoordinator : IDisposable
     {
         if (AvailableRelease is null)
             return;
+
+        if (InstallInfo.Kind == UpdateInstallKind.Portable &&
+            InstallTypeDetector.IsUnsafePortableAppDirectory(InstallInfo.AppDir, out string unsafeReason))
+        {
+            Status = UpdateStatusState.Error;
+            StatusMessage = string.Empty;
+            ErrorMessage = unsafeReason;
+            RaiseStateChanged();
+            return;
+        }
 
         string sessionId;
         var cts = new CancellationTokenSource();

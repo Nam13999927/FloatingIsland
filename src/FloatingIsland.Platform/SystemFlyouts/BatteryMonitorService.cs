@@ -128,9 +128,9 @@ public sealed class BatteryMonitorService : IDisposable
 
             if (_fallbackCts is null)
             {
-                _fallbackCts = new CancellationTokenSource();
-                var ct = _fallbackCts.Token;
-                _ = Task.Run(() => LaptopAndFallbackLoopAsync(ct), ct);
+                var cts = new CancellationTokenSource();
+                _fallbackCts = cts;
+                _ = Task.Run(() => LaptopAndFallbackLoopAsync(cts));
             }
         }
 
@@ -154,7 +154,6 @@ public sealed class BatteryMonitorService : IDisposable
         if (cts is not null)
         {
             try { cts.Cancel(); } catch { }
-            cts.Dispose();
         }
 
         _fileSource.Stop();
@@ -315,8 +314,9 @@ public sealed class BatteryMonitorService : IDisposable
         RecomputeAndPublish(raiseAlerts: true, suppressAlertsOnly: suppressAlertsThisPass);
     }
 
-    private async Task LaptopAndFallbackLoopAsync(CancellationToken ct)
+    private async Task LaptopAndFallbackLoopAsync(CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         try
         {
             if (!_helper.HelperExists)
@@ -338,6 +338,14 @@ public sealed class BatteryMonitorService : IDisposable
         catch (OperationCanceledException)
         {
             // Normal stop
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown race guard
+        }
+        finally
+        {
+            cts.Dispose();
         }
     }
 

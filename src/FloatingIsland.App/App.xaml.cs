@@ -31,6 +31,7 @@ public partial class App : Application
     private const int HotkeyIdRecord = 2;
 
     private Mutex? _singleInstanceMutex;
+    private GracefulShutdownSignalListener? _shutdownSignalListener;
     private SettingsStore? _settingsStore;
     private AppSettings? _settings;
     private DpapiSecretStore? _secretStore;
@@ -105,6 +106,22 @@ public partial class App : Application
         {
             Shutdown();
             return;
+        }
+
+        try
+        {
+            _shutdownSignalListener = new GracefulShutdownSignalListener(() =>
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!_isExiting)
+                        Shutdown();
+                });
+            });
+        }
+        catch
+        {
+            // Non-fatal: installer falls back to CloseApplications / taskkill if event creation fails
         }
 
         _settingsStore = new SettingsStore();
@@ -456,18 +473,22 @@ public partial class App : Application
                 if (id == HotkeyIdScreenshot)
                 {
                     if (notchVm.IsGameModeActive) return;
-                    await _captureTabVm.CaptureRegionAsync();
+                    try { await _captureTabVm.CaptureRegionAsync(); } catch { }
                 }
                 else if (id == HotkeyIdRecord)
                 {
-                    if (_recorderService.State is RecordingState.Recording or RecordingState.Paused)
+                    try
                     {
-                        await _captureTabVm.StopRecordingAsync();
+                        if (_recorderService.State is RecordingState.Recording or RecordingState.Paused)
+                        {
+                            await _captureTabVm.StopRecordingAsync();
+                        }
+                        else if (!notchVm.IsGameModeActive)
+                        {
+                            await _captureTabVm.StartRecordingAsync();
+                        }
                     }
-                    else if (!notchVm.IsGameModeActive)
-                    {
-                        await _captureTabVm.StartRecordingAsync();
-                    }
+                    catch { }
                 }
             });
         };
@@ -750,6 +771,7 @@ public partial class App : Application
             _micPrivacyService.SetPollingActive(_settings.EnableMicPrivacyIndicator && !gameMode);
             _cameraPrivacyService.SetPollingActive(_settings.EnableCameraPrivacyIndicator && !gameMode);
         };
+        _windowStateDetector.DesktopWindowChanged += () => _notchWindow?.NotifyDesktopWindowChanged();
 
         _trayIconService = new TrayIconService();
         _trayIconService.SetGameModeChecked(_settings.GameModeManualEnabled);
@@ -771,7 +793,6 @@ public partial class App : Application
         _windowStateDetector.Start(_notchWindow.GetWindowHandle(), _settings.SelectedMonitorDeviceName);
         RegisterStage3Hotkeys();
         ApplyStage3FlyoutStates();
-        _startupCompleted = true;
 
         // Deferred backup cleanup: delete old update backup ONLY after the new version starts cleanly.
         var runningVer = _updateCoordinator.CurrentVersion;
@@ -876,6 +897,10 @@ public partial class App : Application
         {
             // Discovery failure must not crash app startup
         }
+        finally
+        {
+            _startupCompleted = true;
+        }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -968,17 +993,6 @@ public partial class App : Application
         _captureTabVm?.Dispose();
         _recorderService?.Dispose();
         CapturedImageHelper.CleanupTempCaptureFiles();
-        _codexWatcher?.Dispose();
-        _telegramNotifier?.Dispose();
-        _nowTabVm?.Dispose();
-        _audioOutputDeviceMonitor?.Dispose();
-        _lyricsService?.Dispose();
-        _spectrumService?.Dispose();
-        _mediaService?.Dispose();
-        _qrShareVm?.Dispose();
-        _networkProfileService?.Dispose();
-        _localSendClient?.Dispose();
-
         try
         {
             Task.Run(async () =>
@@ -998,7 +1012,18 @@ public partial class App : Application
             // Bounded shutdown timeout
         }
 
+        _codexWatcher?.Dispose();
+        _telegramNotifier?.Dispose();
+        _nowTabVm?.Dispose();
+        _audioOutputDeviceMonitor?.Dispose();
+        _lyricsService?.Dispose();
+        _spectrumService?.Dispose();
+        _mediaService?.Dispose();
+        _qrShareVm?.Dispose();
+        _networkProfileService?.Dispose();
+        _localSendClient?.Dispose();
         _certInfo?.Certificate.Dispose();
+        _shutdownSignalListener?.Dispose();
         _singleInstanceMutex?.Dispose();
         base.OnExit(e);
     }

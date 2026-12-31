@@ -27,6 +27,47 @@ public sealed class BatteryStatusGlyph : FrameworkElement
 
     private static readonly Brush LowRedBrush = CreateFrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44));
     private static readonly Brush BoltOutlineBrush = CreateFrozenBrush(Color.FromArgb(0xF2, 0x10, 0x10, 0x14));
+    private static readonly Pen CachedLowOutlinePen = CreateFrozenPen(LowRedBrush, 1.35);
+    private static readonly Pen CachedCutoutPen = CreateFrozenPen(BoltOutlineBrush, 2.4);
+    private static readonly StreamGeometry CachedBoltGeometry = CreateBoltGeometry();
+
+    private Pen? _cachedOutlinePen;
+    private Brush? _cachedOutlineBrush;
+
+    private static Pen CreateFrozenPen(Brush brush, double thickness)
+    {
+        var pen = new Pen(brush, thickness) { LineJoin = PenLineJoin.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    private static StreamGeometry CreateBoltGeometry()
+    {
+        var bolt = new StreamGeometry();
+        using (var ctx = bolt.Open())
+        {
+            ctx.BeginFigure(new Point(10.2, 0.4), isFilled: true, isClosed: true);
+            ctx.LineTo(new Point(6.2, 6.4), true, false);
+            ctx.LineTo(new Point(9.2, 6.4), true, false);
+            ctx.LineTo(new Point(8.3, 11.6), true, false);
+            ctx.LineTo(new Point(12.6, 5.4), true, false);
+            ctx.LineTo(new Point(9.5, 5.4), true, false);
+        }
+        bolt.Freeze();
+        return bolt;
+    }
+
+    private Pen GetOutlinePen(Brush strokeBrush, bool isLow)
+    {
+        if (isLow)
+            return CachedLowOutlinePen;
+        if (_cachedOutlinePen is null || !ReferenceEquals(_cachedOutlineBrush, strokeBrush))
+        {
+            _cachedOutlineBrush = strokeBrush;
+            _cachedOutlinePen = CreateFrozenPen(strokeBrush, 1.35);
+        }
+        return _cachedOutlinePen;
+    }
 
     public int Percent
     {
@@ -69,8 +110,7 @@ public sealed class BatteryStatusGlyph : FrameworkElement
 
         // Body outline (18 x 11) + right terminal nub (2 x 4.5)
         var bodyRect = new Rect(0.75, 0.75, 17.0, 10.5);
-        var outlinePen = new Pen(strokeBrush, 1.35) { LineJoin = PenLineJoin.Round };
-        outlinePen.Freeze();
+        var outlinePen = GetOutlinePen(strokeBrush, IsLow);
         dc.DrawRoundedRectangle(null, outlinePen, bodyRect, 2.6, 2.6);
 
         var nubRect = new Rect(18.6, 3.85, 1.9, 4.3);
@@ -89,22 +129,8 @@ public sealed class BatteryStatusGlyph : FrameworkElement
         // Minimal high-contrast charging bolt centered in the battery body (cutout halo + crisp fill)
         if (IsCharging)
         {
-            var bolt = new StreamGeometry();
-            using (var ctx = bolt.Open())
-            {
-                ctx.BeginFigure(new Point(10.2, 0.4), isFilled: true, isClosed: true);
-                ctx.LineTo(new Point(6.2, 6.4), true, false);
-                ctx.LineTo(new Point(9.2, 6.4), true, false);
-                ctx.LineTo(new Point(8.3, 11.6), true, false);
-                ctx.LineTo(new Point(12.6, 5.4), true, false);
-                ctx.LineTo(new Point(9.5, 5.4), true, false);
-            }
-            bolt.Freeze();
-
-            var cutoutPen = new Pen(BoltOutlineBrush, 2.4) { LineJoin = PenLineJoin.Round };
-            cutoutPen.Freeze();
-            dc.DrawGeometry(null, cutoutPen, bolt);
-            dc.DrawGeometry(IsLow ? LowRedBrush : Brushes.White, null, bolt);
+            dc.DrawGeometry(null, CachedCutoutPen, CachedBoltGeometry);
+            dc.DrawGeometry(IsLow ? LowRedBrush : Brushes.White, null, CachedBoltGeometry);
         }
     }
 

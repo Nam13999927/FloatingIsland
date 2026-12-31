@@ -124,6 +124,11 @@ public sealed class IslandOrchestrator
                 ? s with { HasIncomingApproval = false }
                 : s;
             state = _stateMachine.Evaluate(evalSnapshot, now);
+            if (state == NotchVisualState.Expanded &&
+                (s.IsPinnedOpen || s.IsPointerInsideNotch || input.IsUserInteracting))
+            {
+                _lastLockedAt = now;
+            }
         }
 
         bool pauseToastCountdown = s.HasSystemFlyout && s.HasTransientToast && input.HasActionableOrDismissibleToast;

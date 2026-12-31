@@ -5,7 +5,7 @@
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
             <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource CardHoverBgBrush}" HorizontalAlignment="Center">
                 <Path Data="{StaticResource IconSparkles}" Style="{StaticResource LucideIconPathStyle}"
-                      Width="20" Height="20" Stroke="{StaticResource AccentPrimaryBrush}"
+                      Width="20" Height="20" Stroke="{DynamicResource AccentPrimaryBrush}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <TextBlock x:Name="TitleBlock" Style="{StaticResource TitleTextStyle}" FontSize="15" Margin="0,12,0,4" HorizontalAlignment="Center" />

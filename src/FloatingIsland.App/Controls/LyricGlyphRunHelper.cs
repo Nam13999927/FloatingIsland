@@ -3,7 +3,34 @@ using System.Windows.Media;
 
 namespace FloatingIsland.App.Controls;
 
-internal readonly record struct LyricTokenVisual(GlyphRun[]? GlyphRuns, FormattedText? FallbackText);
+internal sealed class LyricTokenVisual
+{
+    private double _lastTxX = double.NaN;
+    private double _lastTxY = double.NaN;
+    private TranslateTransform? _cachedTx;
+
+    public GlyphRun[]? GlyphRuns { get; }
+    public FormattedText? FallbackText { get; }
+
+    public LyricTokenVisual(GlyphRun[]? glyphRuns, FormattedText? fallbackText)
+    {
+        GlyphRuns = glyphRuns;
+        FallbackText = fallbackText;
+    }
+
+    public TranslateTransform GetTranslateTransform(double x, double y)
+    {
+        if (_cachedTx is null || Math.Abs(_lastTxX - x) > 0.001 || Math.Abs(_lastTxY - y) > 0.001)
+        {
+            _lastTxX = x;
+            _lastTxY = y;
+            var tx = new TranslateTransform(x, y);
+            tx.Freeze();
+            _cachedTx = tx;
+        }
+        return _cachedTx;
+    }
+}
 
 /// <summary>
 /// Extracts lightweight immutable <see cref="GlyphRun"/> arrays from plain white
@@ -109,12 +136,13 @@ internal static class LyricGlyphRunHelper
         if (visual.GlyphRuns is { Length: > 0 } runs)
         {
             var brush = GetFrozenWhiteAlphaBrush(opacity);
-            var tx = new TranslateTransform(drawX, drawY);
-            tx.Freeze();
-            dc.PushTransform(tx);
+            bool pushed = Math.Abs(drawX) >= 0.001 || Math.Abs(drawY) >= 0.001;
+            if (pushed)
+                dc.PushTransform(visual.GetTranslateTransform(drawX, drawY));
             for (int i = 0; i < runs.Length; i++)
                 dc.DrawGlyphRun(brush, runs[i]);
-            dc.Pop();
+            if (pushed)
+                dc.Pop();
             return;
         }
 
@@ -153,12 +181,13 @@ internal static class LyricGlyphRunHelper
                 unsungOpacity);
             if (wipeBrush is not null)
             {
-                var tx = new TranslateTransform(drawX, drawY);
-                tx.Freeze();
-                dc.PushTransform(tx);
+                bool pushed = Math.Abs(drawX) >= 0.001 || Math.Abs(drawY) >= 0.001;
+                if (pushed)
+                    dc.PushTransform(visual.GetTranslateTransform(drawX, drawY));
                 for (int i = 0; i < runs.Length; i++)
                     dc.DrawGlyphRun(wipeBrush, runs[i]);
-                dc.Pop();
+                if (pushed)
+                    dc.Pop();
                 return;
             }
         }

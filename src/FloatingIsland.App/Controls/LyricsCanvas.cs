@@ -250,7 +250,10 @@ public sealed class LyricsCanvas : FrameworkElement
         {
             DetachRendering();
             _reducedMotionTimer.Stop();
-            _cacheReleaseTimer.Stop();
+            if (!IsVisuallyActive && _blocks.Count > 0 && !_cacheReleaseTimer.IsEnabled)
+                _cacheReleaseTimer.Start();
+            else if (IsVisuallyActive)
+                _cacheReleaseTimer.Stop();
         };
         IsVisibleChanged += (_, _) => UpdateRenderSubscription();
     }

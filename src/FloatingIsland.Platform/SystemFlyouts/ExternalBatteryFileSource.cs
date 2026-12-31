@@ -82,7 +82,7 @@ public sealed class ExternalBatteryFileSource : IDisposable
 
         foreach (var cts in toCancel)
         {
-            try { cts.Cancel(); cts.Dispose(); } catch { }
+            try { cts.Cancel(); } catch { }
         }
     }
 
@@ -155,7 +155,7 @@ public sealed class ExternalBatteryFileSource : IDisposable
             if (!_pending.Remove(fullPath, out cts))
                 return;
         }
-        try { cts.Cancel(); cts.Dispose(); } catch { }
+        try { cts.Cancel(); } catch { }
     }
 
     private void ScheduleRead(string fullPath)
@@ -167,7 +167,7 @@ public sealed class ExternalBatteryFileSource : IDisposable
                 return;
             if (_pending.TryGetValue(fullPath, out var existing))
             {
-                try { existing.Cancel(); existing.Dispose(); } catch { }
+                try { existing.Cancel(); } catch { }
             }
             cts = new CancellationTokenSource();
             _pending[fullPath] = cts;
@@ -186,6 +186,9 @@ public sealed class ExternalBatteryFileSource : IDisposable
             catch (OperationCanceledException)
             {
             }
+            catch (ObjectDisposedException)
+            {
+            }
             finally
             {
                 lock (_gate)
@@ -195,7 +198,7 @@ public sealed class ExternalBatteryFileSource : IDisposable
                 }
                 try { cts.Dispose(); } catch { }
             }
-        }, token);
+        });
     }
 
     private async Task ProcessFileWithRetryAsync(string fullPath, CancellationToken ct)

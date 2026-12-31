@@ -129,19 +129,39 @@ public sealed class WpfClipboardMonitor : IDisposable
                     var image = Clipboard.GetImage();
                     if (image is not null)
                     {
-                        var (png, thumb) = EncodePngAndThumbnail(image, maxThumbWidth: 160);
-                        if (png is { Length: > 0 })
+                        if (!image.IsFrozen && image.CanFreeze)
+                            image.Freeze();
+                        if (!image.IsFrozen)
                         {
-                            var added = _store.AddImage(png, thumb, sourceApp);
-                            if (added is not null)
-                            {
-                                var toast = PrivacyMaskFormatter.FormatClipboardImageToast(
-                                    image.PixelWidth,
-                                    image.PixelHeight,
-                                    _settings?.MaskSensitivePreviewsByDefault ?? true);
-                                ItemCaptured?.Invoke(new ClipboardToastPayload(toast.Title, toast.Subtitle));
-                            }
+                            var copy = new WriteableBitmap(image);
+                            copy.Freeze();
+                            image = copy;
                         }
+
+                        int pxW = image.PixelWidth;
+                        int pxH = image.PixelHeight;
+                        bool mask = _settings?.MaskSensitivePreviewsByDefault ?? true;
+                        _ = Task.Run(() =>
+                        {
+                            try
+                            {
+                                var (png, thumb) = EncodePngAndThumbnail(image, maxThumbWidth: 160);
+                                if (png is { Length: > 0 })
+                                {
+                                    var added = _store.AddImage(png, thumb, sourceApp);
+                                    if (added is not null)
+                                    {
+                                        var toast = PrivacyMaskFormatter.FormatClipboardImageToast(pxW, pxH, mask);
+                                        _dispatcher.BeginInvoke(() =>
+                                            ItemCaptured?.Invoke(new ClipboardToastPayload(toast.Title, toast.Subtitle)));
+                                    }
+                                }
+                            }
+                            catch
+                            {
+                                // Best-effort async image capture
+                            }
+                        });
                     }
                     return;
                 }

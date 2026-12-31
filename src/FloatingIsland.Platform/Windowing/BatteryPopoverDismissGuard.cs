@@ -292,30 +292,44 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
 
         private IntPtr MouseHookProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0)
+            try
             {
-                int msg = wParam.ToInt32();
-                if (msg == WmLButtonDown || msg == WmRButtonDown || msg == WmMButtonDown || msg == WmXButtonDown)
+                if (nCode >= 0)
                 {
-                    int ptX = Marshal.ReadInt32(lParam);
-                    int ptY = Marshal.ReadInt32(lParam, 4);
-                    _mouseCallback?.Invoke(ptX, ptY);
+                    int msg = unchecked((int)wParam.ToInt64());
+                    if (msg == WmLButtonDown || msg == WmRButtonDown || msg == WmMButtonDown || msg == WmXButtonDown)
+                    {
+                        int ptX = Marshal.ReadInt32(lParam);
+                        int ptY = Marshal.ReadInt32(lParam, 4);
+                        _mouseCallback?.Invoke(ptX, ptY);
+                    }
                 }
+            }
+            catch
+            {
+                // Never allow managed exceptions to escape native WH_MOUSE_LL callback.
             }
             return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
         }
 
         private IntPtr KeyboardHookProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0)
+            try
             {
-                int msg = wParam.ToInt32();
-                if (msg == WmKeyDown || msg == WmSysKeyDown)
+                if (nCode >= 0)
                 {
-                    int vkCode = Marshal.ReadInt32(lParam);
-                    if (_keyboardCallback is not null && _keyboardCallback(vkCode))
-                        return new IntPtr(1);
+                    int msg = unchecked((int)wParam.ToInt64());
+                    if (msg == WmKeyDown || msg == WmSysKeyDown)
+                    {
+                        int vkCode = Marshal.ReadInt32(lParam);
+                        if (_keyboardCallback is not null && _keyboardCallback(vkCode))
+                            return new IntPtr(1);
+                    }
                 }
+            }
+            catch
+            {
+                // Never allow managed exceptions to escape native WH_KEYBOARD_LL callback.
             }
             return CallNextHookEx(_keyboardHook, nCode, wParam, lParam);
         }
@@ -332,7 +346,7 @@ public sealed class BatteryPopoverDismissGuard : IDisposable
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
         [DllImport("user32.dll")]

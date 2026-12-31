@@ -42,6 +42,7 @@ public sealed class LiquidGlassSelectionTrack : Decorator
     private UIElement? _lastActiveItem;
     private bool _isPointerInsidePill;
     private bool _isPointerPressedOnPill;
+    private bool _subscribedLayoutUpdated;
 
     internal bool IsAnimating => _isAnimating;
     internal Rect CurrentPillRect => new(_spring.X, _targetY, Math.Max(0.0, _spring.Width), Math.Max(0.0, _targetHeight));
@@ -104,7 +105,6 @@ public sealed class LiquidGlassSelectionTrack : Decorator
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         IsVisibleChanged += OnIsVisibleChanged;
-        LayoutUpdated += OnLayoutUpdated;
         SizeChanged += OnSizeChanged;
         PreviewMouseMove += OnPreviewMouseMove;
         MouseLeave += OnMouseLeave;
@@ -192,12 +192,22 @@ public sealed class LiquidGlassSelectionTrack : Decorator
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (!_subscribedLayoutUpdated)
+        {
+            LayoutUpdated += OnLayoutUpdated;
+            _subscribedLayoutUpdated = true;
+        }
         _snapOnNextLayout = true;
         SyncPill(allowAnimate: false);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_subscribedLayoutUpdated)
+        {
+            LayoutUpdated -= OnLayoutUpdated;
+            _subscribedLayoutUpdated = false;
+        }
         StopAnimation();
         _isPointerInsidePill = false;
         _isPointerPressedOnPill = false;

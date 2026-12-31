@@ -89,6 +89,8 @@ public sealed class GitHubUpdateService : IDisposable
                 return null;
 
             string htmlUrl = root.TryGetProperty("html_url", out var htmlProp) ? (htmlProp.GetString() ?? string.Empty) : string.Empty;
+            if (!IsSafeReleasePageUrl(htmlUrl))
+                htmlUrl = $"https://github.com/{DefaultRepoOwner}/{DefaultRepoName}/releases/latest";
             string body = root.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? string.Empty) : string.Empty;
 
             string expectedSetupName = $"FloatingIsland-v{parsed.ToNormalizedString()}-Setup.exe";
@@ -339,6 +341,17 @@ public sealed class GitHubUpdateService : IDisposable
         await using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
         byte[] hash = await sha.ComputeHashAsync(fs, ct).ConfigureAwait(false);
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    public static bool IsSafeReleasePageUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return false;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return false;
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase);
     }
 
     private bool IsAllowedDownloadUrl(string url)

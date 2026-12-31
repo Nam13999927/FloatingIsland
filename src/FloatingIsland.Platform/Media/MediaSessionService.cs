@@ -6,6 +6,7 @@ namespace FloatingIsland.Platform.Media;
 
 public sealed class MediaSessionService : IDisposable
 {
+    private readonly object _sessionGate = new();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _currentSession;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
@@ -26,9 +27,17 @@ public sealed class MediaSessionService : IDisposable
     {
         try
         {
-            _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            _manager.CurrentSessionChanged += OnCurrentSessionChanged;
-            AttachSession(_manager.GetCurrentSession());
+            var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            GlobalSystemMediaTransportControlsSession? initial;
+            lock (_sessionGate)
+            {
+                if (_disposed)
+                    return;
+                _manager = manager;
+                _manager.CurrentSessionChanged += OnCurrentSessionChanged;
+                initial = _manager.GetCurrentSession();
+            }
+            AttachSession(initial);
             await RefreshAsync(refreshMetadata: true);
         }
         catch
@@ -103,28 +112,44 @@ public sealed class MediaSessionService : IDisposable
 
     private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args)
     {
-        AttachSession(sender.GetCurrentSession());
+        if (_disposed)
+            return;
+        GlobalSystemMediaTransportControlsSession? session;
+        try { session = sender.GetCurrentSession(); }
+        catch { return; }
+        AttachSession(session);
         _ = RefreshAsync(refreshMetadata: true);
     }
 
     private void AttachSession(GlobalSystemMediaTransportControlsSession? session)
     {
-        if (_currentSession is not null)
+        lock (_sessionGate)
         {
-            _currentSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
-            _currentSession.PlaybackInfoChanged -= OnPlaybackOrTimelineChanged;
-            _currentSession.TimelinePropertiesChanged -= OnPlaybackOrTimelineChanged;
-        }
+            if (_currentSession is not null)
+            {
+                _currentSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+                _currentSession.PlaybackInfoChanged -= OnPlaybackOrTimelineChanged;
+                _currentSession.TimelinePropertiesChanged -= OnPlaybackOrTimelineChanged;
+            }
 
-        _currentSession = session;
-        Interlocked.Increment(ref _sessionGeneration);
-        ClearCachedMetadata();
+            if (_disposed)
+            {
+                _currentSession = null;
+                Interlocked.Increment(ref _sessionGeneration);
+                ClearCachedMetadata();
+                return;
+            }
 
-        if (_currentSession is not null)
-        {
-            _currentSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
-            _currentSession.PlaybackInfoChanged += OnPlaybackOrTimelineChanged;
-            _currentSession.TimelinePropertiesChanged += OnPlaybackOrTimelineChanged;
+            _currentSession = session;
+            Interlocked.Increment(ref _sessionGeneration);
+            ClearCachedMetadata();
+
+            if (_currentSession is not null)
+            {
+                _currentSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
+                _currentSession.PlaybackInfoChanged += OnPlaybackOrTimelineChanged;
+                _currentSession.TimelinePropertiesChanged += OnPlaybackOrTimelineChanged;
+            }
         }
     }
 
@@ -269,12 +294,27 @@ public sealed class MediaSessionService : IDisposable
 
     public void Dispose()
     {
-        _disposed = true;
-        AttachSession(null);
-        if (_manager is not null)
+        GlobalSystemMediaTransportControlsSessionManager? manager;
+        lock (_sessionGate)
         {
-            _manager.CurrentSessionChanged -= OnCurrentSessionChanged;
+            if (_disposed)
+                return;
+            _disposed = true;
+            manager = _manager;
             _manager = null;
+            if (_currentSession is not null)
+            {
+                _currentSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+                _currentSession.PlaybackInfoChanged -= OnPlaybackOrTimelineChanged;
+                _currentSession.TimelinePropertiesChanged -= OnPlaybackOrTimelineChanged;
+                _currentSession = null;
+            }
+            Interlocked.Increment(ref _sessionGeneration);
+            ClearCachedMetadata();
+        }
+        if (manager is not null)
+        {
+            manager.CurrentSessionChanged -= OnCurrentSessionChanged;
         }
         _refreshGate.Dispose();
     }

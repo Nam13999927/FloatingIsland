@@ -34,9 +34,20 @@ public sealed class WindowStateDetector : IDisposable
     private WindowStateReading _lastReading = new(false, false, false);
 
     public event Action<WindowStateReading>? StateChanged;
+    public event Action? DesktopWindowChanged;
 
     public void Start(IntPtr excludedHwnd, string? targetMonitorDeviceName)
     {
+        if (_disposed)
+            return;
+
+        // Guard against double-Start() leaking WinEvent hooks or poll timers
+        _pollTimer?.Dispose();
+        _pollTimer = null;
+        if (_moveSizeHook != IntPtr.Zero) { NativeMethods.UnhookWinEvent(_moveSizeHook); _moveSizeHook = IntPtr.Zero; }
+        if (_foregroundHook != IntPtr.Zero) { NativeMethods.UnhookWinEvent(_foregroundHook); _foregroundHook = IntPtr.Zero; }
+        if (_minimizeHook != IntPtr.Zero) { NativeMethods.UnhookWinEvent(_minimizeHook); _minimizeHook = IntPtr.Zero; }
+
         _excludedHwnd = excludedHwnd;
         _targetMonitorDeviceName = targetMonitorDeviceName;
 
@@ -85,6 +96,13 @@ public sealed class WindowStateDetector : IDisposable
         return new WindowStateReading(exclusiveFullscreen, hasMaximized, _isMovingOrResizing);
     }
 
+    internal static bool ShouldNotifyDesktopWindowChanged(
+        nint hwnd,
+        nint excludedHwnd,
+        bool alreadyNotifiedByStateChange,
+        bool disposed) =>
+        !disposed && !alreadyNotifiedByStateChange && hwnd != excludedHwnd;
+
     private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
         if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
@@ -95,20 +113,24 @@ public sealed class WindowStateDetector : IDisposable
         else if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZEEND)
         {
             _isMovingOrResizing = false;
-            EvaluateAndNotify();
+            bool stateChanged = EvaluateAndNotify();
+            if (ShouldNotifyDesktopWindowChanged(hwnd, _excludedHwnd, stateChanged, _disposed))
+                DesktopWindowChanged?.Invoke();
         }
         else if (eventType is NativeMethods.EVENT_SYSTEM_FOREGROUND
                  or NativeMethods.EVENT_SYSTEM_MINIMIZESTART
                  or NativeMethods.EVENT_SYSTEM_MINIMIZEEND)
         {
-            EvaluateAndNotify();
+            bool stateChanged = EvaluateAndNotify();
+            if (ShouldNotifyDesktopWindowChanged(hwnd, _excludedHwnd, stateChanged, _disposed))
+                DesktopWindowChanged?.Invoke();
         }
     }
 
-    private void EvaluateAndNotify()
+    private bool EvaluateAndNotify()
     {
         if (_disposed)
-            return;
+            return false;
 
         try
         {
@@ -122,12 +144,18 @@ public sealed class WindowStateDetector : IDisposable
             }
 
             if (changed && !_disposed)
+            {
                 StateChanged?.Invoke(reading);
+                DesktopWindowChanged?.Invoke();
+                return true;
+            }
         }
         catch
         {
             // Never crash background detector
         }
+
+        return false;
     }
 
     internal static bool IsRectIntersectingMonitor(RectPx windowRect, RectPx monitorBounds, int minOverlapPx = 16)

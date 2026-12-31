@@ -366,6 +366,24 @@ public sealed class LiquidGlassSelectionTrackWpfTests
         });
     }
 
+    [Fact]
+    public void Track_UnsubscribesLayoutUpdatedOnUnload()
+    {
+        RunOnStaThread(() =>
+        {
+            var (window, track, _, _) = CreateTrackWindow(scopeEnabled: true);
+            window.Close();
+            PumpDispatcherFor(TimeSpan.FromMilliseconds(20));
+
+            // Verify LayoutUpdated backing field has no handler after unload
+            var field = typeof(LiquidGlassSelectionTrack).GetField(
+                "_subscribedLayoutUpdated",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(field);
+            Assert.False((bool)field!.GetValue(track)!);
+        });
+    }
+
     private static void WaitUntilSettled(LiquidGlassSelectionTrack track)
     {
         var deadline = DateTime.UtcNow.AddSeconds(2);

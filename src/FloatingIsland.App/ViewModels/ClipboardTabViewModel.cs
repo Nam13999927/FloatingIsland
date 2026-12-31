@@ -327,7 +327,15 @@ public sealed partial class ClipboardTabViewModel : ObservableObject
                 var tempDir = Path.Combine(Path.GetTempPath(), "FloatingIsland");
                 Directory.CreateDirectory(tempDir);
                 var tempFile = Path.Combine(tempDir, $"clip_{item.Id}.png");
-                File.WriteAllBytes(tempFile, pngBytes);
+                try
+                {
+                    await File.WriteAllBytesAsync(tempFile, pngBytes);
+                }
+                catch (Exception ex)
+                {
+                    ShowBanner($"Error: {ex.Message}");
+                    return;
+                }
                 ShowBanner(await _localSendTab.QuickSendFilesAsync(new[] { tempFile }, targetPeer));
             }
         }

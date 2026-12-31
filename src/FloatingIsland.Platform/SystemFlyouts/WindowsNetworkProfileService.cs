@@ -136,22 +136,35 @@ public sealed class WindowsNetworkProfileService : INetworkProfileService
             dynamic manager = managerObj;
             // NLM_ENUM_NETWORK_CONNECTED = 1
             networksObj = manager.GetNetworks(1);
-            dynamic networks = networksObj;
             var candidates = new List<NetworkCandidate>();
-
-            foreach (dynamic net in networks)
+            System.Collections.IEnumerator? enumerator = null;
+            try
             {
-                try
+                enumerator = (networksObj as System.Collections.IEnumerable)?.GetEnumerator();
+                if (enumerator is not null)
                 {
-                    string name = Convert.ToString(net.GetName()) ?? string.Empty;
-                    int category = Convert.ToInt32(net.GetCategory());
-                    int connectivity = Convert.ToInt32(net.GetConnectivity());
-                    candidates.Add(new NetworkCandidate(name, category, connectivity));
+                    while (enumerator.MoveNext())
+                    {
+                        dynamic? net = enumerator.Current;
+                        if (net is null)
+                            continue;
+                        try
+                        {
+                            string name = Convert.ToString(net.GetName()) ?? string.Empty;
+                            int category = Convert.ToInt32(net.GetCategory());
+                            int connectivity = Convert.ToInt32(net.GetConnectivity());
+                            candidates.Add(new NetworkCandidate(name, category, connectivity));
+                        }
+                        finally
+                        {
+                            ReleaseComObjectSafe(net);
+                        }
+                    }
                 }
-                finally
-                {
-                    ReleaseComObjectSafe(net);
-                }
+            }
+            finally
+            {
+                ReleaseComObjectSafe(enumerator);
             }
 
             return Classify(candidates);

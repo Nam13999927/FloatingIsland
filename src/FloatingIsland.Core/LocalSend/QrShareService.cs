@@ -252,6 +252,8 @@ public sealed class QrShareService : IAsyncDisposable
             string token = GenerateUrlSafeToken();
             byte[] expectedTokenBytes = Encoding.UTF8.GetBytes(token);
             var downloadedIndices = new ConcurrentDictionary<int, bool>();
+            var claimedIndices = new ConcurrentDictionary<int, bool>();
+            int zipClaimed = 0;
             int downloadCount = 0;
             int tokenConsumed = 0;
             int autoCloseTriggered = 0;
@@ -411,10 +413,17 @@ public sealed class QrShareService : IAsyncDisposable
                                 await ctx.WriteStatusAsync(404).ConfigureAwait(false);
                                 return;
                             }
+                            if (!ctx.IsHead && !claimedIndices.TryAdd(0, true))
+                            {
+                                await ctx.WriteStatusAsync(410).ConfigureAwait(false);
+                                return;
+                            }
                             SetAttachmentHeader(ctx, "shared-text.txt");
                             await ctx.WriteBytesAsync(textBytes, "text/plain; charset=utf-8").ConfigureAwait(false);
                             if (!ctx.IsHead && !ctx.RequestAborted.IsCancellationRequested)
                                 RecordCompletedDownload(0, isZipAll: false);
+                            else if (!ctx.IsHead)
+                                claimedIndices.TryRemove(0, out _);
                             return;
                         }
 
@@ -441,10 +450,26 @@ public sealed class QrShareService : IAsyncDisposable
                             return;
                         }
 
-                        await using var fs = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-                        await ctx.StreamFromAsync(fs, "application/octet-stream", fi.Length, 200, ctx.RequestAborted).ConfigureAwait(false);
-                        if (!ctx.RequestAborted.IsCancellationRequested)
-                            RecordCompletedDownload(index, isZipAll: false);
+                        if (!claimedIndices.TryAdd(index, true))
+                        {
+                            await ctx.WriteStatusAsync(410).ConfigureAwait(false);
+                            return;
+                        }
+
+                        try
+                        {
+                            await using var fs = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                            await ctx.StreamFromAsync(fs, "application/octet-stream", fi.Length, 200, ctx.RequestAborted).ConfigureAwait(false);
+                            if (!ctx.RequestAborted.IsCancellationRequested)
+                                RecordCompletedDownload(index, isZipAll: false);
+                            else
+                                claimedIndices.TryRemove(index, out _);
+                        }
+                        catch
+                        {
+                            claimedIndices.TryRemove(index, out _);
+                            throw;
+                        }
                         return;
                     }
 
@@ -465,6 +490,14 @@ public sealed class QrShareService : IAsyncDisposable
                             return;
                         }
 
+                        if (Interlocked.CompareExchange(ref zipClaimed, 1, 0) != 0)
+                        {
+                            await ctx.WriteStatusAsync(410).ConfigureAwait(false);
+                            return;
+                        }
+
+                        try
+                        {
                         string zipToServe;
                         await zipGate.WaitAsync(ctx.RequestAborted).ConfigureAwait(false);
                         try
@@ -513,6 +546,14 @@ public sealed class QrShareService : IAsyncDisposable
                         await ctx.StreamFromAsync(fs, "application/zip", zipInfo.Length, 200, ctx.RequestAborted).ConfigureAwait(false);
                         if (!ctx.RequestAborted.IsCancellationRequested)
                             RecordCompletedDownload(index: null, isZipAll: true);
+                        else
+                            Interlocked.Exchange(ref zipClaimed, 0);
+                        }
+                        catch
+                        {
+                            Interlocked.Exchange(ref zipClaimed, 0);
+                            throw;
+                        }
                         return;
                     }
 

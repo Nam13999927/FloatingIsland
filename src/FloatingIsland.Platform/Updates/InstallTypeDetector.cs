@@ -67,6 +67,77 @@ public static class InstallTypeDetector
         return false;
     }
 
+    public static bool IsUnsafePortableAppDirectory(string appDir, out string reason)
+    {
+        reason = string.Empty;
+        if (string.IsNullOrWhiteSpace(appDir))
+        {
+            reason = "Thư mục cài đặt không hợp lệ.";
+            return true;
+        }
+
+        string norm = NormalizeDir(appDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string? root = Path.GetPathRoot(norm);
+        if (!string.IsNullOrEmpty(root) &&
+            string.Equals(norm, root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Không thể tự cập nhật bản Portable trực tiếp ở thư mục gốc ổ đĩa.";
+            return true;
+        }
+
+        var specialFolders = new[]
+        {
+            Environment.SpecialFolder.Desktop,
+            Environment.SpecialFolder.DesktopDirectory,
+            Environment.SpecialFolder.MyDocuments,
+            Environment.SpecialFolder.UserProfile,
+            Environment.SpecialFolder.CommonApplicationData,
+            Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolder.ApplicationData,
+            Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.Windows,
+            Environment.SpecialFolder.System,
+            Environment.SpecialFolder.MyPictures,
+            Environment.SpecialFolder.MyMusic,
+            Environment.SpecialFolder.MyVideos,
+            Environment.SpecialFolder.Favorites,
+            Environment.SpecialFolder.StartMenu,
+            Environment.SpecialFolder.Startup
+        };
+
+        foreach (var sf in specialFolders)
+        {
+            string p = Environment.GetFolderPath(sf);
+            if (!string.IsNullOrWhiteSpace(p) &&
+                string.Equals(norm, NormalizeDir(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            {
+                reason = $"Không thể tự cập nhật bản Portable trực tiếp trong thư mục hệ thống/người dùng ({sf}). Vui lòng chuyển FloatingIsland.exe vào một thư mục riêng.";
+                return true;
+            }
+        }
+
+        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            string downloads = NormalizeDir(Path.Combine(userProfile, "Downloads")).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(norm, downloads, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "Không thể tự cập nhật bản Portable trực tiếp trong thư mục Downloads. Vui lòng chuyển FloatingIsland.exe vào một thư mục riêng.";
+                return true;
+            }
+        }
+
+        string tempRoot = NormalizeDir(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(norm, tempRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Không thể tự cập nhật bản Portable trực tiếp trong thư mục Temp. Vui lòng chuyển FloatingIsland.exe vào một thư mục riêng.";
+            return true;
+        }
+
+        return false;
+    }
+
     private static bool MatchesInnoUninstallRegistry(RegistryHive hive, RegistryView view, string currentAppDir)
     {
         try

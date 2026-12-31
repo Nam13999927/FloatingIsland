@@ -39,7 +39,7 @@
                            FontFamily="{StaticResource AppFontFamily}"
                            FontSize="12"
                            FontWeight="SemiBold"
-                           Foreground="{StaticResource TextPrimaryBrush}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
                            Typography.NumeralAlignment="Tabular" />
                 <TextBlock x:Name="HintText"
                            Visibility="Collapsed"

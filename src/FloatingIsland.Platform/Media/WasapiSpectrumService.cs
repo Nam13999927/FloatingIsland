@@ -119,7 +119,12 @@ public sealed class WasapiSpectrumService : IDisposable
     private CancellationTokenSource? _pendingTaskCts;
     private volatile bool _disposed;
 
-    public bool IsRunning { get; private set; }
+    private volatile bool _isRunning;
+    public bool IsRunning
+    {
+        get => _isRunning;
+        private set => _isRunning = value;
+    }
     internal string? AttachedDeviceId
     {
         get { lock (_gate) return _attachedDeviceId; }

@@ -375,10 +375,19 @@ static string? TryExtractTruncatedJsonString(string raw, params string[] keys)
 {
     foreach (var key in keys)
     {
-        var match = Regex.Match(
-            raw,
-            $"\"{Regex.Escape(key)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
-            RegexOptions.IgnoreCase);
+        Match match;
+        try
+        {
+            match = Regex.Match(
+                raw,
+                $"\"{Regex.Escape(key)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+                RegexOptions.IgnoreCase,
+                TimeSpan.FromMilliseconds(150));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            continue;
+        }
         if (!match.Success)
             continue;
 
@@ -398,10 +407,19 @@ static bool? TryExtractTruncatedJsonBool(string raw, params string[] keys)
 {
     foreach (var key in keys)
     {
-        var match = Regex.Match(
-            raw,
-            $"\"{Regex.Escape(key)}\"\\s*:\\s*(true|false)",
-            RegexOptions.IgnoreCase);
+        Match match;
+        try
+        {
+            match = Regex.Match(
+                raw,
+                $"\"{Regex.Escape(key)}\"\\s*:\\s*(true|false)",
+                RegexOptions.IgnoreCase,
+                TimeSpan.FromMilliseconds(150));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            continue;
+        }
         if (!match.Success)
             continue;
 
@@ -412,10 +430,19 @@ static bool? TryExtractTruncatedJsonBool(string raw, params string[] keys)
 
 static string? TryExtractTruncatedNestedJsonString(string raw, string parentKey, string childKey)
 {
-    var match = Regex.Match(
-        raw,
-        $"\"{Regex.Escape(parentKey)}\"\\s*:\\s*\\{{[^}}]*\"{Regex.Escape(childKey)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
-        RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    Match match;
+    try
+    {
+        match = Regex.Match(
+            raw,
+            $"\"{Regex.Escape(parentKey)}\"\\s*:\\s*\\{{[^}}]*\"{Regex.Escape(childKey)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline,
+            TimeSpan.FromMilliseconds(150));
+    }
+    catch (RegexMatchTimeoutException)
+    {
+        return null;
+    }
     if (!match.Success)
         return null;
 

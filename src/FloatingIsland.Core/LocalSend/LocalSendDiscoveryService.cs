@@ -175,7 +175,7 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
                     info.Fingerprint,
                     DateTimeOffset.UtcNow);
 
-                _peerRegistry.Upsert(peer);
+                _peerRegistry.Upsert(peer, isTlsVerified: false);
 
                 if (info.Announce == true)
                 {
@@ -195,6 +195,12 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
 
     private async Task RespondRegisterAsync(LocalSendPeer peer, CancellationToken ct)
     {
+        if (!string.Equals(peer.Protocol, "https", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(peer.Fingerprint))
+        {
+            return;
+        }
+
         try
         {
             using var handler = new SocketsHttpHandler
@@ -202,7 +208,16 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
                 UseProxy = false,
                 SslOptions =
                 {
-                    RemoteCertificateValidationCallback = (_, _, _, _) => true
+                    RemoteCertificateValidationCallback = (_, cert, _, _) =>
+                    {
+                        if (cert is null)
+                            return false;
+                        using var owned = cert is System.Security.Cryptography.X509Certificates.X509Certificate2
+                            ? null
+                            : new System.Security.Cryptography.X509Certificates.X509Certificate2(cert);
+                        var x509 = cert as System.Security.Cryptography.X509Certificates.X509Certificate2 ?? owned!;
+                        return LocalSendClient.MatchesCertificateFingerprint(x509, peer.Fingerprint);
+                    }
                 }
             };
             if (_clientCertificate is not null)
@@ -211,7 +226,10 @@ public sealed class LocalSendDiscoveryService : IAsyncDisposable
                 handler.SslOptions.LocalCertificateSelectionCallback = (_, _, _, _, _) => _clientCertificate;
             }
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
-            var url = $"{peer.Protocol}://{peer.IpAddress}:{peer.Port}/api/localsend/v2/register";
+            var host = peer.IpAddress.Trim();
+            if (host.Contains(':') && !host.StartsWith('['))
+                host = $"[{host}]";
+            var url = $"https://{host}:{peer.Port}/api/localsend/v2/register";
             var json = JsonSerializer.Serialize(_selfInfoFactory(), JsonOptions);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             await http.PostAsync(url, content, ct);

@@ -33,7 +33,13 @@ public sealed class ScreenCaptureService : IScreenshotService
                 throw new InvalidOperationException("Failed to acquire screen device context.");
 
             memDc = NativeMethods.CreateCompatibleDC(screenDc);
+            if (memDc == IntPtr.Zero)
+                throw new InvalidOperationException("Failed to create compatible device context.");
+
             hBitmap = NativeMethods.CreateCompatibleBitmap(screenDc, rectPx.Width, rectPx.Height);
+            if (hBitmap == IntPtr.Zero)
+                throw new InvalidOperationException("Failed to create compatible bitmap.");
+
             oldBitmap = NativeMethods.SelectObject(memDc, hBitmap);
 
             if (!NativeMethods.BitBlt(
@@ -44,8 +50,8 @@ public sealed class ScreenCaptureService : IScreenshotService
                 throw new InvalidOperationException("BitBlt capture failed.");
             }
 
-            int stride = rectPx.Width * 4;
-            byte[] pixels = new byte[stride * rectPx.Height];
+            int stride = checked(rectPx.Width * 4);
+            byte[] pixels = new byte[checked(stride * rectPx.Height)];
 
             var bmi = new NativeMethods.BITMAPINFO
             {

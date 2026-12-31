@@ -17,6 +17,13 @@ public readonly record struct RectPx(int Left, int Top, int Width, int Height)
             return false;
         return Left < other.Right && Right > other.Left && Top < other.Bottom && Bottom > other.Top;
     }
+
+    public bool Contains(RectPx other)
+    {
+        if (IsEmpty || other.IsEmpty)
+            return false;
+        return other.Left >= Left && other.Right <= Right && other.Top >= Top && other.Bottom <= Bottom;
+    }
 }
 
 public static class LiquidGlassMath
@@ -142,7 +149,8 @@ public static class LiquidGlassMath
         IslandShape shape,
         double satOpacity,
         double gapDip,
-        double restingGapDip = DefaultRestingGapDip)
+        double restingGapDip = DefaultRestingGapDip,
+        double minHeightDip = 36.0)
     {
         if (!morphingEnabled || reducedMotion || shape != IslandShape.Pill)
             return 0.0;
@@ -155,11 +163,24 @@ public static class LiquidGlassMath
         if (gapDip >= cutoffGap)
             return 0.0;
 
-        double normalizedProximity = Math.Clamp(1.0 - (Math.Max(-12.0, gapDip) / cutoffGap), 0.0, 1.0);
-        // Smoothstep taper so bridge stretches cleanly while emerging/merging and snaps cleanly before rest
-        double t = normalizedProximity * normalizedProximity * (3.0 - 2.0 * normalizedProximity);
+        double effectiveH = double.IsFinite(minHeightDip) && minHeightDip > 0.0 ? minHeightDip : 36.0;
+        double kMax = Math.Clamp(effectiveH * 0.52, 4.0, MaxMorphRadiusDip);
+
+        double envelope;
+        if (gapDip >= 0.0)
+        {
+            double u = Math.Clamp(1.0 - (gapDip / cutoffGap), 0.0, 1.0);
+            envelope = u * u * (3.0 - 2.0 * u);
+        }
+        else
+        {
+            double overlapFadeSpan = Math.Clamp(effectiveH * 0.70, 8.0, 26.0);
+            double u = Math.Clamp(1.0 - (-gapDip / overlapFadeSpan), 0.0, 1.0);
+            envelope = u * u * (3.0 - 2.0 * u);
+        }
+
         double opacityFactor = Math.Clamp(satOpacity * 1.4, 0.0, 1.0);
-        return MaxMorphRadiusDip * t * opacityFactor;
+        return kMax * envelope * opacityFactor;
     }
 
     public static bool ShouldUseDropletMorphTrajectory(
@@ -172,11 +193,103 @@ public static class LiquidGlassMath
         !reducedMotion &&
         shape == IslandShape.Pill;
 
-    public static double ComputeSatelliteMorphSpawnX(double mainRightDip, double satWidthDip) =>
-        mainRightDip - Math.Max(8.0, Math.Min(26.0, satWidthDip * 0.35));
+    public static double ComputeDropletContractedWidthDip(double satHeightDip, double satWidthDip, double mainWidthDip)
+    {
+        double safeSatH = double.IsFinite(satHeightDip) ? Math.Max(4.0, satHeightDip) : 36.0;
+        double safeSatW = double.IsFinite(satWidthDip) ? Math.Max(12.0, satWidthDip) : Math.Max(12.0, safeSatH);
+        double safeMainW = double.IsFinite(mainWidthDip) ? Math.Max(4.0, mainWidthDip) : 180.0;
+        return Math.Clamp(safeSatH, 12.0, Math.Max(12.0, Math.Min(safeSatW, safeMainW * 0.65)));
+    }
 
-    public static double ComputeSatelliteMorphExitX(double mainRightDip, double satWidthDip) =>
-        mainRightDip - Math.Max(10.0, Math.Min(30.0, satWidthDip * 0.42));
+    public static double ComputeDropletExitTargetHeightDip(
+        double currentSatHeightDip,
+        double mainRawHeightDip,
+        double targetMainHeightDip)
+    {
+        double safeCurSatH = double.IsFinite(currentSatHeightDip) ? Math.Max(4.0, currentSatHeightDip) : 36.0;
+        double safeMainRawH = double.IsFinite(mainRawHeightDip) ? Math.Max(4.0, mainRawHeightDip) : safeCurSatH;
+        double safeTargetMainH = double.IsFinite(targetMainHeightDip) && targetMainHeightDip > 0.0
+            ? Math.Max(4.0, targetMainHeightDip)
+            : safeMainRawH;
+        double maxH = Math.Min(safeMainRawH, safeTargetMainH);
+        return Math.Clamp(safeCurSatH, 4.0, Math.Max(4.0, maxH));
+    }
+
+    public static double ComputeDropletExitTargetTopDip(
+        double currentSatTopDip,
+        double satHeightDip,
+        double mainTopDip,
+        double mainHeightDip)
+    {
+        double safeMainTop = double.IsFinite(mainTopDip) ? mainTopDip : 0.0;
+        double safeMainH = double.IsFinite(mainHeightDip) ? Math.Max(0.0, mainHeightDip) : 0.0;
+        double safeSatH = double.IsFinite(satHeightDip) ? Math.Max(0.0, satHeightDip) : safeMainH;
+        double safeCurSatTop = double.IsFinite(currentSatTopDip) ? currentSatTopDip : safeMainTop;
+
+        if (safeSatH > safeMainH)
+            return safeMainTop + (safeMainH - safeSatH) * 0.5;
+
+        double maxTop = safeMainTop + Math.Max(0.0, safeMainH - safeSatH);
+        return Math.Clamp(safeCurSatTop, safeMainTop, Math.Max(safeMainTop, maxTop));
+    }
+
+    public static double ComputeSatelliteMorphSpawnX(
+        double mainRightDip,
+        double dropletWidthDip,
+        double mainWidthDip = 180.0,
+        double mainCornerDip = 18.0) =>
+        ComputeDropletTuckedLeftX(mainRightDip, dropletWidthDip, mainWidthDip, mainCornerDip);
+
+    public static double ComputeSatelliteMorphExitX(
+        double mainRightDip,
+        double dropletWidthDip,
+        double mainWidthDip = 180.0,
+        double mainCornerDip = 18.0) =>
+        ComputeDropletTuckedLeftX(mainRightDip, dropletWidthDip, mainWidthDip, mainCornerDip);
+
+    private static double ComputeDropletTuckedLeftX(
+        double mainRightDip,
+        double dropletWidthDip,
+        double mainWidthDip,
+        double mainCornerDip)
+    {
+        double safeMainRight = double.IsFinite(mainRightDip) ? mainRightDip : 0.0;
+        double safeMainW = double.IsFinite(mainWidthDip) ? Math.Max(4.0, mainWidthDip) : 180.0;
+        double safeDropletW = double.IsFinite(dropletWidthDip) ? Math.Max(4.0, dropletWidthDip) : 36.0;
+        double safeCorner = double.IsFinite(mainCornerDip) ? Math.Max(0.0, mainCornerDip) : 0.0;
+        double inset = Math.Min(safeMainW * 0.5, Math.Max(safeDropletW * 0.55, safeCorner));
+        double left = safeMainRight - inset - safeDropletW * 0.5;
+        double minLeft = safeMainRight - safeMainW;
+        double maxLeft = safeMainRight - Math.Min(safeDropletW, safeMainW * 0.5);
+        return Math.Clamp(left, minLeft, Math.Max(minLeft, maxLeft));
+    }
+
+    public static double ComputeDropletContentVisibility(double gapDip, double satScaledWidthDip)
+    {
+        if (!double.IsFinite(gapDip))
+            return 0.0;
+
+        double safeW = Math.Max(12.0, double.IsFinite(satScaledWidthDip) ? satScaledWidthDip : 36.0);
+        double startGap = -safeW * 0.35;
+        const double endGap = 2.0;
+        double t = Math.Clamp((gapDip - startGap) / Math.Max(1.0, endGap - startGap), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
+
+    public static bool IsSatelliteAbsorbedInMain(
+        double mainLeft,
+        double mainTop,
+        double mainRight,
+        double mainBottom,
+        double satLeft,
+        double satTop,
+        double satRight,
+        double satBottom,
+        double tolerance = 0.75) =>
+        satLeft >= mainLeft - tolerance &&
+        satRight <= mainRight + tolerance &&
+        satTop >= mainTop - tolerance &&
+        satBottom <= mainBottom + tolerance;
 }
 
 public sealed class LiquidGlassFrameScheduler

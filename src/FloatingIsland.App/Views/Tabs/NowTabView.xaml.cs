@@ -23,13 +23,21 @@ public partial class NowTabView : UserControl
 
         Loaded += (_, _) =>
         {
-            SystemParameters.StaticPropertyChanged += OnSystemParametersStaticPropertyChanged;
+            if (!_subscribedSystemParams)
+            {
+                SystemParameters.StaticPropertyChanged += OnSystemParametersStaticPropertyChanged;
+                _subscribedSystemParams = true;
+            }
             LyricsCanvas.ReducedMotion = !SystemParameters.ClientAreaAnimation;
             AttachVm(DataContext as NowTabViewModel);
         };
         Unloaded += (_, _) =>
         {
-            SystemParameters.StaticPropertyChanged -= OnSystemParametersStaticPropertyChanged;
+            if (_subscribedSystemParams)
+            {
+                SystemParameters.StaticPropertyChanged -= OnSystemParametersStaticPropertyChanged;
+                _subscribedSystemParams = false;
+            }
             DetachVm();
         };
     }
@@ -90,10 +98,19 @@ public partial class NowTabView : UserControl
         SyncLyricsButton.Visibility = isManual ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private bool _subscribedSystemParams;
+
     private async void OnLyricLineClicked(TimeSpan timestamp)
     {
-        if (_subscribedVm is not null)
-            await _subscribedVm.SeekToLyricLineAsync(timestamp);
+        try
+        {
+            if (_subscribedVm is not null)
+                await _subscribedVm.SeekToLyricLineAsync(timestamp);
+        }
+        catch
+        {
+            // Ignore transient seek failures
+        }
     }
 
     private void SyncLyricsButton_Click(object sender, RoutedEventArgs e)

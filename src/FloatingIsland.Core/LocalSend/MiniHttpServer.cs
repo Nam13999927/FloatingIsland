@@ -220,12 +220,16 @@ public sealed class MiniHttpContext
 public sealed class MiniHttpServer : IAsyncDisposable
 {
     public const int MaxHeaderBytes = 32 * 1024;
+    public const int MaxConcurrentConnections = 64;
     private static readonly TimeSpan DefaultHeaderTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DefaultIdleIoTimeout = TimeSpan.FromSeconds(30);
     private static readonly byte[] ContinueResponse = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");
 
     private readonly Func<MiniHttpContext, Task> _handler;
     private readonly X509Certificate2? _tlsCertificate;
     private readonly TimeSpan _headerTimeout;
+    private readonly TimeSpan _idleIoTimeout;
+    private readonly SemaphoreSlim _connectionSlots = new(MaxConcurrentConnections, MaxConcurrentConnections);
     private readonly ConcurrentDictionary<int, Task> _activeConnections = new();
 
     private TcpListener? _listener;
@@ -239,11 +243,13 @@ public sealed class MiniHttpServer : IAsyncDisposable
     public MiniHttpServer(
         Func<MiniHttpContext, Task> handler,
         X509Certificate2? tlsCertificate = null,
-        TimeSpan? headerTimeout = null)
+        TimeSpan? headerTimeout = null,
+        TimeSpan? idleIoTimeout = null)
     {
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _tlsCertificate = tlsCertificate;
         _headerTimeout = headerTimeout ?? DefaultHeaderTimeout;
+        _idleIoTimeout = idleIoTimeout ?? DefaultIdleIoTimeout;
     }
 
     public Task StartAsync(int port, CancellationToken ct = default)
@@ -335,16 +341,25 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 continue;
             }
 
+            if (!_connectionSlots.Wait(0, CancellationToken.None))
+            {
+                try { client.Close(); } catch { }
+                continue;
+            }
+
             int connId = Interlocked.Increment(ref _nextConnId);
             var connTask = HandleConnectionAsync(client, serverToken);
             _activeConnections[connId] = connTask;
             _ = connTask.ContinueWith(
                 static (_, state) =>
                 {
-                    if (state is ValueTuple<ConcurrentDictionary<int, Task>, int> s)
+                    if (state is ValueTuple<ConcurrentDictionary<int, Task>, int, SemaphoreSlim> s)
+                    {
                         s.Item1.TryRemove(s.Item2, out Task? _);
+                        s.Item3.Release();
+                    }
                 },
-                (_activeConnections, connId),
+                (_activeConnections, connId, _connectionSlots),
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
@@ -420,9 +435,26 @@ public sealed class MiniHttpServer : IAsyncDisposable
             }
 
             var headers = headerRead.Headers;
+            bool needsContinue = headers.TryGetValue("Expect", out var expectValue) &&
+                                 expectValue.Contains("100-continue", StringComparison.OrdinalIgnoreCase);
+            Func<CancellationToken, Task>? onFirstRead = null;
+            if (needsContinue)
+            {
+                int sentContinue = 0;
+                onFirstRead = async ct =>
+                {
+                    if (Interlocked.CompareExchange(ref sentContinue, 1, 0) == 0)
+                    {
+                        await activeStream.WriteAsync(ContinueResponse, ct).ConfigureAwait(false);
+                        await activeStream.FlushAsync(ct).ConfigureAwait(false);
+                    }
+                };
+            }
+
+            var timeoutStream = new IdleTimeoutStream(activeStream, _idleIoTimeout);
             Stream bufferedStream = headerRead.BodyPrefix.Length > 0
-                ? new PrefixedReadStream(headerRead.BodyPrefix, activeStream)
-                : activeStream;
+                ? new PrefixedReadStream(headerRead.BodyPrefix, timeoutStream)
+                : timeoutStream;
 
             Stream requestBody;
             if (headers.TryGetValue("Transfer-Encoding", out var te) &&
@@ -444,12 +476,8 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 requestBody = Stream.Null;
             }
 
-            if (headers.TryGetValue("Expect", out var expectValue) &&
-                expectValue.Contains("100-continue", StringComparison.OrdinalIgnoreCase))
-            {
-                await activeStream.WriteAsync(ContinueResponse, connCts.Token).ConfigureAwait(false);
-                await activeStream.FlushAsync(connCts.Token).ConfigureAwait(false);
-            }
+            if (onFirstRead is not null && requestBody != Stream.Null)
+                requestBody = new LazyContinueReadStream(requestBody, onFirstRead);
 
             var ctx = new MiniHttpContext(
                 method,
@@ -458,7 +486,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
                 query,
                 headers,
                 requestBody,
-                activeStream,
+                timeoutStream,
                 remoteIp,
                 ownedClientCert,
                 connCts.Token);
@@ -489,6 +517,12 @@ public sealed class MiniHttpServer : IAsyncDisposable
                     catch { }
                 }
             }
+
+            if (activeStream is SslStream sslShutdown)
+            {
+                try { await sslShutdown.ShutdownAsync().ConfigureAwait(false); } catch { }
+            }
+            try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
         }
         catch
         {
@@ -861,6 +895,80 @@ public sealed class MiniHttpServer : IAsyncDisposable
                     throw new IOException("Chunk line too long.");
                 sb.Append(ch);
             }
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class IdleTimeoutStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly TimeSpan _timeout;
+
+        public IdleTimeoutStream(Stream inner, TimeSpan timeout)
+        {
+            _inner = inner;
+            _timeout = timeout;
+        }
+
+        public override bool CanRead => _inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => _inner.CanWrite;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => _inner.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken) => _inner.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) =>
+            ReadAsync(buffer.AsMemory(offset, count), CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(_timeout);
+            return await _inner.ReadAsync(buffer, cts.Token).ConfigureAwait(false);
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => _inner.Write(buffer, offset, count);
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(_timeout);
+            await _inner.WriteAsync(buffer, cts.Token).ConfigureAwait(false);
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    private sealed class LazyContinueReadStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly Func<CancellationToken, Task> _onFirstRead;
+        private int _triggered;
+
+        public LazyContinueReadStream(Stream inner, Func<CancellationToken, Task> onFirstRead)
+        {
+            _inner = inner;
+            _onFirstRead = onFirstRead;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) =>
+            ReadAsync(buffer.AsMemory(offset, count), CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.CompareExchange(ref _triggered, 1, 0) == 0)
+                await _onFirstRead(cancellationToken).ConfigureAwait(false);
+            return await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
         }
 
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

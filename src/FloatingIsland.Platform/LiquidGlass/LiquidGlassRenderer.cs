@@ -24,11 +24,14 @@ public sealed class LiquidGlassRenderer : IDisposable
     private const string LumaPsResource = "FloatingIsland.Platform.Shaders.LuminanceReduce.ps.cso";
     private const string CompositePsResource = "FloatingIsland.Platform.Shaders.LiquidGlassComposite.ps.cso";
     private const int GrainSize = 128;
+    internal const int CoverageCheckMarginDip = 8;
+    internal static readonly TimeSpan BackdropRefreshWindow = TimeSpan.FromMilliseconds(350);
+    internal static readonly TimeSpan CoverageGapRebuildDelay = TimeSpan.FromMilliseconds(180);
 
     private readonly CaptureRecoveryTracker _recovery = new(
-        maxFailures: 3,
-        window: TimeSpan.FromSeconds(10),
-        retryCooldown: TimeSpan.FromMilliseconds(500));
+        maxFailures: 5,
+        window: TimeSpan.FromSeconds(15),
+        retryCooldown: TimeSpan.FromMilliseconds(1200));
     private readonly LiquidGlassCacheTierPolicy _cacheTierPolicy = new();
     private readonly System.Diagnostics.Stopwatch _tierClock = System.Diagnostics.Stopwatch.StartNew();
 
@@ -82,6 +85,10 @@ public sealed class LiquidGlassRenderer : IDisposable
     private int _qAllocH;
 
     private bool _blurCacheValid;
+    private bool _pendingBlurRefresh;
+    private bool _pendingLumaResample;
+    private TimeSpan _forceBackdropRefreshUntil = TimeSpan.Zero;
+    private TimeSpan? _coverageGapSince;
     private float _lastBlurAmount = -1f;
     private LiquidGlassStyle _lastBlurStyle;
     private RectPx _lastCacheRegionOnTex = RectPx.Empty;
@@ -111,9 +118,74 @@ public sealed class LiquidGlassRenderer : IDisposable
     public CaptureBackendKind ActiveBackend => _capture?.BackendKind ?? CaptureBackendKind.None;
     public string? FallbackReason { get; private set; }
     public bool IsLuminanceSettled =>
-        _hasSampledLuminanceOnce &&
-        !_lumaReadbackPending &&
-        Math.Abs(_smoothedLuminance - _targetLuminance) < 0.006;
+        ComputeIsLuminanceSettled(
+            _hasSampledLuminanceOnce,
+            _lumaReadbackPending,
+            _pendingLumaResample,
+            _smoothedLuminance,
+            _targetLuminance);
+
+    internal static bool ComputeIsLuminanceSettled(
+        bool hasSampledLuminanceOnce,
+        bool lumaReadbackPending,
+        bool pendingLumaResample,
+        double smoothedLuminance,
+        double targetLuminance) =>
+        hasSampledLuminanceOnce &&
+        !lumaReadbackPending &&
+        !pendingLumaResample &&
+        Math.Abs(smoothedLuminance - targetLuminance) < 0.006;
+
+    internal static bool ShouldSkipAsStaticUnchanged(
+        bool hasRenderedOnce,
+        bool forceRedraw,
+        bool shouldShrinkThisFrame,
+        bool blurParamsChanged,
+        bool hasIntersectingDirtyRect,
+        bool isLuminanceSettled) =>
+        hasRenderedOnce &&
+        !forceRedraw &&
+        !shouldShrinkThisFrame &&
+        !blurParamsChanged &&
+        !hasIntersectingDirtyRect &&
+        isLuminanceSettled;
+
+    internal static bool ComputeNeedBlurUpdate(
+        bool cacheUpdated,
+        bool pendingBlurRefresh,
+        bool blurParamsChanged,
+        bool cacheGeometryChanged,
+        bool blurCacheInvalid = false) =>
+        cacheUpdated || pendingBlurRefresh || blurParamsChanged || cacheGeometryChanged || blurCacheInvalid;
+
+    internal static bool ShouldRebuildForCoverageGap(
+        bool textureCoversRoi,
+        bool hasNewFrame,
+        TimeSpan now,
+        ref TimeSpan? gapSince)
+    {
+        if (textureCoversRoi || hasNewFrame)
+        {
+            gapSince = null;
+            return false;
+        }
+
+        gapSince ??= now;
+        if (now - gapSince.Value >= CoverageGapRebuildDelay)
+        {
+            gapSince = null;
+            return true;
+        }
+
+        return false;
+    }
+
+    public void RequestBackdropRefresh()
+    {
+        if (_disposed || !IsActive)
+            return;
+        _forceBackdropRefreshUntil = _tierClock.Elapsed + BackdropRefreshWindow;
+    }
 
     public event Action<LiquidGlassRenderer, string>? Degraded;
 
@@ -131,6 +203,10 @@ public sealed class LiquidGlassRenderer : IDisposable
         _hasSampledLuminanceOnce = false;
         _lumaReadbackPending = false;
         _blurCacheValid = false;
+        _pendingBlurRefresh = false;
+        _pendingLumaResample = false;
+        _forceBackdropRefreshUntil = TimeSpan.Zero;
+        _coverageGapSince = null;
         _lastLumaRoiLocalPx = RectPx.Empty;
         FallbackReason = null;
 
@@ -240,9 +316,28 @@ public sealed class LiquidGlassRenderer : IDisposable
         if (_disposed || !IsActive || _isCaptureSuspended)
             return false;
 
+        if (_backdropWindow?.BackBufferRtv is { } rtv && _context is not null)
+        {
+            try
+            {
+                _context.OMSetRenderTargets(rtv);
+                _context.ClearRenderTargetView(rtv, new Color4(0f, 0f, 0f, 0f));
+                _backdropWindow.Present();
+            }
+            catch
+            {
+                // Device may already be lost; continue releasing capture and trimming.
+            }
+        }
+
         ReplaceCapture(null);
         ReleaseBlurTargets();
         _hasRenderedOnce = false;
+        _pendingBlurRefresh = false;
+        _pendingLumaResample = false;
+        _lumaReadbackPending = false;
+        _forceBackdropRefreshUntil = TimeSpan.Zero;
+        _coverageGapSince = null;
         _lastLumaRoiLocalPx = RectPx.Empty;
         _cacheTierPolicy.Reset();
         _pendingTightShrink = false;
@@ -257,6 +352,8 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         try
         {
+            _context?.ClearState();
+            _context?.Flush();
             using var dxgiDevice3 = _device.QueryInterfaceOrNull<IDXGIDevice3>();
             if (dxgiDevice3 is null)
                 return false;
@@ -347,7 +444,9 @@ public sealed class LiquidGlassRenderer : IDisposable
         if (fullCanvasCacheLocalPx.IsEmpty)
             fullCanvasCacheLocalPx = roiLocalPx;
 
-        var cacheTier = _cacheTierPolicy.Evaluate(input.UseTightCollapsedCache, _tierClock.Elapsed, out bool transitionedToTight);
+        var tierNow = _tierClock.Elapsed;
+        bool forceAcquireRefresh = tierNow <= _forceBackdropRefreshUntil;
+        var cacheTier = _cacheTierPolicy.Evaluate(input.UseTightCollapsedCache, tierNow, out bool transitionedToTight);
         _pendingTightShrink = UpdatePendingTightShrink(_pendingTightShrink, cacheTier, transitionedToTight, framePresented: false);
         bool shouldShrinkThisFrame = _pendingTightShrink;
         var maxCacheRegionLocalPx = ComputeEffectiveCacheRegion(cacheTier, roiLocalPx, fullCanvasCacheLocalPx);
@@ -360,22 +459,49 @@ public sealed class LiquidGlassRenderer : IDisposable
                 _blurCacheValid = false;
         }
 
-        var acquire = _capture!.AcquireFrame(roiLocalPx, maxCacheRegionLocalPx, timeoutMs: 0);
+        var acquire = _capture!.AcquireFrame(roiLocalPx, maxCacheRegionLocalPx, timeoutMs: 0, forceRefresh: forceAcquireRefresh);
         if (acquire.ShouldFallbackToWgc)
         {
             if (!TrySwitchToWgc())
                 return false;
-            acquire = _capture!.AcquireFrame(roiLocalPx, maxCacheRegionLocalPx, timeoutMs: 0);
+            acquire = _capture!.AcquireFrame(roiLocalPx, maxCacheRegionLocalPx, timeoutMs: 0, forceRefresh: forceAcquireRefresh);
         }
 
         if (acquire.AccessLost || !acquire.Success)
         {
-            TryRebuildCapture(DateTimeOffset.UtcNow);
+            // Drop capture and defer the first rebuild until after retryCooldown so transient
+            // AccessLost frames (e.g., UAC desktop switch, mode change) do not burn two failures synchronously.
+            ReplaceCapture(null);
+            if (!_recovery.RecordRebuildAttempt(DateTimeOffset.UtcNow, out bool tripped) && tripped)
+                Fail("Mất kết nối chụp nền GPU liên tục; đã chuyển sang nền kính tĩnh.");
             return false;
         }
 
         if (acquire.Texture is null)
             return false;
+
+        // Latch blur invalidation before any early StaticUnchanged return so updated pixels are never dropped
+        if (acquire.CacheUpdated)
+            _pendingBlurRefresh = true;
+
+        var acquiredTexBounds = new RectPx(
+            acquire.TextureOffsetX,
+            acquire.TextureOffsetY,
+            (int)acquire.Texture.Description.Width,
+            (int)acquire.Texture.Description.Height);
+        var requiredCoverageLocalPx = LiquidGlassMath.ComputeCropRoiPx(
+            monitorBounds,
+            mainScreenPx,
+            satScreenPx,
+            input.DpiScale,
+            CoverageCheckMarginDip);
+        if (requiredCoverageLocalPx.IsEmpty)
+            requiredCoverageLocalPx = roiLocalPx;
+        if (ShouldRebuildForCoverageGap(acquiredTexBounds.Contains(requiredCoverageLocalPx), acquire.HasNewFrame, tierNow, ref _coverageGapSince))
+        {
+            RebuildCaptureForResume();
+            return false;
+        }
 
         // Poll any pending luminance readback before deciding idle skip
         TryReadPendingLuminance();
@@ -386,7 +512,7 @@ public sealed class LiquidGlassRenderer : IDisposable
             input.Style != _lastBlurStyle;
 
         // Zero GPU shader passes when desktop behind ROI is static and nothing is animating/settling
-        if (_hasRenderedOnce && !forceRedraw && !shouldShrinkThisFrame && !blurParamsChanged && !acquire.HasIntersectingDirtyRect && IsLuminanceSettled)
+        if (ShouldSkipAsStaticUnchanged(_hasRenderedOnce, forceRedraw, shouldShrinkThisFrame, blurParamsChanged, acquire.HasIntersectingDirtyRect, IsLuminanceSettled))
         {
             LastFrameOutcome = LiquidGlassFrameOutcome.StaticUnchanged;
             return false;
@@ -436,12 +562,16 @@ public sealed class LiquidGlassRenderer : IDisposable
             float sharpUvScaleY = (float)cacheH / texH;
 
             // Pass 1: Dual Kawase Blur (cached! skipped completely during animations on static desktop)
-            bool needBlurUpdate =
-                acquire.CacheUpdated ||
-                blurParamsChanged ||
+            bool cacheGeometryChanged =
                 _lastCacheRegionOnTex != cacheRegionOnTex ||
                 _lastCacheHalfW != halfW ||
                 _lastCacheHalfH != halfH;
+            bool needBlurUpdate = ComputeNeedBlurUpdate(
+                acquire.CacheUpdated,
+                _pendingBlurRefresh,
+                blurParamsChanged,
+                cacheGeometryChanged,
+                blurCacheInvalid: !_blurCacheValid);
 
             if (needBlurUpdate)
             {
@@ -502,6 +632,7 @@ public sealed class LiquidGlassRenderer : IDisposable
                 }
 
                 _blurCacheValid = true;
+                _pendingBlurRefresh = false;
                 _lastBlurAmount = input.BlurAmount;
                 _lastBlurStyle = input.Style;
                 _lastCacheRegionOnTex = cacheRegionOnTex;
@@ -509,16 +640,21 @@ public sealed class LiquidGlassRenderer : IDisposable
                 _lastCacheHalfH = halfH;
             }
 
+            if (needBlurUpdate && _lumaReadbackPending)
+                _pendingLumaResample = true;
+
             // Pass 2: Scoped luminance reduction strictly inside the active island ROI sub-rect of _blurHalfA
             if (_lumaRtv is not null && _lumaTex is not null && _lumaStagingTex is not null && _lumaCbuffer is not null && !_lumaReadbackPending)
             {
                 bool shouldSample =
                     needBlurUpdate ||
+                    _pendingLumaResample ||
                     !_hasSampledLuminanceOnce ||
                     RoiShiftedSignificantly(roiLocalPx, _lastLumaRoiLocalPx, thresholdPx: 8);
 
                 if (shouldSample)
                 {
+                    _pendingLumaResample = false;
                     int cacheLocalLeft = acquire.TextureOffsetX + cLeft;
                     int cacheLocalTop = acquire.TextureOffsetY + cTop;
                     float lumaOffNormX = Math.Clamp((float)(roiLocalPx.Left - cacheLocalLeft) / cacheW, 0f, 1f);
@@ -1046,6 +1182,8 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         ReplaceCapture(rebuilt);
         _monitorBoundsPx = rebuilt.MonitorBoundsPx;
+        _forceBackdropRefreshUntil = _tierClock.Elapsed + BackdropRefreshWindow;
+        _coverageGapSince = null;
         _recovery.MarkRebuildSucceeded();
         return true;
     }
@@ -1072,6 +1210,8 @@ public sealed class LiquidGlassRenderer : IDisposable
 
         ReplaceCapture(rebuilt);
         _monitorBoundsPx = rebuilt.MonitorBoundsPx;
+        _forceBackdropRefreshUntil = _tierClock.Elapsed + BackdropRefreshWindow;
+        _coverageGapSince = null;
         _recovery.MarkRebuildSucceeded();
         return true;
     }
@@ -1081,6 +1221,9 @@ public sealed class LiquidGlassRenderer : IDisposable
         // Release SRV before disposing its owning capture texture
         ReleaseSharpSourceSrv();
         _blurCacheValid = false;
+        _pendingBlurRefresh = false;
+        _pendingLumaResample = false;
+        _coverageGapSince = null;
         _lastCacheRegionOnTex = RectPx.Empty;
 
         if (_capture is not null)
@@ -1147,6 +1290,10 @@ public sealed class LiquidGlassRenderer : IDisposable
         IsActive = false;
         _isCaptureSuspended = false;
         _pendingTightShrink = false;
+        _pendingBlurRefresh = false;
+        _pendingLumaResample = false;
+        _forceBackdropRefreshUntil = TimeSpan.Zero;
+        _coverageGapSince = null;
         _cacheTierPolicy.Reset();
         ReplaceCapture(null);
         ReleaseBlurTargets();

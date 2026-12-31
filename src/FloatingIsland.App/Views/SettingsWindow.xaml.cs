@@ -276,6 +276,8 @@ public partial class SettingsWindow : Window
 
     private void SetMaximizeVisualState(bool hover, bool pressed)
     {
+        if (_isMaxBtnHovered == hover && _isMaxBtnPressed == pressed)
+            return;
         _isMaxBtnHovered = hover;
         _isMaxBtnPressed = pressed;
 

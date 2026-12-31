@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-minimum</AnalysisLevel>
+    <NoWarn>$(NoWarn);CA1806;CA1822;CA1859;CA1826;CA1861;CA1513;CA1869</NoWarn>
+  </PropertyGroup>
+</Project>

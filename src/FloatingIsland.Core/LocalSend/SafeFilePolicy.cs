@@ -10,16 +10,18 @@ public static class SafeFilePolicy
 
     private static readonly HashSet<string> DangerousExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".exe", ".msi", ".msix", ".bat", ".cmd", ".ps1",
+        ".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appref-ms",
+        ".bat", ".cmd", ".ps1", ".psm1", ".psd1",
         ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
-        ".scr", ".com", ".pif", ".lnk", ".hta", ".reg",
-        ".cpl", ".jar", ".dll", ".iso", ".img", ".url",
+        ".scr", ".com", ".pif", ".lnk", ".hta", ".reg", ".chm", ".scf",
+        ".cpl", ".jar", ".dll", ".iso", ".img", ".vhd", ".vhdx", ".url",
+        ".settingcontent-ms", ".library-ms", ".searchConnector-ms", ".diagcab",
         ".docm", ".xlsm", ".pptm", ".html", ".htm", ".svg"
     };
 
     private static readonly HashSet<string> OpaqueArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".rar", ".7z"
+        ".rar", ".7z", ".tar", ".cab"
     };
 
     private static string CleanTrailingChars(string pathOrName) =>

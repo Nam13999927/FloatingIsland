@@ -158,21 +158,31 @@ public sealed class TelegramNotifierTests
     [Fact]
     public async Task SendTestMessage_RedactsUrlEncodedAndGenericBotTokens()
     {
-        const string secretToken = "999888:TOP/SECRET+VAL";
-        var encoded = Uri.EscapeDataString(secretToken);
+        const string validToken = "999888:TOP_SECRET-VAL";
+        var encodedValid = Uri.EscapeDataString(validToken);
         var handler = new StubHttpHandler
         {
             StatusCode = HttpStatusCode.BadGateway,
-            ResponseBody = $"Proxy error for https://api.telegram.org/bot{encoded}/sendMessage"
+            ResponseBody = $"Proxy error for https://api.telegram.org/bot{encodedValid}/sendMessage"
         };
 
         using var notifier = new TelegramNotifier(new AppSettings(), new DpapiSecretStore(), handler);
-        var (ok, message) = await notifier.SendTestMessageAsync(secretToken, "123");
+        var (ok, message) = await notifier.SendTestMessageAsync(validToken, "123");
 
         Assert.False(ok);
-        Assert.DoesNotContain(secretToken, message);
-        Assert.DoesNotContain(encoded, message);
+        Assert.DoesNotContain(validToken, message);
+        Assert.DoesNotContain(encodedValid, message);
         Assert.Contains("bot[REDACTED]", message);
+
+        // Verify URL-encoded special characters are also redacted cleanly by RedactToken
+        const string specialToken = "999888:TOP/SECRET+VAL";
+        var encodedSpecial = Uri.EscapeDataString(specialToken);
+        var redacted = TelegramNotifier.RedactToken(
+            $"Proxy error for https://api.telegram.org/bot{encodedSpecial}/sendMessage",
+            specialToken);
+        Assert.DoesNotContain(specialToken, redacted);
+        Assert.DoesNotContain(encodedSpecial, redacted);
+        Assert.Contains("bot[REDACTED]", redacted);
     }
 
     [Fact]

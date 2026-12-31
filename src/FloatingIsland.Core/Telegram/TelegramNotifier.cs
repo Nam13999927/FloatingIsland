@@ -8,6 +8,8 @@ namespace FloatingIsland.Core.Telegram;
 
 public sealed class TelegramNotifier : IDisposable
 {
+    private static readonly Regex BotTokenRegex = new(@"^\d+:[A-Za-z0-9_-]+$", RegexOptions.Compiled);
+
     private readonly AppSettings _settings;
     private readonly DpapiSecretStore _secretStore;
     private readonly HttpClient _httpClient;
@@ -59,7 +61,7 @@ public sealed class TelegramNotifier : IDisposable
             return false;
 
         var token = TryUnprotectToken();
-        if (string.IsNullOrWhiteSpace(token))
+        if (string.IsNullOrWhiteSpace(token) || !BotTokenRegex.IsMatch(token))
             return false;
 
         var key = $"{session.Agent}:{session.SessionId}:{session.Status}";
@@ -68,6 +70,14 @@ public sealed class TelegramNotifier : IDisposable
 
         lock (_gate)
         {
+            if (_lastSentByKey.Count > 64)
+            {
+                var cutoff = now - (debounce > TimeSpan.FromMinutes(10) ? debounce : TimeSpan.FromMinutes(10));
+                var expired = _lastSentByKey.Where(kv => kv.Value < cutoff).Select(kv => kv.Key).ToList();
+                foreach (var k in expired)
+                    _lastSentByKey.Remove(k);
+            }
+
             if (debounce > TimeSpan.Zero &&
                 _lastSentByKey.TryGetValue(key, out var lastSent) &&
                 now - lastSent < debounce)
@@ -79,6 +89,14 @@ public sealed class TelegramNotifier : IDisposable
 
         var message = FormatNotificationMessage(session);
         var (ok, _) = await SendMessageInternalAsync(token, chatId, message, ct).ConfigureAwait(false);
+        if (!ok)
+        {
+            lock (_gate)
+            {
+                if (_lastSentByKey.TryGetValue(key, out var recorded) && recorded == now)
+                    _lastSentByKey.Remove(key);
+            }
+        }
         return ok;
     }
 
@@ -92,6 +110,9 @@ public sealed class TelegramNotifier : IDisposable
 
         if (string.IsNullOrWhiteSpace(trimmedToken))
             return (false, "Chưa nhập Telegram Bot Token.");
+
+        if (!BotTokenRegex.IsMatch(trimmedToken))
+            return (false, "Telegram Bot Token không đúng định dạng.");
 
         if (string.IsNullOrWhiteSpace(trimmedChatId))
             return (false, "Chưa nhập Telegram Chat ID.");
@@ -183,7 +204,7 @@ public sealed class TelegramNotifier : IDisposable
         }
     }
 
-    private static string RedactToken(string input, string token)
+    internal static string RedactToken(string input, string token)
     {
         if (string.IsNullOrEmpty(input))
             return input;

@@ -207,6 +207,11 @@ public sealed class ClipboardHistoryStore
             }
 
             EnforceRetentionLocked();
+            if (result is not null && !_entries.Contains(result))
+            {
+                result = null;
+                changed = false;
+            }
             if (_settings.ClipboardPersistToDisk)
                 SaveToDiskLocked();
         }
@@ -214,7 +219,7 @@ public sealed class ClipboardHistoryStore
         if (changed)
             ItemsChanged?.Invoke();
 
-        return result;
+        return result is null ? null : CloneEntry(result);
     }
 
     public void ApplySettings()
@@ -302,6 +307,12 @@ public sealed class ClipboardHistoryStore
         bool itemsChanged = false;
         bool foldersChanged = false;
         var normalized = string.IsNullOrWhiteSpace(folderName) ? null : folderName.Trim();
+        if (normalized is not null &&
+            (string.Equals(normalized, FilterAll, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(normalized, FilterPinned, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
 
         lock (_gate)
         {
@@ -490,18 +501,44 @@ public sealed class ClipboardHistoryStore
                     e.FilePaths.Any(p => p.Contains(needle, StringComparison.OrdinalIgnoreCase)));
             }
 
-            return q.ToList();
+            return q.Select(CloneEntry).ToList();
         }
     }
 
+    private static ClipboardEntry CloneEntry(ClipboardEntry e) => new()
+    {
+        Id = e.Id,
+        ContentType = e.ContentType,
+        TextContent = e.TextContent,
+        FilePaths = e.FilePaths.ToList(),
+        ImagePngBytes = e.ImagePngBytes,
+        ThumbnailPngBytes = e.ThumbnailPngBytes,
+        ImageRelativePath = e.ImageRelativePath,
+        ThumbnailRelativePath = e.ThumbnailRelativePath,
+        ContentHash = e.ContentHash,
+        SourceAppName = e.SourceAppName,
+        CreatedAt = e.CreatedAt,
+        IsPinned = e.IsPinned,
+        FolderName = e.FolderName
+    };
+
     public byte[]? GetImageBytes(ClipboardEntry entry)
     {
-        if (entry.ImagePngBytes is { Length: > 0 } mem)
+        byte[]? mem;
+        string? relPath;
+        lock (_gate)
+        {
+            var current = _entries.FirstOrDefault(e => e.Id == entry.Id) ?? entry;
+            mem = current.ImagePngBytes;
+            relPath = current.ImageRelativePath;
+        }
+
+        if (mem is { Length: > 0 })
             return mem;
 
-        if (!string.IsNullOrWhiteSpace(entry.ImageRelativePath))
+        if (!string.IsNullOrWhiteSpace(relPath))
         {
-            var full = Path.Combine(_storageRootDir, entry.ImageRelativePath);
+            var full = Path.Combine(_storageRootDir, relPath);
             if (File.Exists(full))
             {
                 try { return File.ReadAllBytes(full); } catch { }
@@ -512,12 +549,21 @@ public sealed class ClipboardHistoryStore
 
     public byte[]? GetThumbnailBytes(ClipboardEntry entry)
     {
-        if (entry.ThumbnailPngBytes is { Length: > 0 } mem)
+        byte[]? mem;
+        string? relPath;
+        lock (_gate)
+        {
+            var current = _entries.FirstOrDefault(e => e.Id == entry.Id) ?? entry;
+            mem = current.ThumbnailPngBytes;
+            relPath = current.ThumbnailRelativePath;
+        }
+
+        if (mem is { Length: > 0 })
             return mem;
 
-        if (!string.IsNullOrWhiteSpace(entry.ThumbnailRelativePath))
+        if (!string.IsNullOrWhiteSpace(relPath))
         {
-            var full = Path.Combine(_storageRootDir, entry.ThumbnailRelativePath);
+            var full = Path.Combine(_storageRootDir, relPath);
             if (File.Exists(full))
             {
                 try { return File.ReadAllBytes(full); } catch { }
@@ -664,27 +710,41 @@ public sealed class ClipboardHistoryStore
 
                 if (entry.ImagePngBytes is { Length: > 0 })
                 {
-                    var rel = Path.Combine("images", $"{entry.Id}.png");
-                    var full = Path.Combine(_storageRootDir, rel);
-                    if (!File.Exists(full))
-                        File.WriteAllBytes(full, entry.ImagePngBytes);
-                    if (File.Exists(full))
+                    try
                     {
-                        entry.ImageRelativePath = rel;
-                        entry.ImagePngBytes = null;
+                        var rel = Path.Combine("images", $"{entry.Id}.png");
+                        var full = Path.Combine(_storageRootDir, rel);
+                        if (!File.Exists(full))
+                            File.WriteAllBytes(full, entry.ImagePngBytes);
+                        if (File.Exists(full))
+                        {
+                            entry.ImageRelativePath = rel;
+                            entry.ImagePngBytes = null;
+                        }
+                    }
+                    catch
+                    {
+                        // Keep in-memory bytes so history.json still persists
                     }
                 }
 
                 if (entry.ThumbnailPngBytes is { Length: > 0 })
                 {
-                    var rel = Path.Combine("images", $"{entry.Id}_thumb.png");
-                    var full = Path.Combine(_storageRootDir, rel);
-                    if (!File.Exists(full))
-                        File.WriteAllBytes(full, entry.ThumbnailPngBytes);
-                    if (File.Exists(full))
+                    try
                     {
-                        entry.ThumbnailRelativePath = rel;
-                        entry.ThumbnailPngBytes = null;
+                        var rel = Path.Combine("images", $"{entry.Id}_thumb.png");
+                        var full = Path.Combine(_storageRootDir, rel);
+                        if (!File.Exists(full))
+                            File.WriteAllBytes(full, entry.ThumbnailPngBytes);
+                        if (File.Exists(full))
+                        {
+                            entry.ThumbnailRelativePath = rel;
+                            entry.ThumbnailPngBytes = null;
+                        }
+                    }
+                    catch
+                    {
+                        // Keep in-memory bytes so history.json still persists
                     }
                 }
             }
@@ -695,10 +755,18 @@ public sealed class ClipboardHistoryStore
                 Entries = _entries.ToList()
             };
 
-            var tmpPath = _historyJsonPath + ".tmp";
-            var json = JsonSerializer.Serialize(data, JsonOptions);
-            File.WriteAllText(tmpPath, json);
-            File.Move(tmpPath, _historyJsonPath, overwrite: true);
+            var tmpPath = $"{_historyJsonPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                var json = JsonSerializer.Serialize(data, JsonOptions);
+                File.WriteAllText(tmpPath, json);
+                File.Move(tmpPath, _historyJsonPath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                throw;
+            }
         }
         catch
         {

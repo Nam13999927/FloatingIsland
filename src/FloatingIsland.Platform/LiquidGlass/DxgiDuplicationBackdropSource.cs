@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FloatingIsland.Core.Theme;
 using SharpGen.Runtime;
 using Vortice;
@@ -16,11 +17,14 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
     private static readonly Result DxgiErrorNotCurrentlyAvailable = new(unchecked((int)0x887A0022));
     private static readonly Result EAccessDenied = new(unchecked((int)0x80070005));
 
+    internal static readonly TimeSpan LargeDirtySyncCooldown = TimeSpan.FromSeconds(2);
+
     private readonly ID3D11Device _device;
     private IDXGIOutputDuplication? _duplication;
     private ID3D11Texture2D? _cachedFrameTex;
     private RectPx _cachedRegionLocalPx;
     private ulong _textureGeneration;
+    private long _lastLargeDirtySyncTimestamp;
     private bool _frameAcquired;
     private bool _disposed;
     private OutduplMoveRect[] _moveBuffer = new OutduplMoveRect[32];
@@ -251,7 +255,79 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         }
     }
 
-    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0)
+    internal static bool IsCursorOnlyNoOpFrame(
+        long lastPresentTime,
+        uint accumulatedFrames,
+        uint totalMetadataBufferSize)
+    {
+        return lastPresentTime == 0 &&
+               accumulatedFrames == 0 &&
+               totalMetadataBufferSize == 0;
+    }
+
+    internal static bool ShouldCopyToCache(
+        bool isCursorOnlyNoOp,
+        bool cacheHit,
+        bool wasCacheEmpty,
+        bool regionChanged)
+    {
+        return !isCursorOnlyNoOp && (cacheHit || wasCacheEmpty || regionChanged);
+    }
+
+    internal static void ClassifyAcquiredFrame(
+        bool forceRefresh,
+        long lastPresentTime,
+        uint accumulatedFrames,
+        uint totalMetadataBufferSize,
+        out bool shouldInspectMetadata,
+        out bool roiHit,
+        out bool cacheHit)
+    {
+        if (IsCursorOnlyNoOpFrame(lastPresentTime, accumulatedFrames, totalMetadataBufferSize))
+        {
+            shouldInspectMetadata = false;
+            roiHit = false;
+            cacheHit = false;
+            return;
+        }
+
+        if (forceRefresh)
+        {
+            shouldInspectMetadata = false;
+            roiHit = true;
+            cacheHit = true;
+            return;
+        }
+
+        if (totalMetadataBufferSize > 0)
+        {
+            shouldInspectMetadata = true;
+            roiHit = true;
+            cacheHit = true;
+            return;
+        }
+
+        shouldInspectMetadata = false;
+        roiHit = true;
+        cacheHit = true;
+    }
+
+    internal static bool ShouldPromoteLargeDirtyTransition(
+        bool roiHit,
+        long maxDirtyOrMoveRectAreaPx,
+        int frameWidth,
+        int frameHeight,
+        TimeSpan elapsedSinceLastLargeSync)
+    {
+        if (roiHit || frameWidth <= 0 || frameHeight <= 0)
+            return false;
+
+        long monitorArea = (long)frameWidth * frameHeight;
+        return maxDirtyOrMoveRectAreaPx * 4 >= monitorArea &&
+               elapsedSinceLastLargeSync >= LargeDirtySyncCooldown;
+    }
+
+    public BackdropAcquireResult AcquireFrame(RectPx monitorLocalRoiPx, RectPx maxCacheRegionLocalPx, int timeoutMs = 0, bool forceRefresh = false)
     {
         if (_disposed || _duplication is null)
             return new BackdropAcquireResult(false, false, false, false, true, null);
@@ -278,42 +354,59 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             bool cacheHit = true;
 
             using (desktopResource)
-            using (var frameTex = desktopResource.QueryInterface<ID3D11Texture2D>())
             {
+                // Per DXGI_OUTDUPL_FRAME_INFO contract, LastPresentTime == 0 means the desktop image
+                // was not updated (may be zero-initialized/black on a fresh duplication). Never copy it.
+                if (IsCursorOnlyNoOpFrame(
+                        frameInfo.LastPresentTime,
+                        frameInfo.AccumulatedFrames,
+                        frameInfo.TotalMetadataBufferSize))
+                {
+                    ReleaseCurrentFrame();
+                    return new BackdropAcquireResult(
+                        true,
+                        false,
+                        false,
+                        false,
+                        false,
+                        _cachedFrameTex,
+                        _cachedRegionLocalPx.Left,
+                        _cachedRegionLocalPx.Top,
+                        CacheUpdated: false,
+                        TextureGeneration: _textureGeneration);
+                }
+
+                using var frameTex = desktopResource.QueryInterface<ID3D11Texture2D>();
                 var srcDesc = frameTex.Description;
                 int frameW = (int)srcDesc.Width;
                 int frameH = (int)srcDesc.Height;
                 var clampedCacheRegion = ClampCacheRegion(maxCacheRegionLocalPx, frameW, frameH);
 
-                // Ignore uninitialized cursor-only packets before any real desktop frame has been presented
-                if (_cachedFrameTex is null &&
-                    frameInfo.LastPresentTime == 0 &&
-                    frameInfo.AccumulatedFrames == 0 &&
-                    frameInfo.TotalMetadataBufferSize == 0)
-                {
-                    ReleaseCurrentFrame();
-                    return new BackdropAcquireResult(true, false, false, false, false, null);
-                }
-
-                if (frameInfo.AccumulatedFrames == 0 && frameInfo.TotalMetadataBufferSize == 0)
-                {
-                    roiHit = false;
-                    cacheHit = false;
-                }
-                else if (frameInfo.TotalMetadataBufferSize > 0)
+                ClassifyAcquiredFrame(
+                    forceRefresh,
+                    frameInfo.LastPresentTime,
+                    frameInfo.AccumulatedFrames,
+                    frameInfo.TotalMetadataBufferSize,
+                    out bool shouldInspectMetadata,
+                    out roiHit,
+                    out cacheHit);
+                if (shouldInspectMetadata)
                 {
                     CheckMetadataIntersections(
                         frameInfo.TotalMetadataBufferSize,
                         monitorLocalRoiPx,
                         clampedCacheRegion,
+                        frameW,
+                        frameH,
                         out roiHit,
                         out cacheHit);
                 }
 
                 bool wasCacheEmpty = _cachedFrameTex is null;
+                bool prevCoversRoi = !wasCacheEmpty && _cachedRegionLocalPx.Contains(monitorLocalRoiPx);
                 bool regionChanged = _cachedRegionLocalPx != clampedCacheRegion;
                 bool cacheUpdated = false;
-                if (cacheHit || wasCacheEmpty || regionChanged)
+                if (ShouldCopyToCache(isCursorOnlyNoOp: false, cacheHit, wasCacheEmpty, regionChanged))
                 {
                     EnsureCachedTexture(clampedCacheRegion.Width, clampedCacheRegion.Height);
                     if (_cachedFrameTex is not null)
@@ -329,7 +422,7 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
                         _cachedRegionLocalPx = clampedCacheRegion;
                         cacheUpdated = true;
                     }
-                    if (wasCacheEmpty)
+                    if (wasCacheEmpty || !prevCoversRoi)
                         roiHit = true;
                 }
 
@@ -381,6 +474,8 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
         uint totalMetadataBytes,
         RectPx roi,
         RectPx cacheRegion,
+        int frameWidth,
+        int frameHeight,
         out bool roiHit,
         out bool cacheHit)
     {
@@ -396,6 +491,9 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
 
         try
         {
+            long monitorArea = Math.Max(1L, (long)frameWidth * frameHeight);
+            long totalDirtyAreaPx = 0;
+
             uint moveBufBytes = (uint)(_moveBuffer.Length * System.Runtime.InteropServices.Marshal.SizeOf<OutduplMoveRect>());
             if (totalMetadataBytes > moveBufBytes)
             {
@@ -405,13 +503,24 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             }
 
             var moveRes = _duplication.GetFrameMoveRects(moveBufBytes, _moveBuffer, out uint moveBytes);
-            if (moveRes.Success && moveBytes > 0)
+            if (moveRes.Failure)
+            {
+                roiHit = true;
+                cacheHit = true;
+                return;
+            }
+            if (moveBytes > 0)
             {
                 int count = Math.Min(_moveBuffer.Length, (int)(moveBytes / System.Runtime.InteropServices.Marshal.SizeOf<OutduplMoveRect>()));
                 for (int i = 0; i < count; i++)
                 {
                     var dst = _moveBuffer[i].DestinationRect;
                     var moveRect = new RectPx(dst.Left, dst.Top, dst.Right - dst.Left, dst.Bottom - dst.Top);
+                    if (moveRect.Width > 0 && moveRect.Height > 0)
+                    {
+                        long area = (long)moveRect.Width * moveRect.Height;
+                        totalDirtyAreaPx = Math.Min(monitorArea, totalDirtyAreaPx + area);
+                    }
                     if (!cacheHit && moveRect.Intersects(cacheRegion))
                         cacheHit = true;
                     if (!roiHit && !roi.IsEmpty && moveRect.Intersects(roi))
@@ -430,13 +539,24 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             }
 
             var dirtyRes = _duplication.GetFrameDirtyRects(dirtyBufBytes, _dirtyBuffer, out uint dirtyBytes);
-            if (dirtyRes.Success && dirtyBytes > 0)
+            if (dirtyRes.Failure)
+            {
+                roiHit = true;
+                cacheHit = true;
+                return;
+            }
+            if (dirtyBytes > 0)
             {
                 int count = Math.Min(_dirtyBuffer.Length, (int)(dirtyBytes / System.Runtime.InteropServices.Marshal.SizeOf<RawRect>()));
                 for (int i = 0; i < count; i++)
                 {
                     var r = _dirtyBuffer[i];
                     var dirtyRect = new RectPx(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+                    if (dirtyRect.Width > 0 && dirtyRect.Height > 0)
+                    {
+                        long area = (long)dirtyRect.Width * dirtyRect.Height;
+                        totalDirtyAreaPx = Math.Min(monitorArea, totalDirtyAreaPx + area);
+                    }
                     if (!cacheHit && dirtyRect.Intersects(cacheRegion))
                         cacheHit = true;
                     if (!roiHit && !roi.IsEmpty && dirtyRect.Intersects(roi))
@@ -450,6 +570,21 @@ public sealed class DxgiDuplicationBackdropSource : IBackdropCaptureSource
             {
                 roiHit = true;
                 cacheHit = true;
+                return;
+            }
+
+            if (!roiHit)
+            {
+                long nowTs = Stopwatch.GetTimestamp();
+                var elapsed = _lastLargeDirtySyncTimestamp == 0
+                    ? LargeDirtySyncCooldown
+                    : Stopwatch.GetElapsedTime(_lastLargeDirtySyncTimestamp, nowTs);
+                if (ShouldPromoteLargeDirtyTransition(roiHit, totalDirtyAreaPx, frameWidth, frameHeight, elapsed))
+                {
+                    _lastLargeDirtySyncTimestamp = nowTs;
+                    roiHit = true;
+                    cacheHit = true;
+                }
             }
         }
         catch

@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $false)]
-    [string]$Version = "2.4.2",
+    [string]$Version = "2.4.3",
     [switch]$SkipPublish,
     [switch]$SkipZip
 )
@@ -118,7 +118,9 @@ if (-not $SkipPublish) {
     }
 
     Write-Host "Building FloatingIsland.Updater (net48 WinExe)..." -ForegroundColor Cyan
-    & dotnet build (Join-Path $RepoRoot "src\FloatingIsland.Updater\FloatingIsland.Updater.csproj") -c Release --nologo -v minimal
+    & dotnet build (Join-Path $RepoRoot "src\FloatingIsland.Updater\FloatingIsland.Updater.csproj") -c Release `
+        "-p:Version=$Version" "-p:FileVersion=$NumericVersion" "-p:AssemblyVersion=$NumericVersion" `
+        --nologo -v minimal
     if ($LASTEXITCODE -ne 0) { throw "FloatingIsland.Updater build failed with exit code $LASTEXITCODE" }
 
     $UpdaterExe = Join-Path $RepoRoot "src\FloatingIsland.Updater\bin\Release\net48\FloatingIsland.Updater.exe"

@@ -710,10 +710,6 @@ public sealed class SyncedLyricsService : IDisposable
             if (el.ValueKind != JsonValueKind.Object)
                 continue;
 
-            var parsed = ParseLrclibElement(el, out bool byModel);
-            if (!parsed.Found)
-                continue;
-
             string? candTitle = TryGetString(el, "trackName");
             string? candArtist = TryGetString(el, "artistName");
             double? candDuration = TryGetDurationSeconds(el);
@@ -741,6 +737,10 @@ public sealed class SyncedLyricsService : IDisposable
                     continue;
                 }
             }
+
+            var parsed = ParseLrclibElement(el, out bool byModel);
+            if (!parsed.Found)
+                continue;
 
             if (checkDuration && hasCandDur && diff > DurationMatchToleranceSeconds)
             {

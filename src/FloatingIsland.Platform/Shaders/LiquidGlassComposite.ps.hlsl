@@ -175,15 +175,35 @@ float EvalSatSdfAndGrad(float2 px, out float2 gradOut, out float cornerFadeOut)
     return SdRoundedRectC1(px - center, halfSize, SatCornerPx, gradOut, cornerFadeOut);
 }
 
+float ComputeMorphKLocal(float2 px)
+{
+    if (MorphKPx <= 0.01 || SatOpacity <= 0.01 || MainOpacity <= 0.01)
+        return 0.0;
+
+    float envTop = min(MainRectPx.y, SatRectPx.y);
+    float envBottom = max(MainRectPx.y + MainRectPx.w, SatRectPx.y + SatRectPx.w);
+    float envH = max(envBottom - envTop, 4.0);
+    float margin = clamp(min(envH * 0.36, MorphKPx * 0.9), 1.0, envH * 0.48);
+    float wy = smoothstep(envTop, envTop + margin, px.y)
+             * (1.0 - smoothstep(envBottom - margin, envBottom, px.y));
+    return MorphKPx * wy;
+}
+
+float CombineMorphSdf(float2 px, float dMain, float dSat)
+{
+    float kLocal = ComputeMorphKLocal(px);
+    if (kLocal <= 0.01)
+        return min(dMain, dSat);
+    return SmoothMin(dMain, dSat, kLocal);
+}
+
 float EvalCombinedSdf(float2 px)
 {
     float2 unused;
     float unusedFade;
     float dMain = EvalMainSdfAndGrad(px, unused, unusedFade);
     float dSat = EvalSatSdfAndGrad(px, unused, unusedFade);
-    if (MorphKPx > 0.01 && SatOpacity > 0.01 && MainOpacity > 0.01)
-        return SmoothMin(dMain, dSat, MorphKPx);
-    return min(dMain, dSat);
+    return CombineMorphSdf(px, dMain, dSat);
 }
 
 float2 CanvasPxToSharpUv(float2 canvasPx)
@@ -285,7 +305,7 @@ float4 main(PSInput input) : SV_Target
     float dMain = EvalMainSdfAndGrad(px, gMain, fMain);
     float dSat = EvalSatSdfAndGrad(px, gSat, fSat);
     bool isMorphing = (MorphKPx > 0.01 && SatOpacity > 0.01 && MainOpacity > 0.01);
-    float d = isMorphing ? SmoothMin(dMain, dSat, MorphKPx) : min(dMain, dSat);
+    float d = isMorphing ? CombineMorphSdf(px, dMain, dSat) : min(dMain, dSat);
 
     // Quick reject well outside soft shadow halo
     float shadowSpread = 36.0 * DpiScale;
@@ -306,8 +326,9 @@ float4 main(PSInput input) : SV_Target
         return float4(0.0, 0.0, 0.0, shadowAlpha);
 
     // Smooth blend weight between Main (0) and Satellite (1) across the droplet morph bridge
-    float shapeBlendT = isMorphing
-        ? smoothstep(-MorphKPx, MorphKPx, dMain - dSat)
+    float kLocal = isMorphing ? ComputeMorphKLocal(px) : 0.0;
+    float shapeBlendT = (kLocal > 0.01)
+        ? smoothstep(-kLocal, kLocal, dMain - dSat)
         : ((dSat < dMain) ? 1.0 : 0.0);
 
     // Smooth outward unit normal (analytical C1 when standalone Pill/Sat, finite difference for Notch/morph)

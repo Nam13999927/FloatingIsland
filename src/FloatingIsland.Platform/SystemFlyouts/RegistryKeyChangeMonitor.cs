@@ -77,6 +77,9 @@ public sealed class RegistryKeyChangeMonitor : IDisposable
     private void OnWaitSignaled(object? state, bool timedOut)
     {
         bool invoke = false;
+        RegisteredWaitHandle? regWait = null;
+        IntPtr keyHandle = IntPtr.Zero;
+        AutoResetEvent? ev = null;
         lock (_gate)
         {
             if (_disposed || _keyHandle == IntPtr.Zero)
@@ -85,10 +88,23 @@ public sealed class RegistryKeyChangeMonitor : IDisposable
             if (!ArmNotificationLocked())
             {
                 IsWatching = false;
-                DisposeHandlesLocked();
-                return;
+                regWait = _registeredWait;
+                keyHandle = _keyHandle;
+                ev = _waitEvent;
+                _registeredWait = null;
+                _keyHandle = IntPtr.Zero;
+                _waitEvent = null;
             }
-            invoke = true;
+            else
+            {
+                invoke = true;
+            }
+        }
+
+        if (regWait is not null || keyHandle != IntPtr.Zero || ev is not null)
+        {
+            DisposeHandlesOutsideLock(regWait, keyHandle, ev);
+            return;
         }
 
         if (invoke)
